@@ -10,10 +10,31 @@
 
 cmake_minimum_required(VERSION 3.13)
 
-# The board, when none is given: the Plus 2 W.
-if (NOT DEFINED PICO_BOARD)
-    set(PICO_BOARD pimoroni_pico_plus2_w_rp2350)
+# The block below is the one Raspberry Pi's VS Code extension ("Raspberry
+# Pi Pico") writes into a project, word for word, so that it takes this
+# folder as a Pico project without editing it: where the extension has
+# installed SDK 2.3.1 (in .pico-sdk in the user's home - Windows too), it
+# is used; elsewhere nothing happens and PICO_SDK_PATH is used. The
+# versions are the extension's bundle for SDK 2.3.1. Keep it first.
+
+# == DO NOT EDIT THE FOLLOWING LINES for the Raspberry Pi Pico VS Code Extension to work ==
+if(WIN32)
+    set(USERHOME $ENV{USERPROFILE})
+else()
+    set(USERHOME $ENV{HOME})
 endif()
+set(sdkVersion 2.3.1)
+set(toolchainVersion 15_2_Rel1)
+set(picotoolVersion 2.3.1)
+set(picoVscode ${USERHOME}/.pico-sdk/cmake/pico-vscode.cmake)
+if (EXISTS ${picoVscode})
+    include(${picoVscode})
+endif()
+# ====================================================================================
+
+# The board, when none is given: the Plus 2 W. (The extension's board
+# choice sets this cache entry.)
+set(PICO_BOARD pimoroni_pico_plus2_w_rp2350 CACHE STRING "Board type")
 
 include(pico_sdk_import.cmake)
 
@@ -39,6 +60,12 @@ endif()
 if (NOT DEFINED WIFI_SSID OR NOT DEFINED WIFI_PASSWORD)
     message(FATAL_ERROR "Give the WiFi: wifi.cmake at the repository's root "
                         "(see wifi.cmake.example), or -DWIFI_SSID=... -DWIFI_PASSWORD=...")
+endif()
+# wifi.cmake.example's own words left in: the board would look for a
+# network called your-ssid for ever (2026-12-15) - stopped here instead.
+if (WIFI_SSID STREQUAL "your-ssid" OR WIFI_PASSWORD STREQUAL "your-password")
+    message(FATAL_ERROR "wifi.cmake still has the example's your-ssid / your-password: "
+                        "put the network's name and password in it")
 endif()
 
 add_executable(speedtest main.c)

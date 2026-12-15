@@ -22,8 +22,9 @@ found the SDK and the compiler). NOT SEEN: anything on Windows.
 3. The Pico icon (left bar) > **Import Project** > the folder
    `spike\speedtest_c` of the repository. SDK 2.3.1 when it asks (the
    CMakeLists.txt names it: the extension then fetches toolchain
-   15_2_Rel1 and picotool 2.3.1 to go with it). Board: the Plus 2 W
-   (`pimoroni_pico_plus2_w_rp2350`) or `pimoroni_presto`.
+   15_2_Rel1 and picotool 2.3.1 to go with it). Board (Switch Board,
+   below): `pimoroni_presto`, `pimoroni_pico_plus2_w_rp2350`,
+   `pico2_w`, or `pimoroni_pico_plus2_rp2350` (the Plus 2 - no WiFi).
 4. **Compile** (the status bar). The .uf2: `spike\speedtest_c\build\speedtest.uf2`.
 
 CMakeLists.txt already holds the block the extension writes into a
@@ -73,10 +74,12 @@ terminal is open.
 Firmware:
 - Presto: comes with Pimoroni's MicroPython, launcher and examples.
   Newer: Pimoroni's `presto` repository's releases.
-- Pico Plus 2 W: Pimoroni's `pimoroni-pico-rp2350` releases. Owners on
-  Pimoroni's forum report its `pico_plus2_rp2350` build has the WiFi for
-  the Plus 2 W (the name says nothing of it); a build named for the Plus
-  2 W, if a release lists one, is the one to take. Onto the board as in 2.
+- Pico Plus 2 W: Pimoroni's `pimoroni-pico` releases (v1.29.0-2 has
+  `pico_plus2-v1.29.0-2-pimoroni-micropython.uf2`; the older
+  `pimoroni-pico-rp2350` is archived). Its notes of before said the Plus 2
+  build is the one with WiFi for the Plus 2 W too - not tried here yet.
+- Pico 2 W: the same release's `pico2_w-...uf2`, or micropython.org's.
+  Onto the board as in 2.
 
 ## 5. The Raspberry Pi Debug Probe
 
@@ -115,3 +118,58 @@ Ethernet if it can be, so its own WiFi is not in the timing.
 - Books copied on from Windows Explorer: copy into a folder, then move
   the finished books into the book folder (fpcBookManager
   notes/books-not-whole.md - a half-copied book is still listed).
+
+## 8. What 2026-12-15 taught (the first day on Windows)
+
+- TRUST THE FOLDER: VS Code opens an imported folder in Restricted Mode,
+  where the extension does nothing - the bar at the top: Manage > Trust.
+- THE EXTENSION'S SIDEBAR is the Pico-board icon (not MicroPico's, just
+  above it): Import Project, Compile Project, Run Project (USB), Clean
+  CMake, Switch Board, Debug Project. Or Ctrl+Shift+P, "Raspberry Pi
+  Pico: ...".
+- "Board: unknown" is read once, when the folder opens: Developer: Reload
+  Window after a CMakeLists.txt changes. Switch Board rewrites the line
+  `set(PICO_BOARD ... CACHE STRING "Board type")` of CMakeLists.txt (a
+  tracked file: switch back before a commit), deletes `build` and
+  configures again - Compile again after it.
+- "CMake could not be reconfigured" hides CMake's own words: Help >
+  Toggle Developer Tools > Console has them. The first time it was
+  wifi.cmake missing.
+- A CHANGED wifi.cmake is taken at the next Compile - but a .uf2 copied
+  without compiling is the old one (the board said "joining your-ssid"):
+  compare `Get-Item wifi.cmake, spike\speedtest_c\build\speedtest.uf2`
+  times. Since delivery 04 the build stops while wifi.cmake still says
+  your-ssid.
+- LINE ENDINGS: `.gitattributes` keeps LF (the extension needs it).
+  After delivery 04 is applied, once: `git add --renormalize .` and a
+  commit.
+- WHICH COM PORT: Raspberry Pi's USB vendor is 2E8A; product 0005 is
+  MicroPython, 0009 the Pico SDK's USB serial (our C test):
+
+      Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match '\(COM\d+\)' } | Select-Object Name, DeviceID
+
+- A SERIAL MONITOR WITHOUT INSTALLING ANYTHING (DtrEnable: without it the
+  board takes the port as closed and sends nothing; a reset of the board
+  closes the port - run it again):
+
+      $p = New-Object System.IO.Ports.SerialPort COM11,115200; $p.DtrEnable = $true; $p.Open(); while ($true) { $p.ReadLine() }
+
+- BOOT HELD = no COM port, an RP2350 drive (and no MicroPython).
+- A FULL BACKUP of a board, held in BOOT (all its flash - firmware and
+  files; copied back onto the drive to restore):
+
+      & "$env:USERPROFILE\.pico-sdk\picotool\2.3.1\picotool\picotool.exe" save -a presto-backup.uf2
+
+- A MICROPYTHON TEST THAT STARTS ON ITS OWN (away from the PC, on a
+  charger): Thonny has no Rename - from its Shell,
+  `import os; os.rename('main.py', 'launcher.py')`, then File > Save
+  copy... > Raspberry Pi Pico > `main.py`. Back:
+  `import os; os.remove('main.py'); os.rename('launcher.py', 'main.py')`.
+- A C TEST RUNS ON ITS OWN from power-on: flash at the PC, then any
+  charger. The router gives the same address again (same radio).
+- NEVER TIME ON THE DESK: the laptop and two monitors cut the bare Plus 2
+  W to a sixth (spike.md 4).
+- Pimoroni's MicroPython for the RP2350 boards moved back into
+  `pimoroni-pico`'s releases (v1.29.0-2: `pico_plus2-...uf2`,
+  `pico2_w-...uf2`); `pimoroni-pico-rp2350` is archived.
+

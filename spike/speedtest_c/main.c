@@ -7,8 +7,8 @@
    on USB serial with the signal's strength. One connection at a time.
    No screen is started: on the Presto this is "off".
 
-   On another computer:
-     curl -o /dev/null -w '%{speed_download} B/s\n' http://IP:8000/64 */
+   On Windows, in PowerShell (curl.exe, not curl):
+     curl.exe -o NUL -w "%{speed_download} B/s`n" http://IP:8000/64 */
 
 #include <stdio.h>
 #include <string.h>
@@ -251,7 +251,7 @@ int main(void) {
     struct netif *nif = &cyw43_state.netif[CYW43_ITF_STA];
     const char *ip = ip4addr_ntoa(netif_ip4_addr(nif));
     printf("joined: %s, rssi %ld dBm\n", ip, (long)rssi_now());
-    printf("on another computer:  curl -o /dev/null -w '%%{speed_download} B/s\\n' "
+    printf("in PowerShell:  curl.exe -o NUL -w \"%%{speed_download} B/s`n\" "
            "http://%s:%d/64\n", ip, PORT);
 
     struct tcp_pcb *listener = tcp_new_ip_type(IPADDR_TYPE_ANY);

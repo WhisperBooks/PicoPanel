@@ -1,0 +1,13 @@
+# PicoPanel: every text file is kept with LF endings, on Windows too.
+# Raspberry Pi's VS Code extension finds the board line of a
+# CMakeLists.txt only when its lines end in LF (its pattern ends in "$"
+# before a bare newline): with CRLF it showed "Board: unknown" and
+# Switch Board could not change it (2026-12-15).
+* text=auto eol=lf
+
+# What a build makes, and pictures: never touched.
+*.uf2 binary
+*.elf binary
+*.bin binary
+*.png binary
+*.jpg binary

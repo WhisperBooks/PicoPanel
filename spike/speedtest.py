@@ -3,9 +3,9 @@
 # NOT product code.
 #
 # Serves N MB of bytes from memory over plain HTTP, so the WiFi is timed
-# and not the SD card. On the Pi 5:
+# and not the SD card. On Windows, in PowerShell (curl.exe, not curl):
 #
-#   curl -o /dev/null -w '%{size_download} bytes  %{time_total} s  %{speed_download} B/s\n' http://IP:8000/64
+#   curl.exe -o NUL -w "%{size_download} bytes  %{time_total} s  %{speed_download} B/s`n" http://IP:8000/64
 #
 # (/64 = 64 MB; any number 1 - 2048.) The board prints its own timing too.
 #
@@ -107,7 +107,7 @@ try:
 except Exception:
     channel = 0
 print("joined: %s  rssi %d dBm  channel %d  mode %s" % (ip, rssi, channel, MODE))
-print("on the Pi 5:  curl -o /dev/null -w '%%{speed_download} B/s\\n' http://%s:%d/64" % (ip, PORT))
+print('in PowerShell:  curl.exe -o NUL -w "%%{speed_download} B/s`n" http://%s:%d/64' % (ip, PORT))
 show(["speedtest - mode " + MODE, ip + ":" + str(PORT), "rssi %d dBm" % rssi])
 
 # --- the server ---------------------------------------------------------------

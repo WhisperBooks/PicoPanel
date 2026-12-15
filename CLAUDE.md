@@ -49,6 +49,18 @@ the product exists yet.
   FatFs with FF_FS_EXFAT 0. An exFAT card is reported, not read; the
   firmware may offer to format it FAT32 (asked first - it erases the
   card). A book is at most 4 GB (FAT32's limit) - none seen is near it.
+- MEASURING (2026-12-15, notes/spike.md 4): never on the owner's desk (a
+  laptop and two monitors cut a board to a sixth); by the router (the
+  hall - the Zeros' spot) and where a box would sit; two or three runs,
+  the best kept; the RSSI written down where it can be seen. A result
+  goes into spike.md 4 with its board, code, place and date.
+- THE BOARDS (2026-12-15 18:28): the Presto; a Pico Plus 2 W getting
+  headers, then ON THE RESTOUCH (the Presto's twin but for the screen); a
+  Pico 2 WH from 12-16 (the cheaper board); a Pico Plus 2 WITHOUT WiFi
+  (no-network work: the card, touch). Never say a board has a radio, or
+  what goes where, without the owner saying so - the "Plus 2 W" on the
+  ResTouch was a Plus 2 (an afternoon lost), and delivery 04 put the
+  Pico 2 WH on the ResTouch where the owner meant the Plus 2 W.
 - WHAT A CALLER SAYS IS CHECKED BEFORE IT IS USED: numbers clamped before
   use, a path served only when it is an .epub inside the book folder.
 - A change to what a reader sees is a change to the link: it belongs in
@@ -149,4 +161,37 @@ notes/spike.md, notes/toolchain.md (7), version.h (3).
 - SEEN HERE: nothing to build (notes and the version only); speedtest_c
   still builds for both boards.
 
-Last number used: 03
+Delivery 04 (on top of 03): THE FIRST NUMBERS. Files: notes/spike.md
+(the boards corrected, results 4, the order 3, covers 6),
+notes/toolchain.md (board names, 4's firmware, 8 new: what the first day
+on Windows taught), README.md, .gitattributes (new), CLAUDE.md,
+spike/speedtest_c/CMakeLists.txt, version.h (4).
+- WHY (the owner 2026-12-15, 14:45 - 18:18): the extension imported and
+  built on Windows; the C test on the "Plus 2 W" on the ResTouch said
+  "Failed to start CYW43" - 16:32 "it's not a W"; the Plus 2 W found
+  (no headers) and timed on USB; the Presto timed in MicroPython and in C
+  at the desk, the end of the bed and by the router (spike.md 4).
+- IN SHORT: a Pico in C 1.5 - 1.6 MB/s by the router (the Presto 1.60,
+  the Plus 2 W 1.45) - two-thirds of the Zero 2 W; MicroPython a third of
+  C; the desk's noise a sixth; the Presto's stand directional where the
+  signal is weak, free by the router.
+- .gitattributes: everything LF - the extension's pattern for the board
+  line fails on CRLF ("Board: unknown" was seen with CRLF). Once after
+  applying: `git add --renormalize .`, commit.
+- CMakeLists.txt stops when wifi.cmake still has the example's words (the
+  board looked for "your-ssid" with an old .uf2 - 17:17).
+- covers (spike.md 6): the owner's idea, written down, not decided - a
+  link change, epubunum first.
+- SEEN HERE: speedtest_c built for pimoroni_presto,
+  pimoroni_pico_plus2_w_rp2350 and pico2_w, no warnings; a configure with
+  wifi.cmake's example words stops with the new message.
+- NOT SEEN: .gitattributes on the owner's Windows checkout.
+
+Delivery 05 (on top of 04): WHICH BOARD GOES WHERE. Files:
+notes/spike.md (1, 3, 5), README.md, CLAUDE.md, version.h (5).
+- WHY (the owner 2026-12-15 18:28): "wrong" - headers go onto the Pico
+  Plus 2 W and it goes on the ResTouch; the Pico 2 WH (tomorrow) is
+  besides. 04 had put the Pico 2 WH on the ResTouch.
+- SEEN HERE: nothing to build but the version (speedtest_c not changed).
+
+Last number used: 05

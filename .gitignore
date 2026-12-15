@@ -15,7 +15,9 @@ build-*/
 *.dis
 *.map
 
-# Editors and the Mac.
+# Editors, Windows and the Mac.
+Thumbs.db
+desktop.ini
 .DS_Store
 .vscode/
 .idea/
