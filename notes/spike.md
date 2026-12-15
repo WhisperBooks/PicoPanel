@@ -22,7 +22,8 @@ C++).
 
 Cards: a 32 GB (SDHC: FAT32 as it comes) in the ResTouch now; two
 128 GB come 2026-12-15 evening (SDXC: exFAT as they come - FAT32 them on
-the Pi 5 for the spike, kickstarter.md 14.8.4).
+Windows with Rufus - toolchain.md 7). FAT32 for good: no exFAT in the
+firmware (CLAUDE.md - Microsoft's licence).
 
 ## 2. The questions
 
@@ -70,4 +71,3 @@ For comparison: the Zero 2 W sent an 842 MB book at 2.47 MB/s
   17): expected fine, the XPT2046 drives it low; else poll.
 - Range: the Plus 2 W behind the ResTouch's board, the Presto in its
   aluminium stand.
-- MicroPython's FAT without exFAT (the 128 GB cards).

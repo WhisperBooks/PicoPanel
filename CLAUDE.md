@@ -42,6 +42,13 @@ the product exists yet.
   printed, never in an answer other than the one that hands it over. The
   WiFi password of a spike build is compiled in from wifi.cmake (git
   ignores it) - never in a tracked file, never printed.
+- NO EXFAT, EVER (the owner 2026-12-15 14:36; Microsoft: "a license is
+  required in order to implement exFAT and use it in a product or
+  device", open source or not - only the Linux kernel's own driver is
+  covered, by the GPLv2, and this is not Linux). The card is FAT32:
+  FatFs with FF_FS_EXFAT 0. An exFAT card is reported, not read; the
+  firmware may offer to format it FAT32 (asked first - it erases the
+  card). A book is at most 4 GB (FAT32's limit) - none seen is near it.
 - WHAT A CALLER SAYS IS CHECKED BEFORE IT IS USED: numbers clamped before
   use, a path served only when it is an .epub inside the book folder.
 - A change to what a reader sees is a change to the link: it belongs in
@@ -55,8 +62,10 @@ the product exists yet.
 The repository is WhisperBooks/PicoPanel. Zips are
 PicoPanel-NN-topic.zip: only the files changed since the one before,
 paths from the repository's root. Never commit or push. The owner
-applies them on the Mac (`unzip -o ~/Downloads/PicoPanel-NN-topic.zip`
-in the repository's root) and pushes from there.
+builds on Windows (2026-12-15 14:30) and applies each zip in the
+repository's root (PowerShell: `Expand-Archive -Force
+$HOME\Downloads\PicoPanel-NN-topic.zip .`; or `unzip -o` where there is
+one).
 
 - THE CLOUD WORKSPACE BUILDS THE FIRMWARE (delivery 01): `apt-get install
   cmake gcc-arm-none-eabi libnewlib-arm-none-eabi
@@ -68,8 +77,18 @@ in the repository's root) and pushes from there.
   BOTH boards (pimoroni_pico_plus2_w_rp2350, pimoroni_presto) before
   delivering, with a made-up WiFi (-DWIFI_SSID=test
   -DWIFI_PASSWORD=testtest).
-- The owner's toolchains: notes/toolchain.md (the Mac and the Pi 5;
-  what he has set up is not known yet).
+- THE OWNER'S TOOLCHAIN IS WINDOWS ONLY (2026-12-15 14:30 - 14:31: "windows
+  build host", "should not need the Pi5 either"): VS Code's Raspberry Pi
+  Pico extension, Thonny, a Raspberry Pi Debug Probe - notes/toolchain.md.
+  Never write a step that needs a Mac, a Pi or WSL. Commands for him are
+  PowerShell (curl.exe, not curl).
+- EVERY CMakeLists.txt OF A PROGRAM BEGINS WITH THE EXTENSION'S BLOCK
+  ("DO NOT EDIT THE FOLLOWING LINES ...") word for word, versions from
+  its bundle for the SDK used (pico-vscode's data/<version>/
+  versionBundles.json: SDK 2.3.1 = toolchain 15_2_Rel1, picotool
+  2.3.1), so the extension takes it as it is. Test it here with a fake
+  .pico-sdk folder in a fake HOME (its scripts/pico-vscode.cmake, the SDK
+  as sdk/2.3.1, /usr as toolchain/15_2_Rel1) and PICO_SDK_PATH unset.
 
 ## Where things stand
 
@@ -98,4 +117,36 @@ spike/speedtest_c/ (CMakeLists.txt, pico_sdk_import.cmake from SDK
 - NOT SEEN: either test on a board; the toolchain steps on the Mac or the
   Pi.
 
-Last number used: 01
+Delivery 02 (on top of 01): WINDOWS ONLY. Files: notes/toolchain.md
+(written anew), spike/speedtest_c/CMakeLists.txt, spike/speedtest_c/main.c
+and spike/speedtest.py (the curl line they print), README.md,
+notes/spike.md, .gitignore, CLAUDE.md, version.h (2).
+- WHY (the owner 2026-12-15): 14:30 "windows build host so toolchain is
+  bad"; 14:31 "This should not need the Pi5 either"; 14:33 "I also have
+  a PicoProbe upstairs" (a Raspberry Pi Debug Probe).
+- NOW: toolchain.md is Windows alone - VS Code's Raspberry Pi Pico
+  extension (it fetches SDK, toolchain, CMake, Ninja, picotool, OpenOCD
+  into %USERPROFILE%\.pico-sdk; Import Project), Thonny for
+  MicroPython, the Debug Probe by SWD (Debug Project; cmsis-dap), USB
+  serial by VS Code's Serial Monitor or PuTTY, the timing by curl.exe in
+  PowerShell, the 128 GB cards to FAT32 by Rufus. CMakeLists.txt begins
+  with the extension's own block (read from pico-vscode's
+  scripts/pico_project.py and pico-vscode.cmake, extension 0.23.1), and
+  PICO_BOARD is a cache entry (the extension's board choice).
+- SEEN HERE: speedtest_c built for both boards by PICO_SDK_PATH, and for
+  the Presto by the extension's layout alone (a fake .pico-sdk, no
+  PICO_SDK_PATH) - no warnings.
+- NOT SEEN: anything on Windows; whether Import leaves CMakeLists.txt
+  alone; where the Plus 2 W's debug connector is with the ResTouch on;
+  the Presto's SWD.
+
+Delivery 03 (on top of 02): NO EXFAT. Files: CLAUDE.md (the rule),
+notes/spike.md, notes/toolchain.md (7), version.h (3).
+- WHY (the owner 2026-12-15 14:36): Microsoft says a licence is required
+  to implement exFAT in a product or device; its licensing pages agree
+  (fpcBookManager delivery 79, kickstarter.md 14.8.4). The 128 GB cards
+  go FAT32 for good, by Rufus on Windows.
+- SEEN HERE: nothing to build (notes and the version only); speedtest_c
+  still builds for both boards.
+
+Last number used: 03
