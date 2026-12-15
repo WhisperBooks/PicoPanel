@@ -1,1 +1,22 @@
 # PicoPanel
+
+# The WiFi for builds (wifi.cmake.example shows it).
+wifi.cmake
+
+# CMake's build folders, wherever made.
+build/
+build-*/
+
+# What a build makes.
+*.uf2
+*.elf
+*.bin
+*.hex
+*.dis
+*.map
+
+# Editors and the Mac.
+.DS_Store
+.vscode/
+.idea/
+__pycache__/
