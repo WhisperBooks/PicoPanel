@@ -838,7 +838,7 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 33 (19 went to the
+POSIX rule for clock.c (15). Proposed as delivery 34 (19 went to the
 sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what

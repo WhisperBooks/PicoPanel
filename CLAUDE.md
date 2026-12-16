@@ -131,9 +131,8 @@ one).
 HANDOVER (2026-12-16 23:33, the owner: "Session handover time") - read
 this first; the delivery log below has each step's why.
 
-THE STATE (delivery 32 the last - the top line's clock fitted; the
-owner's folder was at 30, "30 is current" 23:33, running on the Presto
-at 23:37 - NTP seen working):
+THE STATE AT 23:42 (delivery 33 the last - this handover put right;
+build 32 on the Presto, seen at 23:41 - its clock fits, NTP works):
 - The Presto serves epubunum books from its card over link 2 (paired with
   the SHIELD - pairings on the card), shows a splash with a status line
   until the WiFi is joined (and rejoins, never gives up), a status
@@ -147,8 +146,10 @@ at 23:37 - NTP seen working):
   owner's commit has it). The owner now also builds from the command
   line (notes/toolchain.md's last section) - not yet tried by him; the
   VS Code extension works.
-- GitHub has build 5 and build 16 as commits ("0.0.16", ffdbf23); 17 -
-  31 are applied in his folder, not committed (he commits himself).
+- GitHub (checked 23:42): commits of build 5, build 16 ("0.0.16",
+  ffdbf23) and build 32 ("0.0.30", a5d0c4b - its files are delivery
+  32's, the message says 30). He commits and pushes himself: check
+  GitHub's head against the delivery log before trusting this line.
 
 THE SPEED QUESTION (notes/spike.md 10 - its end has tonight's table):
 - A book card -> SHIELD: 1.61 MB/s once (build 16, 18:25), else 1.11 -
@@ -172,15 +173,15 @@ THE SPEED QUESTION (notes/spike.md 10 - its end has tonight's table):
 NEXT (the owner set himself a reminder for noon 2026-12-17):
 1. Noon, by the router, the four-mode loop (his PowerShell foreach -
    notes/spike.md 10): build 11's saved .uf2, then the current build
-   (30 at 23:35; 32 once applied - its change is the screen's top line
-   only), back to back. 11 near 1.9 again = the evening was the cause;
-   the current build like 11 = 17 - 32 cost nothing.
+   (32 - on the Presto at 23:41; 32's change from 30 is the screen's top
+   line only), back to back. 11 near 1.9 again = the evening was the
+   cause; the current build like 11 = 17 - 32 cost nothing.
 2. The no-copy build (-DSPEEDTEST_NO_COPY=ON, its own folder): the loop
    and a book, /grab and /log at the end. If it holds, the send window
    (TCP_SND_BUF, 23 KB) can grow towards the card's 128 KB ring.
 3. Then, offered and waiting: the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13 - delivery 33); the signal meter (bars by
+   phone (notes/spike.md 13 - delivery 34); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -764,7 +765,16 @@ version.h (32). No CMakeLists.txt.
 - SEEN HERE: built for the three boards and the no-copy Presto, no
   warnings; the top line's layout run on the PC for builds 32, 100 and
   999, with and without the time - 29 characters each.
-- SEEN ON THE BOARD (build 30): NTP answering.
-- NOT SEEN: build 32 on the board.
+- SEEN ON THE BOARD (build 30): NTP answering. (Build 32 seen at 23:41
+  - "speedtest PicoPanel 32  23:41", whole.)
 
-Last number used: 32
+Delivery 33 (on top of 32): THE HANDOVER PUT RIGHT - notes only. Files:
+notes/spike.md (13), CLAUDE.md, version.h (33).
+- WHY (the owner 2026-12-16 23:42): "And now the handover is wrong (just
+  pushed)" - it said 17 - 31 were not committed and 32 not seen; he had
+  pushed build 32 (a5d0c4b, "0.0.30") and it ran on the Presto.
+- NOW: the HANDOVER's state as at 23:42, GitHub's head named and to be
+  checked, not trusted; the WiFi setup renumbered 34.
+- SEEN HERE: GitHub's head fetched - its files the same as delivery 32's.
+
+Last number used: 33
