@@ -1,0 +1,23 @@
+no-OS-FatFS-SD-SDIO-SPI-RPi-Pico - vendored (PicoPanel delivery 12)
+
+What: Carl Kugler's SD card driver for the Pico SDK (SPI and SDIO) with
+ChaN's FatFs R0.15, as the spike's card reader (notes/spike.md 9).
+From: https://github.com/carlk3/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico
+Tag v3.6.2, commit 6c644cfc3ab03c161fee2dd7be4877e5b832fa71.
+Licences: Apache 2.0 (LICENSE) for the driver; FatFs's own
+(src/ff15/LICENSE.txt, a one-clause BSD-style licence).
+
+Taken as it is - nothing changed but line endings (CRLF in some files
+made LF, as .gitattributes keeps every text file): src/CMakeLists.txt, src/sd_driver,
+src/src, src/include, src/ff15/source (diskio.c, diskio.h, ff.c, ff.h,
+ffsystem.c, ffunicode.c, 00readme.txt, !ffconf.h), the two licences.
+Left out: the examples, SdFat, ZuluSCSI-firmware, mbed-os, FatFs's
+documents - not built.
+
+NOT this library's FatFs settings: spike/speedtest_c/ffconf.h is found
+first and sets FF_FS_EXFAT 0 (no exFAT, ever - CLAUDE.md) and
+FF_LBA64 0 (FatFs needs exFAT for it).
+
+Third-party code: PicoPanel's own rules (ASCII only, a comment on every
+declaration) are not applied to it, and it is built with the SDK's
+flags, not -Wall -Wextra.

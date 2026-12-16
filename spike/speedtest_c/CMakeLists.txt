@@ -5,8 +5,9 @@
 #
 # (the WiFi from wifi.cmake at the repository's root - below)
 #
-# PICO_BOARD: pimoroni_pico_plus2_w_rp2350 (the ResTouch's) or
-# pimoroni_presto. The password ends up in the .uf2: never pass one on.
+# PICO_BOARD: pimoroni_pico_plus2_w_rp2350, pimoroni_presto (its screen
+# too: presto_screen.c) or pico2_w. The password ends up in the .uf2:
+# never pass one on.
 
 cmake_minimum_required(VERSION 3.13)
 
@@ -34,7 +35,7 @@ endif()
 
 # The board, when none is given: the Plus 2 W. (The extension's board
 # choice sets this cache entry.)
-set(PICO_BOARD pimoroni_pico_plus2_w_rp2350 CACHE STRING "Board type")
+set(PICO_BOARD pimoroni_presto CACHE STRING "Board type")
 
 include(pico_sdk_import.cmake)
 
@@ -68,29 +69,81 @@ if (WIFI_SSID STREQUAL "your-ssid" OR WIFI_PASSWORD STREQUAL "your-password")
                         "put the network's name and password in it")
 endif()
 
-add_executable(speedtest main.c)
+# The SD card, the Presto's (delivery 12): Carl Kugler's driver and
+# ChaN's FatFs, vendored in lib/ (VENDORED.txt says what and why);
+# ffconf.h here, found first, keeps exFAT out.
+if (PICO_BOARD STREQUAL "pimoroni_presto")
+    add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../lib/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico/src
+                     ${CMAKE_BINARY_DIR}/sdcard)
+endif()
 
-target_compile_definitions(speedtest PRIVATE
-    WIFI_SSID=\"${WIFI_SSID}\"
-    WIFI_PASSWORD=\"${WIFI_PASSWORD}\"
-    BOARD_NAME=\"${PICO_BOARD}\"
-    CYW43_HOST_NAME=\"speedtest\"
-)
+# One firmware: its name, the target. Everything but the screen's code
+# is the same for every firmware made here.
+function(speedtest_firmware name)
+    add_executable(${name} main.c)
 
-# lwipopts.h here; version.h at the repository's root.
-target_include_directories(speedtest PRIVATE
-    ${CMAKE_CURRENT_LIST_DIR}
-    ${CMAKE_CURRENT_LIST_DIR}/../..
-)
+    target_compile_definitions(${name} PRIVATE
+        WIFI_SSID=\"${WIFI_SSID}\"
+        WIFI_PASSWORD=\"${WIFI_PASSWORD}\"
+        BOARD_NAME=\"${PICO_BOARD}\"
+        CYW43_HOST_NAME=\"speedtest\"
+    )
 
-# lwIP by polling: one loop, no RTOS - the simplest for a timing.
-target_link_libraries(speedtest
-    pico_stdlib
-    pico_cyw43_arch_lwip_poll
-)
+    # lwipopts.h here; version.h at the repository's root.
+    target_include_directories(${name} PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR}
+        ${CMAKE_CURRENT_LIST_DIR}/../..
+    )
 
-# The board's prints go to USB serial.
-pico_enable_stdio_usb(speedtest 1)
-pico_enable_stdio_uart(speedtest 0)
+    # lwIP by polling: one loop, no RTOS - the simplest for a timing.
+    target_link_libraries(${name}
+        pico_stdlib
+        pico_cyw43_arch_lwip_poll
+    )
 
-pico_add_extra_outputs(speedtest)
+    # The screen (screen.h), core 1's:
+    # - the Presto's (delivery 06): its feed in PIO and DMA, its picture
+    #   240 x 240 in SRAM so that lwIP's buffers stay in SRAM too
+    #   (delivery 12, PRESTO_LWIP_SRAM - in PSRAM they cost a third of
+    #   the speed, spike.md 7); its SD card (card.c); and epubunum's
+    #   link, a BookManager to the SHIELD (link.c, sha256.c - delivery 15);
+    # - the ResTouch 3.5's (delivery 09) for the W boards that sit on it:
+    #   an ILI9488 on SPI1, fed by DMA.
+    if (PICO_BOARD STREQUAL "pimoroni_presto")
+        target_sources(${name} PRIVATE presto_screen.c card.c link.c sha256.c)
+        pico_generate_pio_header(${name} ${CMAKE_CURRENT_LIST_DIR}/presto_st7701.pio)
+        target_compile_definitions(${name} PRIVATE SCREEN_PRESTO=1 PRESTO_LWIP_SRAM=1 CARD=1)
+        target_link_libraries(${name}
+            pico_multicore
+            hardware_pio
+            hardware_dma
+            hardware_spi
+            hardware_pwm
+            hardware_psram
+            no-OS-FatFS-SD-SDIO-SPI-RPi-Pico
+            pico_rand
+        )
+    elseif (PICO_BOARD STREQUAL "pimoroni_pico_plus2_w_rp2350" OR PICO_BOARD STREQUAL "pico2_w")
+        target_sources(${name} PRIVATE restouch_screen.c)
+        target_compile_definitions(${name} PRIVATE SCREEN_RESTOUCH=1)
+        target_link_libraries(${name}
+            pico_multicore
+            hardware_dma
+            hardware_spi
+        )
+    endif()
+
+    # The board's prints go to USB serial.
+    pico_enable_stdio_usb(${name} 1)
+    pico_enable_stdio_uart(${name} 0)
+
+    pico_add_extra_outputs(${name})
+endfunction()
+
+# speedtest.uf2: the test, for every board.
+speedtest_firmware(speedtest)
+
+# Our own files with all of gcc's usual warnings (the SDK's are built as
+# the SDK builds them): a build with a warning is not delivered.
+set_source_files_properties(main.c presto_screen.c restouch_screen.c card.c link.c sha256.c PROPERTIES
+    COMPILE_OPTIONS "-Wall;-Wextra")

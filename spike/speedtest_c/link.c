@@ -1,0 +1,1327 @@
+/* link.c - epubunum's link on the Presto (link.h; notes/spike.md 10).
+   NOT product code. What a reader sees is bookmanagerd's (fpcBookManager:
+   server/uServer.pas, uReaders.pas, common/uLinkCommon.pas - the rules
+   here are theirs, written again in C). */
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+
+#include "pico/stdlib.h"
+#include "pico/rand.h"
+#include "pico/cyw43_arch.h"
+#include "lwip/ip4_addr.h"
+#include "lwip/netif.h"
+#include "lwip/tcp.h"
+#include "lwip/udp.h"
+
+#include "card.h"
+#include "sha256.h"
+#include "link.h"
+
+/* The link's UDP port: announcements, a BookManager's and a reader's. */
+#define LINK_UDP_PORT 47820
+/* The link's HTTP port. */
+#define LINK_HTTP_PORT 47821
+/* The name the Presto is announced and pairs by. */
+#define LINK_NAME "PicoPanel"
+/* The file on the card that keeps the Presto's id and its pairings. */
+#define SETTINGS_PATH "/picopanel-link.txt"
+/* The most pairings kept. */
+#define PAIRS_MAX 8
+/* The most sessions kept (all callers together; the oldest goes). */
+#define SESSIONS_MAX 8
+/* The nonces a session remembers (a nonce used again is refused). */
+#define SESSION_NONCES 64
+/* Seconds a session lasts unused (Link-protocol.md 12b: 600). */
+#define SESSION_LASTS 600
+/* The most readers listed as heard. */
+#define READERS_MAX 8
+/* A reader not heard for this long, in ms, is gone (the link's 10 s). */
+#define READER_GONE_MS 10000
+/* An announcement every this many ms (the link's 2 s). */
+#define ANNOUNCE_MS 2000
+/* The most connections to the server at a time. */
+#define CONNS_MAX 4
+/* Bytes of a request kept: its line and headers (no call has a body). */
+#define REQ_MAX 2048
+/* The most a block of /book may be (bookmanagerd's LINK_RANGE_MAX). */
+#define RANGE_MAX (16u * 1024u * 1024u)
+/* Bytes of a reader's answer kept, as bookmanagerd caps a stranger's. */
+#define ANSWER_MAX 2048
+/* A pairing step given up after this long, in ms. */
+#define STEP_TIMEOUT_MS 10000
+/* A code is good for this long after the reader was asked (the link's
+   5 minutes). */
+#define CODE_MINUTES 5
+/* Bytes of an id kept: a UUID (36) or 32 hex, with the NUL. */
+#define ID_LEN 37
+/* Bytes of a nonce or a session as hex, with the NUL. */
+#define NONCE_LEN 33
+/* Bytes of a name kept: one line, 80 characters at most, with the NUL. */
+#define NAME_LEN 81
+/* Bytes of a token kept (a reader's is 32 hex; up to 128 taken). */
+#define TOKEN_LEN 129
+
+/* A pairing: the reader's id, the token it made, its name. */
+typedef struct {
+    /* The reader's id, lower case. */
+    char id[ID_LEN];
+    /* The token (the key of its proofs). */
+    char token[TOKEN_LEN];
+    /* The reader's name, as it was heard. */
+    char name[NAME_LEN];
+} pairing_t;
+
+/* A session given by /info (12b). */
+typedef struct {
+    /* In use. */
+    bool used;
+    /* The caller's id. */
+    char id[ID_LEN];
+    /* The session, 32 hex. */
+    char s[NONCE_LEN];
+    /* When it was last used (or given), in ms since the start. */
+    uint32_t last_ms;
+    /* The nonces used with it, the newest SESSION_NONCES. */
+    char nonces[SESSION_NONCES][NONCE_LEN];
+    /* Where the next nonce goes in nonces. */
+    int next;
+} session_t;
+
+/* A reader heard announcing. */
+typedef struct {
+    /* Its id. */
+    char id[ID_LEN];
+    /* Its name, one line. */
+    char name[NAME_LEN];
+    /* The address it was heard from. */
+    ip_addr_t addr;
+    /* Its server's port. */
+    uint16_t port;
+    /* When it was last heard, in ms. */
+    uint32_t heard_ms;
+} reader_t;
+
+/* A connection to the link's server. */
+typedef struct {
+    /* lwIP's connection; NULL when the slot is free. */
+    struct tcp_pcb *pcb;
+    /* The request as it came. */
+    char req[REQ_MAX];
+    /* Bytes in req. */
+    size_t len;
+    /* The answer has begun. */
+    bool answered;
+    /* The answer's text (header, and the body when it is text) -
+       malloc'd; NULL once sent. */
+    char *out;
+    /* Bytes of out. */
+    size_t out_len;
+    /* Bytes of out given to lwIP. */
+    size_t out_pos;
+    /* A book is the body: it comes from the card's stream. */
+    bool book;
+    /* The book's bytes to send. */
+    uint64_t body_total;
+    /* The book's bytes given to lwIP. */
+    uint64_t body_queued;
+    /* The card's bytes read and not yet given to lwIP. */
+    const uint8_t *data;
+    /* How many of them. */
+    int avail;
+    /* Bytes acknowledged by the reader. */
+    uint64_t acked;
+    /* When the book began. */
+    absolute_time_t t0;
+    /* The book's path, for the line at its end. */
+    char book_path[CARD_BOOK_PATH];
+    /* Bytes of the answer's header (acked counts them too). */
+    size_t head_len;
+    /* When the book's progress was last told, in ms. */
+    uint32_t told_ms;
+} lconn_t;
+
+/* The Presto's id (a UUID, made once and kept on the card). */
+static char my_id[ID_LEN];
+/* The version, for /info. */
+static char my_version[24];
+/* The pairings. */
+static pairing_t pairs[PAIRS_MAX];
+/* How many. */
+static int pair_count;
+/* The sessions. */
+static session_t sessions[SESSIONS_MAX];
+/* The readers heard. */
+static reader_t readers[READERS_MAX];
+/* The server's connections. */
+static lconn_t conns[CONNS_MAX];
+/* The UDP pcb: announcements out, readers' in. */
+static struct udp_pcb *udp;
+/* When the last announcement went, in ms. */
+static uint32_t announced_ms;
+/* The link is running. */
+static bool running;
+/* The pairings changed and are not on the card yet (written once no
+   stream is going). */
+static bool save_due;
+/* Told of a book's progress each second, and at its end. */
+static link_book_fn book_done;
+
+/* The pairing step going: the reader asked, its address and port. */
+static struct {
+    /* A step (ask or confirm) is going. */
+    bool busy;
+    /* Its connection. */
+    struct tcp_pcb *pcb;
+    /* The request to send. */
+    char request[512];
+    /* The answer as it came. */
+    char answer[ANSWER_MAX];
+    /* Bytes in answer. */
+    size_t len;
+    /* It is a confirm (else an ask). */
+    bool confirm;
+    /* When it began, in ms. */
+    uint32_t started_ms;
+    /* Called with the result. */
+    link_done_fn done;
+    /* The reader last asked (its id, name, address, port) and when. */
+    reader_t asked;
+    /* When it was asked, in ms; 0 when none. */
+    uint32_t asked_ms;
+} step;
+
+/* ---- small things -------------------------------------------------------- */
+
+/* ms since the start. */
+static uint32_t now_ms(void) {
+    return to_ms_since_boot(get_absolute_time());
+}
+
+/* Hex digits of n random bytes (the system's random source - the
+   RP2350's TRNG, pico_rand) into out (2n + 1 bytes). */
+static void random_hex(char *out, int n) {
+    static const char digits[] = "0123456789abcdef";
+    for (int i = 0; i < n; i += 16) {
+        rng_128_t r;
+        get_rand_128(&r);
+        const uint8_t *b = (const uint8_t *)r.r;
+        for (int j = 0; j < 16 && i + j < n; j++) {
+            out[2 * (i + j)] = digits[b[j] >> 4];
+            out[2 * (i + j) + 1] = digits[b[j] & 15u];
+        }
+    }
+    out[2 * n] = '\0';
+}
+
+/* True for 32 hex digits (a nonce, a session). */
+static bool is_nonce(const char *t) {
+    if (strlen(t) != 32)
+        return false;
+    for (int i = 0; i < 32; i++)
+        if (!((t[i] >= '0' && t[i] <= '9') || (t[i] >= 'a' && t[i] <= 'f') || (t[i] >= 'A' && t[i] <= 'F')))
+            return false;
+    return true;
+}
+
+/* True for an id: a UUID with its dashes, or 32 hex (LinkIsId). */
+static bool is_id(const char *t) {
+    if (strlen(t) == 36) {
+        if (t[8] != '-' || t[13] != '-' || t[18] != '-' || t[23] != '-')
+            return false;
+        char hex[33];
+        int k = 0;
+        for (int i = 0; i < 36; i++)
+            if (t[i] != '-')
+                hex[k++] = t[i];
+        hex[k] = '\0';
+        return k == 32 && is_nonce(hex);
+    }
+    return is_nonce(t);
+}
+
+/* Makes t lower case. */
+static void lower(char *t) {
+    for (; *t; t++)
+        if (*t >= 'A' && *t <= 'Z')
+            *t = (char)(*t + 32);
+}
+
+/* Equal in constant time (the link's SameSecret). */
+static bool same_secret(const char *a, const char *b) {
+    size_t la = strlen(a), lb = strlen(b);
+    unsigned diff = (unsigned)(la ^ lb);
+    for (size_t i = 0; i < la && i < lb; i++)
+        diff |= (unsigned)(a[i] ^ b[i]);
+    return diff == 0 && la == lb;
+}
+
+/* A caller's text made one line of at most 80 characters: a control
+   character a blank (the link's Tidy). */
+static void tidy(char *t) {
+    size_t n = 0;
+    for (; t[n] && n < NAME_LEN - 1; n++)
+        if ((unsigned char)t[n] < 32 || t[n] == 127)
+            t[n] = ' ';
+    t[n] = '\0';
+}
+
+/* The HMAC of text with key (both NUL-ended), as hex. */
+static void hmac(const char *key, const char *text, char out[SHA256_HEX_LEN]) {
+    hmac_sha256_hex(key, strlen(key), text, strlen(text), out);
+}
+
+/* %XX made its byte (the link's LinkUnescape); with plus, '+' a blank
+   too (UrlDecode, for a query's values). In place. */
+static void unescape(char *t, bool plus) {
+    char *w = t;
+    for (const char *r = t; *r; r++) {
+        int hi, lo;
+        if (r[0] == '%' && r[1] && r[2] &&
+            (hi = (r[1] >= '0' && r[1] <= '9') ? r[1] - '0' : ((r[1] | 0x20) >= 'a' && (r[1] | 0x20) <= 'f') ? (r[1] | 0x20) - 'a' + 10 : -1) >= 0 &&
+            (lo = (r[2] >= '0' && r[2] <= '9') ? r[2] - '0' : ((r[2] | 0x20) >= 'a' && (r[2] | 0x20) <= 'f') ? (r[2] | 0x20) - 'a' + 10 : -1) >= 0) {
+            *w++ = (char)(hi * 16 + lo);
+            r += 2;
+        } else {
+            *w++ = (plus && *r == '+') ? ' ' : *r;
+        }
+    }
+    *w = '\0';
+}
+
+/* The value of name in the query (a=1&b=2), decoded, into out (cap
+   bytes); "" when it is not there. */
+static void query_value(const char *query, const char *name, char *out, size_t cap) {
+    size_t nl = strlen(name);
+    out[0] = '\0';
+    for (const char *p = query; p && *p;) {
+        const char *amp = strchr(p, '&');
+        size_t plen = amp ? (size_t)(amp - p) : strlen(p);
+        if (plen > nl && p[nl] == '=' && strncasecmp(p, name, nl) == 0) {
+            size_t vl = plen - nl - 1;
+            if (vl >= cap)
+                vl = cap - 1;
+            memcpy(out, p + nl + 1, vl);
+            out[vl] = '\0';
+            unescape(out, true);
+            return;
+        }
+        p = amp ? amp + 1 : NULL;
+    }
+}
+
+/* The value of the header name (case not minded) in the request, into
+   out (cap bytes); "" when it is not there. */
+static void header_value(const char *req, const char *name, char *out, size_t cap) {
+    size_t nl = strlen(name);
+    out[0] = '\0';
+    for (const char *line = strstr(req, "\r\n"); line && line[2]; line = strstr(line + 2, "\r\n")) {
+        const char *h = line + 2;
+        if (strncasecmp(h, name, nl) == 0 && h[nl] == ':') {
+            const char *v = h + nl + 1;
+            while (*v == ' ' || *v == '\t')
+                v++;
+            const char *end = strstr(v, "\r\n");
+            size_t vl = end ? (size_t)(end - v) : strlen(v);
+            while (vl > 0 && (v[vl - 1] == ' ' || v[vl - 1] == '\t'))
+                vl--;
+            if (vl >= cap)
+                vl = cap - 1;
+            memcpy(out, v, vl);
+            out[vl] = '\0';
+            return;
+        }
+    }
+}
+
+/* A JSON string member "key" of json into out (cap bytes); false when
+   there is none. Escapes undone (\uXXXX becomes '?'). Enough for an
+   announcement and a reader's short answers. */
+static bool json_str(const char *json, const char *key, char *out, size_t cap) {
+    char pat[32];
+    snprintf(pat, sizeof pat, "\"%s\"", key);
+    const char *p = strstr(json, pat);
+    if (!p)
+        return false;
+    p += strlen(pat);
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+        p++;
+    if (*p++ != ':')
+        return false;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+        p++;
+    if (*p++ != '"')
+        return false;
+    size_t n = 0;
+    for (; *p && *p != '"'; p++) {
+        char c = *p;
+        if (c == '\\' && p[1]) {
+            p++;
+            c = *p == 'n' ? '\n' : *p == 't' ? '\t' : *p == 'r' ? '\r' : *p;
+            if (*p == 'u') {
+                c = '?';
+                for (int i = 0; i < 4 && p[1]; i++)
+                    p++;
+            }
+        }
+        if (n + 1 < cap)
+            out[n++] = c;
+    }
+    out[n] = '\0';
+    return *p == '"';
+}
+
+/* A JSON number member "key" of json; def when there is none. */
+static long json_int(const char *json, const char *key, long def) {
+    char pat[32];
+    snprintf(pat, sizeof pat, "\"%s\"", key);
+    const char *p = strstr(json, pat);
+    if (!p)
+        return def;
+    p = strchr(p + strlen(pat), ':');
+    if (!p)
+        return def;
+    char *end;
+    long v = strtol(p + 1, &end, 10);
+    return end == p + 1 ? def : v;
+}
+
+/* A text being built: a malloc'd buffer grown as needed. */
+typedef struct {
+    /* The text (NUL-ended). */
+    char *t;
+    /* Bytes used, the NUL not counted. */
+    size_t len;
+    /* Bytes it has room for. */
+    size_t cap;
+    /* Memory ran out: the text is incomplete. */
+    bool failed;
+} text_t;
+
+/* Adds n bytes to a text. */
+static void text_add(text_t *x, const char *s, size_t n) {
+    if (x->failed)
+        return;
+    if (x->len + n + 1 > x->cap) {
+        size_t cap = x->cap ? x->cap * 2 : 1024;
+        while (cap < x->len + n + 1)
+            cap *= 2;
+        char *t = realloc(x->t, cap);
+        if (!t) {
+            x->failed = true;
+            return;
+        }
+        x->t = t;
+        x->cap = cap;
+    }
+    memcpy(x->t + x->len, s, n);
+    x->len += n;
+    x->t[x->len] = '\0';
+}
+
+/* Adds a printf'd piece to a text. */
+static void text_printf(text_t *x, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void text_printf(text_t *x, const char *fmt, ...) {
+    char buf[256];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    if (n > 0)
+        text_add(x, buf, (size_t)n < sizeof buf ? (size_t)n : sizeof buf - 1);
+}
+
+/* Adds s as a JSON string, quoted and escaped (UTF-8 kept as it is). */
+static void text_json(text_t *x, const char *s) {
+    text_add(x, "\"", 1);
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (c == '"' || c == '\\') {
+            char e[2] = {'\\', (char)c};
+            text_add(x, e, 2);
+        } else if (c < 32) {
+            text_printf(x, "\\u%04x", c);
+        } else {
+            text_add(x, (const char *)&c, 1);
+        }
+    }
+    text_add(x, "\"", 1);
+}
+
+/* ---- the pairings, on the card ------------------------------------------- */
+
+/* The token kept for the caller id, or NULL. */
+static const char *token_of(const char *id) {
+    for (int i = pair_count - 1; i >= 0; i--)
+        if (strcmp(pairs[i].id, id) == 0)
+            return pairs[i].token;
+    return NULL;
+}
+
+/* True when some pairing's token is token (link 1's X-Link-Token). */
+static bool token_known(const char *token) {
+    bool hit = false;
+    for (int i = 0; i < pair_count; i++)
+        hit |= same_secret(pairs[i].token, token);
+    return hit && token[0];
+}
+
+/* Writes the id and the pairings to the card ("id <uuid>", then
+   "pair <id> <token> <name>" a line). Leaves save_due set when a stream
+   is going (written later, link_poll). */
+static void save_settings(void) {
+    if (card_stream_busy()) {
+        save_due = true;
+        return;
+    }
+    text_t x = {0};
+    text_printf(&x, "id %s\n", my_id);
+    for (int i = 0; i < pair_count; i++)
+        text_printf(&x, "pair %s %s %s\n", pairs[i].id, pairs[i].token, pairs[i].name);
+    save_due = false;
+    if (x.failed || !card_write_text(SETTINGS_PATH, x.t))
+        printf("link: the pairings could not be written to the card\n");
+    free(x.t);
+}
+
+/* Reads the id and pairings from the card; a new id is made (and kept)
+   when there is none. */
+static void load_settings(void) {
+    static char buf[4096];
+    my_id[0] = '\0';
+    pair_count = 0;
+    if (card_read_text(SETTINGS_PATH, buf, sizeof buf)) {
+        for (char *line = strtok(buf, "\n"); line; line = strtok(NULL, "\n")) {
+            char *r = strchr(line, '\r');
+            if (r)
+                *r = '\0';
+            if (strncmp(line, "id ", 3) == 0 && is_id(line + 3)) {
+                snprintf(my_id, sizeof my_id, "%s", line + 3);
+                lower(my_id);
+            } else if (strncmp(line, "pair ", 5) == 0 && pair_count < PAIRS_MAX) {
+                pairing_t *p = &pairs[pair_count];
+                char *id = line + 5, *token = strchr(id, ' ');
+                if (!token)
+                    continue;
+                *token++ = '\0';
+                char *name = strchr(token, ' ');
+                if (name)
+                    *name++ = '\0';
+                if (!is_id(id) || strlen(token) < 16 || strlen(token) >= TOKEN_LEN)
+                    continue;
+                snprintf(p->id, sizeof p->id, "%s", id);
+                lower(p->id);
+                snprintf(p->token, sizeof p->token, "%s", token);
+                snprintf(p->name, sizeof p->name, "%s", name ? name : "");
+                pair_count++;
+            }
+        }
+    }
+    if (!my_id[0]) {                     /* the first start: an id of its own */
+        char h[33];
+        random_hex(h, 16);
+        h[12] = '4';                     /* a version 4 UUID */
+        h[16] = "89ab"[h[16] % 4];
+        snprintf(my_id, sizeof my_id, "%.8s-%.4s-%.4s-%.4s-%.12s", h, h + 8, h + 12, h + 16, h + 20);
+        save_settings();
+        printf("link: a new id made and kept on the card\n");
+    }
+}
+
+/* Keeps a pairing (the newest for that id replaces an older one). */
+static void keep_pairing(const char *id, const char *token, const char *name) {
+    int at = -1;
+    for (int i = 0; i < pair_count; i++)
+        if (strcmp(pairs[i].id, id) == 0)
+            at = i;
+    if (at < 0) {
+        if (pair_count == PAIRS_MAX) {   /* full: the oldest goes */
+            memmove(&pairs[0], &pairs[1], sizeof pairs[0] * (PAIRS_MAX - 1));
+            pair_count--;
+        }
+        at = pair_count++;
+    }
+    snprintf(pairs[at].id, sizeof pairs[at].id, "%s", id);
+    snprintf(pairs[at].token, sizeof pairs[at].token, "%s", token);
+    snprintf(pairs[at].name, sizeof pairs[at].name, "%s", name);
+    for (char *c = pairs[at].name; *c; c++)   /* the file's line stays one line */
+        if (*c == '\n' || *c == '\r')
+            *c = ' ';
+    save_settings();
+}
+
+/* ---- sessions (12b) ------------------------------------------------------ */
+
+/* A new session for the caller id: the oldest (or a forgotten) slot. */
+static const char *new_session(const char *id) {
+    int at = 0;
+    uint32_t now = now_ms();
+    for (int i = 0; i < SESSIONS_MAX; i++) {
+        if (!sessions[i].used || now - sessions[i].last_ms > SESSION_LASTS * 1000u) {
+            at = i;
+            break;
+        }
+        if (sessions[i].last_ms < sessions[at].last_ms)
+            at = i;
+    }
+    session_t *s = &sessions[at];
+    memset(s, 0, sizeof *s);
+    s->used = true;
+    snprintf(s->id, sizeof s->id, "%.36s", id);
+    random_hex(s->s, 16);
+    s->last_ms = now;
+    return s->s;
+}
+
+/* The session s of caller id, still good; NULL when gone. */
+static session_t *find_session(const char *id, const char *s) {
+    uint32_t now = now_ms();
+    for (int i = 0; i < SESSIONS_MAX; i++)
+        if (sessions[i].used && now - sessions[i].last_ms <= SESSION_LASTS * 1000u &&
+            strcmp(sessions[i].id, id) == 0 && strcmp(sessions[i].s, s) == 0)
+            return &sessions[i];
+    return NULL;
+}
+
+/* Why a call is refused (401's "error"), or NULL when it is good: link 2's
+   headers checked (12b), else link 1's X-Link-Token. */
+static const char *check_call(const char *req, const char *method, const char *target) {
+    char id[ID_LEN], s[NONCE_LEN + 1], nonce[NONCE_LEN + 1], proof[SHA256_HEX_LEN + 1];
+    header_value(req, "X-Link-Id", id, sizeof id);
+    if (!id[0]) {                        /* link 1: the token sent */
+        char token[TOKEN_LEN];
+        header_value(req, "X-Link-Token", token, sizeof token);
+        if (!token[0]) {
+            const char *q = strchr(target, '?');
+            if (q)
+                query_value(q + 1, "token", token, sizeof token);
+        }
+        return token_known(token) ? NULL : "not paired";
+    }
+    header_value(req, "X-Link-Session", s, sizeof s);
+    header_value(req, "X-Link-Nonce", nonce, sizeof nonce);
+    header_value(req, "X-Link-Proof", proof, sizeof proof);
+    lower(id);
+    lower(s);
+    lower(nonce);
+    lower(proof);
+    const char *token = token_of(id);
+    if (!token)
+        return "not paired";
+    session_t *ses = find_session(id, s);
+    if (!ses)
+        return "session gone";
+    if (!is_nonce(nonce))
+        return "not paired";
+    /* the target signed un-escaped, '+' left as it is (12b) */
+    static char text[REQ_MAX + 128];
+    char *t = malloc(strlen(target) + 1);
+    if (!t)
+        return "session gone";
+    strcpy(t, target);
+    unescape(t, false);
+    snprintf(text, sizeof text, "link2 call %s %s %s %s", s, nonce, method, t);
+    free(t);
+    char want[SHA256_HEX_LEN];
+    char key[TOKEN_LEN];
+    snprintf(key, sizeof key, "%s", token);
+    lower(key);
+    hmac(key, text, want);
+    if (!same_secret(want, proof))
+        return "not paired";             /* a wrong proof uses no nonce up */
+    for (int i = 0; i < SESSION_NONCES; i++)
+        if (strcmp(ses->nonces[i], nonce) == 0)
+            return "used again";
+    snprintf(ses->nonces[ses->next], NONCE_LEN, "%s", nonce);
+    ses->next = (ses->next + 1) % SESSION_NONCES;
+    ses->last_ms = now_ms();
+    return NULL;
+}
+
+/* ---- the server ------------------------------------------------------------ */
+
+/* Frees a connection's slot (its pcb already let go of). */
+static void free_conn(lconn_t *c) {
+    if (c->book)
+        card_stream_stop();
+    free(c->out);
+    memset(c, 0, sizeof *c);
+}
+
+/* Closes a connection. Returns ERR_ABRT when it had to be aborted. */
+static err_t close_conn(lconn_t *c) {
+    err_t r = ERR_OK;
+    struct tcp_pcb *pcb = c->pcb;
+    if (pcb) {
+        tcp_arg(pcb, NULL);
+        tcp_recv(pcb, NULL);
+        tcp_sent(pcb, NULL);
+        tcp_err(pcb, NULL);
+        if (tcp_close(pcb) != ERR_OK) {
+            tcp_abort(pcb);
+            r = ERR_ABRT;
+        }
+    }
+    free_conn(c);
+    return r;
+}
+
+/* Gives lwIP what it takes of the answer: its text, then the book from
+   the card's stream as core 1 reads it. Returns ERR_ABRT when the
+   connection was aborted. */
+static err_t pump(lconn_t *c) {
+    while (c->out && c->out_pos < c->out_len) {
+        u16_t room = tcp_sndbuf(c->pcb);
+        if (room == 0 || tcp_sndqueuelen(c->pcb) >= TCP_SND_QUEUELEN - 1)
+            break;
+        size_t n = c->out_len - c->out_pos;
+        if (n > room)
+            n = room;
+        if (tcp_write(c->pcb, c->out + c->out_pos, (u16_t)n, TCP_WRITE_FLAG_COPY) != ERR_OK)
+            break;
+        c->out_pos += n;
+    }
+    if (c->out && c->out_pos == c->out_len) {
+        free(c->out);
+        c->out = NULL;
+    }
+    while (!c->out && c->book && c->body_queued < c->body_total) {
+        if (c->avail == 0) {
+            int n = card_stream_get(&c->data);
+            if (n == 0)
+                break;                   /* core 1 still reading */
+            if (n < 0) {
+                printf("link: the book ended early on the card: %s\n", c->book_path);
+                return close_conn(c);
+            }
+            c->avail = n;
+        }
+        u16_t room = tcp_sndbuf(c->pcb);
+        if (room == 0 || tcp_sndqueuelen(c->pcb) >= TCP_SND_QUEUELEN - 1)
+            break;
+        uint32_t n = (uint32_t)c->avail;
+        if (n > room)
+            n = room;
+        if ((uint64_t)n > c->body_total - c->body_queued)
+            n = (uint32_t)(c->body_total - c->body_queued);
+        if (tcp_write(c->pcb, c->data, (u16_t)n, TCP_WRITE_FLAG_COPY) != ERR_OK)
+            break;
+        c->data += n;
+        c->avail -= (int)n;
+        c->body_queued += n;
+        if (c->avail == 0)
+            card_stream_release();
+    }
+    tcp_output(c->pcb);
+    return ERR_OK;
+}
+
+/* Sends an answer made of text (status line, headers, body). */
+static err_t answer(lconn_t *c, int status, const char *reason, const char *type, text_t *body) {
+    text_t x = {0};
+    text_printf(&x, "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %u\r\nConnection: close\r\n\r\n",
+                status, reason, type, (unsigned)(body ? body->len : 0));
+    if (body && body->t)
+        text_add(&x, body->t, body->len);
+    if (x.failed || (body && body->failed)) {
+        free(x.t);
+        return close_conn(c);
+    }
+    c->answered = true;
+    c->out = x.t;
+    c->out_len = x.len;
+    c->out_pos = 0;
+    return pump(c);
+}
+
+/* Sends {"ok":false,"error":why} with status. */
+static err_t answer_error(lconn_t *c, int status, const char *reason, const char *why) {
+    text_t b = {0};
+    text_add(&b, "{\"ok\":false,\"error\":", 20);
+    text_json(&b, why);
+    text_add(&b, "}", 1);
+    err_t r = answer(c, status, reason, "application/json; charset=utf-8", &b);
+    free(b.t);
+    return r;
+}
+
+/* GET /info (5; 12a): who this is, and with ?client=&nonce= the pairing
+   proved, bound to the address the call came in on, and a session. */
+static err_t do_info(lconn_t *c, const char *query) {
+    char client[ID_LEN + 8], nonce[NONCE_LEN + 8];
+    query_value(query, "client", client, sizeof client);
+    query_value(query, "nonce", nonce, sizeof nonce);
+    tidy(client);
+    lower(client);
+    lower(nonce);
+    text_t b = {0};
+    text_printf(&b, "{\"link\":2,\"app\":\"BookManager\",\"name\":\"%s\",\"id\":\"%s\"", LINK_NAME, my_id);
+    if (client[0]) {
+        const char *token = is_nonce(nonce) ? token_of(client) : NULL;
+        text_printf(&b, ",\"paired\":%s", token ? "true" : "false");
+        if (token) {
+            char here[32], text[256], proof[SHA256_HEX_LEN], key[TOKEN_LEN];
+            snprintf(here, sizeof here, "%s:%u", ip4addr_ntoa(ip_2_ip4(&c->pcb->local_ip)), LINK_HTTP_PORT);
+            snprintf(text, sizeof text, "link2 server %s %s %s %s", my_id, client, nonce, here);
+            snprintf(key, sizeof key, "%s", token);
+            lower(key);
+            hmac(key, text, proof);
+            text_printf(&b, ",\"proof\":\"%s\",\"session\":\"%s\",\"lasts\":%d", proof, new_session(client),
+                        SESSION_LASTS);
+        }
+    } else {
+        char token[TOKEN_LEN];
+        header_value(c->req, "X-Link-Token", token, sizeof token);
+        text_printf(&b, ",\"paired\":%s", token_known(token) ? "true" : "false");
+    }
+    text_printf(&b, ",\"ticket\":false,\"headless\":false,\"version\":");
+    text_json(&b, my_version);
+    text_add(&b, "}", 1);
+    err_t r = answer(c, 200, "OK", "application/json; charset=utf-8", &b);
+    free(b.t);
+    return r;
+}
+
+/* GET /books (5): the card's books, as bookmanagerd lists them. */
+static err_t do_books(lconn_t *c) {
+    static uint32_t scanned_ms;
+    if (now_ms() - scanned_ms > 15000u && !card_stream_busy()) {   /* the link's 15 s */
+        card_scan_books();
+        scanned_ms = now_ms();
+    }
+    text_t b = {0};
+    text_add(&b, "{\"books\":[", 10);
+    for (int i = 0; i < card_book_count(); i++) {
+        const card_book_t *k = card_book(i);
+        const char *name = strrchr(k->path, '/');
+        text_add(&b, i ? ",{\"path\":" : "{\"path\":", i ? 9 : 8);
+        text_json(&b, k->path);
+        text_add(&b, ",\"name\":", 8);
+        text_json(&b, name ? name + 1 : k->path);
+        text_printf(&b, ",\"folder\":\"Books\",\"size\":%llu,\"modified\":\"%s\","
+                        "\"downloadable\":\"always\",\"streamable\":true}",
+                    (unsigned long long)k->size, k->modified);
+    }
+    text_add(&b, "],\"offers\":[]}", 14);
+    err_t r = answer(c, 200, "OK", "application/json; charset=utf-8", &b);
+    free(b.t);
+    return r;
+}
+
+/* GET /book?path=P&offset=N[&length=L] (5): the book from N to its end,
+   or exactly min(L, 16 MiB, size - N) bytes - from the card, read ahead
+   by core 1. */
+static err_t do_book(lconn_t *c, const char *query) {
+    char path[CARD_BOOK_PATH + 8], num[24];
+    query_value(query, "path", path, sizeof path);
+    int i = card_find_book(path);
+    if (i < 0)
+        return answer_error(c, 404, "Not Found", "no such book");
+    if (card_stream_busy())
+        return answer_error(c, 503, "Service Unavailable", "another book is being sent - try again");
+    const card_book_t *k = card_book(i);
+    query_value(query, "offset", num, sizeof num);
+    uint64_t offset = strtoull(num, NULL, 10);
+    if (offset > k->size)
+        offset = 0;
+    query_value(query, "length", num, sizeof num);
+    bool block = num[0] != '\0';
+    uint64_t count = k->size - offset;
+    if (block) {
+        uint64_t want = strtoull(num, NULL, 10);
+        if (want > RANGE_MAX)
+            want = RANGE_MAX;
+        if (want < count)
+            count = want;
+    }
+    if (!card_stream_start_at(k->path, offset, count))
+        return answer_error(c, 500, "Internal Server Error", "the book could not be read from the card");
+    text_t x = {0};
+    text_printf(&x, "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %llu\r\n"
+                    "X-Link-Size: %llu\r\nX-Link-Offset: %llu\r\nConnection: close\r\n\r\n",
+                block ? "application/octet-stream" : "application/epub+zip", (unsigned long long)count,
+                (unsigned long long)k->size, (unsigned long long)offset);
+    if (x.failed) {
+        free(x.t);
+        return close_conn(c);
+    }
+    c->answered = true;
+    c->out = x.t;
+    c->out_len = x.len;
+    c->head_len = x.len;
+    c->out_pos = 0;
+    c->book = true;
+    c->told_ms = now_ms();
+    c->body_total = count;
+    c->body_queued = 0;
+    c->avail = 0;
+    c->acked = 0;
+    c->t0 = get_absolute_time();
+    snprintf(c->book_path, sizeof c->book_path, "%s", k->path);
+    printf("link: sending %s from %llu, %llu bytes\n", k->path, (unsigned long long)offset,
+           (unsigned long long)count);
+    return pump(c);
+}
+
+/* The request is in: the call answered. */
+static err_t handle(lconn_t *c) {
+    char method[8] = "", *target, *sp;
+    sp = strchr(c->req, ' ');
+    if (!sp || sp - c->req >= (int)sizeof method)
+        return answer_error(c, 400, "Bad Request", "not a request");
+    memcpy(method, c->req, (size_t)(sp - c->req));
+    method[sp - c->req] = '\0';
+    target = sp + 1;
+    sp = strchr(target, ' ');
+    if (!sp)
+        return answer_error(c, 400, "Bad Request", "not a request");
+    *sp = '\0';                          /* the target, as sent */
+    static char tgt[REQ_MAX];            /* static: core 0's stack is 2 KB */
+    snprintf(tgt, sizeof tgt, "%s", target);
+    *sp = ' ';
+    char *query = strchr(tgt, '?');
+    char doc[128];
+    size_t dl = query ? (size_t)(query - tgt) : strlen(tgt);
+    if (dl >= sizeof doc)
+        dl = sizeof doc - 1;
+    memcpy(doc, tgt, dl);
+    doc[dl] = '\0';
+    const char *q = query ? query + 1 : "";
+
+    if (strcmp(doc, "/info") == 0)
+        return do_info(c, q);
+    if (strncmp(doc, "/pair", 5) == 0)
+        return answer_error(c, 403, "Forbidden",
+                            "PicoPanel pairs from its side: open the reader's link panel and ask it from PicoPanel");
+    const char *why = check_call(c->req, method, tgt);
+    if (why)
+        return answer_error(c, 401, "Unauthorized", why);
+    if (strcmp(doc, "/books") == 0)
+        return do_books(c);
+    if (strcmp(doc, "/book") == 0)
+        return do_book(c, q);
+    if (strcmp(doc, "/bye") == 0) {
+        text_t b = {0};
+        text_add(&b, "{\"ok\":true}", 11);
+        err_t r = answer(c, 200, "OK", "application/json; charset=utf-8", &b);
+        free(b.t);
+        return r;
+    }
+    return answer_error(c, 404, "Not Found", "no such call");
+}
+
+/* lwIP: bytes acknowledged - more given, or the answer is done. */
+static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
+    (void)pcb;
+    lconn_t *c = arg;
+    c->acked += len;
+    if (!c->out && (!c->book || c->body_queued >= c->body_total)) {
+        if (tcp_sndqueuelen(c->pcb) == 0) {   /* all acknowledged */
+            if (c->book) {
+                double secs = (double)absolute_time_diff_us(c->t0, get_absolute_time()) / 1e6;
+                double rate = secs > 0 ? (double)c->body_total / secs / 1e6 : 0;
+                char line[CARD_BOOK_PATH + 80];
+                snprintf(line, sizeof line, "link: %s - %llu bytes in %.2f s = %.2f MB/s", c->book_path,
+                         (unsigned long long)c->body_total, secs, rate);
+                printf("%s\n", line);
+                if (book_done && c->body_total >= 1024u * 1024u)
+                    book_done(c->book_path, (unsigned long long)c->body_total,
+                              (unsigned long long)c->body_total, secs, true);
+            }
+            return close_conn(c);
+        }
+        return ERR_OK;
+    }
+    return pump(c);
+}
+
+/* lwIP: bytes came in - the request gathered until its empty line. */
+static err_t on_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) {
+    lconn_t *c = arg;
+    if (!p) {
+        if (c->book && c->body_queued < c->body_total)
+            printf("link: %s stopped by the reader after %llu bytes\n", c->book_path,
+                   (unsigned long long)c->acked);
+        return close_conn(c);
+    }
+    if (err != ERR_OK) {
+        pbuf_free(p);
+        return ERR_OK;
+    }
+    if (!c->answered) {
+        size_t room = sizeof c->req - 1 - c->len;
+        size_t take = p->tot_len < room ? p->tot_len : room;
+        pbuf_copy_partial(p, c->req + c->len, (u16_t)take, 0);
+        c->len += take;
+        c->req[c->len] = '\0';
+    }
+    tcp_recved(pcb, p->tot_len);
+    pbuf_free(p);
+    if (!c->answered && strstr(c->req, "\r\n\r\n"))
+        return handle(c);
+    if (!c->answered && c->len == sizeof c->req - 1)
+        return answer_error(c, 431, "Request Header Fields Too Large", "the request is too long");
+    return ERR_OK;
+}
+
+/* lwIP: the connection is gone; its pcb is freed. */
+static void on_err(void *arg, err_t err) {
+    (void)err;
+    lconn_t *c = arg;
+    if (c) {
+        c->pcb = NULL;
+        free_conn(c);
+    }
+}
+
+/* lwIP: a caller connects - taken into a free slot. */
+static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
+    (void)arg;
+    if (err != ERR_OK || !pcb)
+        return ERR_VAL;
+    for (int i = 0; i < CONNS_MAX; i++) {
+        if (!conns[i].pcb) {
+            lconn_t *c = &conns[i];
+            memset(c, 0, sizeof *c);
+            c->pcb = pcb;
+            tcp_arg(pcb, c);
+            tcp_recv(pcb, on_recv);
+            tcp_sent(pcb, on_sent);
+            tcp_err(pcb, on_err);
+            return ERR_OK;
+        }
+    }
+    tcp_abort(pcb);                      /* all slots taken */
+    return ERR_ABRT;
+}
+
+/* ---- announcements (3) --------------------------------------------------- */
+
+/* Sends the announcement to 255.255.255.255 and the network's own
+   broadcast address. */
+static void announce(void) {
+    char msg[200];
+    int n = snprintf(msg, sizeof msg,
+                     "{\"link\":2,\"app\":\"BookManager\",\"name\":\"%s\",\"id\":\"%s\",\"port\":%d}",
+                     LINK_NAME, my_id, LINK_HTTP_PORT);
+    ip_addr_t to[2];
+    ip_addr_set_ip4_u32(&to[0], 0xFFFFFFFFu);
+    struct netif *nif = &cyw43_state.netif[CYW43_ITF_STA];
+    uint32_t ip = ip4_addr_get_u32(netif_ip4_addr(nif)), mask = ip4_addr_get_u32(netif_ip4_netmask(nif));
+    ip_addr_set_ip4_u32(&to[1], (ip & mask) | ~mask);
+    for (int i = 0; i < 2; i++) {
+        struct pbuf *p = pbuf_alloc(PBUF_TRANSPORT, (u16_t)n, PBUF_RAM);
+        if (!p)
+            return;
+        memcpy(p->payload, msg, (size_t)n);
+        udp_sendto(udp, p, &to[i], LINK_UDP_PORT);
+        pbuf_free(p);
+    }
+}
+
+/* lwIP: an announcement heard - a reader's is listed (or its goodbye
+   takes it off). */
+static void on_udp(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *addr, u16_t port) {
+    (void)arg;
+    (void)pcb;
+    (void)port;
+    static char msg[512];                /* static: core 0's stack is 2 KB */
+    size_t n = p->tot_len < sizeof msg - 1 ? p->tot_len : sizeof msg - 1;
+    pbuf_copy_partial(p, msg, (u16_t)n, 0);
+    msg[n] = '\0';
+    pbuf_free(p);
+    char app[32], id[ID_LEN + 8], name[NAME_LEN];
+    if (!json_str(msg, "app", app, sizeof app) || strcmp(app, "EpubReader") != 0)
+        return;
+    if (!json_str(msg, "id", id, sizeof id) || !is_id(id))
+        return;
+    lower(id);
+    if (!json_str(msg, "name", name, sizeof name))
+        snprintf(name, sizeof name, "a reader");
+    tidy(name);
+    long rport = json_int(msg, "port", 0);
+    bool bye = strstr(msg, "\"bye\":true") != NULL;
+    int at = -1, oldest = 0;
+    for (int i = 0; i < READERS_MAX; i++) {
+        if (readers[i].id[0] && strcmp(readers[i].id, id) == 0)
+            at = i;
+        if (readers[i].heard_ms < readers[oldest].heard_ms)
+            oldest = i;
+    }
+    if (bye || rport <= 0 || rport > 65535) {
+        if (at >= 0 && ip_addr_cmp(&readers[at].addr, addr))
+            memset(&readers[at], 0, sizeof readers[at]);
+        return;
+    }
+    if (at >= 0 && !ip_addr_cmp(&readers[at].addr, addr) && now_ms() - readers[at].heard_ms < READER_GONE_MS)
+        return;                          /* the same id elsewhere: not while the first is heard */
+    if (at < 0) {
+        for (int i = 0; i < READERS_MAX && at < 0; i++)
+            if (!readers[i].id[0])
+                at = i;
+        if (at < 0)
+            at = oldest;
+    }
+    reader_t *r = &readers[at];
+    snprintf(r->id, sizeof r->id, "%.36s", id);
+    snprintf(r->name, sizeof r->name, "%s", name);
+    ip_addr_copy(r->addr, *addr);
+    r->port = (uint16_t)rport;
+    r->heard_ms = now_ms();
+}
+
+/* ---- pairing: the Presto asks a reader (6) -------------------------------- */
+
+/* The step's end: its connection closed, done called. */
+static void step_end(bool ok, const char *text) {
+    if (step.pcb) {
+        tcp_arg(step.pcb, NULL);
+        tcp_recv(step.pcb, NULL);
+        tcp_err(step.pcb, NULL);
+        tcp_sent(step.pcb, NULL);
+        tcp_poll(step.pcb, NULL, 0);
+        if (tcp_close(step.pcb) != ERR_OK)
+            tcp_abort(step.pcb);
+        step.pcb = NULL;
+    }
+    step.busy = false;
+    printf("link: %s\n", text);
+    if (step.done)
+        step.done(ok, text);
+}
+
+/* The reader's whole answer is in: what it says. */
+static void step_answered(void) {
+    char text[200], why[NAME_LEN], token[TOKEN_LEN];
+    int status = 0;
+    if (strncmp(step.answer, "HTTP/1.", 7) == 0)
+        status = atoi(step.answer + 9);
+    const char *body = strstr(step.answer, "\r\n\r\n");
+    body = body ? body + 4 : "";
+    bool ok_field = strstr(body, "\"ok\":false") == NULL;
+    if (status != 200 || !ok_field) {
+        if (!json_str(body, "error", why, sizeof why))
+            snprintf(why, sizeof why, "it answered %d", status);
+        tidy(why);
+        snprintf(text, sizeof text, "%s: %s", step.asked.name, why);
+        step_end(false, text);
+        return;
+    }
+    if (!step.confirm) {
+        step.asked_ms = now_ms();
+        snprintf(text, sizeof text, "%s shows a code: type it with /code/NNNNNN", step.asked.name);
+        step_end(true, text);
+        return;
+    }
+    if (!json_str(body, "token", token, sizeof token) || strlen(token) < 16) {
+        snprintf(text, sizeof text, "no token in the answer of %s", step.asked.name);
+        step_end(false, text);
+        return;
+    }
+    keep_pairing(step.asked.id, token, step.asked.name);
+    step.asked_ms = 0;
+    snprintf(text, sizeof text, "paired with %s - kept on the card", step.asked.name);
+    step_end(true, text);
+}
+
+/* lwIP: the reader's answer coming in (kept up to ANSWER_MAX); its close
+   ends it. */
+static err_t step_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) {
+    (void)arg;
+    (void)err;
+    if (!p) {
+        step_answered();
+        return ERR_OK;
+    }
+    size_t room = sizeof step.answer - 1 - step.len;
+    size_t take = p->tot_len < room ? p->tot_len : room;
+    pbuf_copy_partial(p, step.answer + step.len, (u16_t)take, 0);
+    step.len += take;
+    step.answer[step.len] = '\0';
+    tcp_recved(pcb, p->tot_len);
+    pbuf_free(p);
+    return ERR_OK;
+}
+
+/* lwIP: connected to the reader - the request goes. */
+static err_t step_connected(void *arg, struct tcp_pcb *pcb, err_t err) {
+    (void)arg;
+    if (err != ERR_OK) {
+        step_end(false, "the reader was not reached");
+        return ERR_OK;
+    }
+    if (tcp_write(pcb, step.request, (u16_t)strlen(step.request), TCP_WRITE_FLAG_COPY) != ERR_OK) {
+        step_end(false, "the request could not be sent");
+        return ERR_OK;
+    }
+    tcp_output(pcb);
+    return ERR_OK;
+}
+
+/* lwIP: the connection to the reader failed; its pcb is freed. */
+static void step_err(void *arg, err_t err) {
+    (void)arg;
+    step.pcb = NULL;
+    char text[80];
+    snprintf(text, sizeof text, "the reader was not reached (lwIP %d)", err);
+    step_end(false, text);
+}
+
+/* lwIP: every 2 s - a step that takes too long is given up. */
+static err_t step_poll(void *arg, struct tcp_pcb *pcb) {
+    (void)arg;
+    (void)pcb;
+    if (now_ms() - step.started_ms > STEP_TIMEOUT_MS)
+        step_end(false, "the reader did not answer in 10 s");
+    return ERR_OK;
+}
+
+/* Starts a step: POST path to the reader asked. */
+static bool step_start(const char *path, bool confirm, link_done_fn done) {
+    char host[24];
+    snprintf(host, sizeof host, "%s", ipaddr_ntoa(&step.asked.addr));
+    snprintf(step.request, sizeof step.request,
+             "POST %s HTTP/1.1\r\nHost: %s:%u\r\nX-Link-Client: %s\r\nContent-Length: 0\r\n"
+             "Connection: close\r\n\r\n",
+             path, host, step.asked.port, LINK_NAME);
+    step.len = 0;
+    step.answer[0] = '\0';
+    step.confirm = confirm;
+    step.done = done;
+    step.started_ms = now_ms();
+    step.pcb = tcp_new_ip_type(IPADDR_TYPE_V4);
+    if (!step.pcb)
+        return false;
+    step.busy = true;
+    tcp_arg(step.pcb, NULL);
+    tcp_recv(step.pcb, step_recv);
+    tcp_err(step.pcb, step_err);
+    tcp_poll(step.pcb, step_poll, 4);
+    if (tcp_connect(step.pcb, &step.asked.addr, step.asked.port, step_connected) != ERR_OK) {
+        tcp_abort(step.pcb);
+        step.pcb = NULL;
+        step.busy = false;
+        return false;
+    }
+    return true;
+}
+
+/* Asks reader n (link.h). */
+bool link_pair_ask(int n, link_done_fn done) {
+    if (!running || step.busy)
+        return false;
+    int k = 0;
+    for (int i = 0; i < READERS_MAX; i++) {
+        if (!readers[i].id[0] || now_ms() - readers[i].heard_ms > READER_GONE_MS)
+            continue;
+        if (++k == n) {
+            step.asked = readers[i];
+            char path[200];
+            snprintf(path, sizeof path, "/pair?client=%s&id=%s", LINK_NAME, my_id);
+            return step_start(path, false, done);
+        }
+    }
+    return false;
+}
+
+/* Sends the code (link.h). */
+bool link_pair_confirm(const char *code, link_done_fn done) {
+    if (!running || step.busy || !step.asked_ms ||
+        now_ms() - step.asked_ms > CODE_MINUTES * 60000u)
+        return false;
+    size_t n = strlen(code);
+    if (n == 0 || n > 12)
+        return false;
+    for (size_t i = 0; i < n; i++)
+        if (code[i] < '0' || code[i] > '9')
+            return false;
+    char path[220];
+    snprintf(path, sizeof path, "/pair/confirm?client=%s&id=%s&code=%s", LINK_NAME, my_id, code);
+    return step_start(path, true, done);
+}
+
+/* The readers heard (link.h). */
+void link_readers_text(char *out, size_t cap) {
+    size_t len = 0;
+    int k = 0;
+    out[0] = '\0';
+    for (int i = 0; i < READERS_MAX && len < cap; i++) {
+        if (!readers[i].id[0] || now_ms() - readers[i].heard_ms > READER_GONE_MS)
+            continue;
+        k++;
+        len += (size_t)snprintf(out + len, cap - len, "%d %s (%s)%s\n", k, readers[i].name,
+                                ipaddr_ntoa(&readers[i].addr), token_of(readers[i].id) ? " - paired" : "");
+    }
+    if (k == 0)
+        snprintf(out, cap, "no reader heard - open the reader's link panel (\"Get books from BookManager\")\n");
+}
+
+/* ---- start, poll ---------------------------------------------------------- */
+
+/* Starts the link (link.h). */
+bool link_start(const char *version, link_book_fn on_book) {
+    if (!sha256_self_test()) {
+        printf("link: SHA-256 failed its self-test - LINK 2 IS OFF, the link not started\n");
+        return false;
+    }
+    if (!card_mounted()) {
+        printf("link: no card - its id and pairings are kept there: the link not started\n");
+        return false;
+    }
+    if (card_book_count() == 0)
+        printf("link: no books on the card - the link starts, with none to list\n");
+    snprintf(my_version, sizeof my_version, "%s", version);
+    book_done = on_book;
+    load_settings();
+
+    struct tcp_pcb *listener = tcp_new_ip_type(IPADDR_TYPE_ANY);
+    if (!listener || tcp_bind(listener, IP_ANY_TYPE, LINK_HTTP_PORT) != ERR_OK) {
+        printf("link: port %d could not be taken\n", LINK_HTTP_PORT);
+        return false;
+    }
+    listener = tcp_listen_with_backlog(listener, CONNS_MAX);
+    tcp_accept(listener, on_accept);
+
+    udp = udp_new_ip_type(IPADDR_TYPE_V4);
+    if (!udp || udp_bind(udp, IP_ANY_TYPE, LINK_UDP_PORT) != ERR_OK) {
+        printf("link: UDP %d could not be taken\n", LINK_UDP_PORT);
+        return false;
+    }
+    udp_recv(udp, on_udp, NULL);
+    running = true;
+    announce();
+    announced_ms = now_ms();
+    printf("link: BookManager \"%s\" (link 2), id %s, %d book%s, %d pairing%s; HTTP %d, UDP %d\n", LINK_NAME,
+           my_id, card_book_count(), card_book_count() == 1 ? "" : "s", pair_count, pair_count == 1 ? "" : "s",
+           LINK_HTTP_PORT, LINK_UDP_PORT);
+    return true;
+}
+
+/* Each time round the main loop (link.h). */
+void link_poll(void) {
+    if (!running)
+        return;
+    if (now_ms() - announced_ms >= ANNOUNCE_MS) {
+        announce();
+        announced_ms = now_ms();
+    }
+    for (int i = 0; i < CONNS_MAX; i++) {
+        lconn_t *c = &conns[i];
+        if (c->pcb && c->book && !c->out && c->body_queued < c->body_total)
+            pump(c);
+        /* a book's progress, each second, for the screen (a block of a
+           streamed book under 1 MB: not told) */
+        if (c->pcb && c->book && book_done && c->body_total >= 1024u * 1024u &&
+            now_ms() - c->told_ms >= 1000u) {
+            c->told_ms = now_ms();
+            uint64_t have = c->acked > c->head_len ? c->acked - c->head_len : 0;
+            book_done(c->book_path, (unsigned long long)have, (unsigned long long)c->body_total,
+                      (double)absolute_time_diff_us(c->t0, get_absolute_time()) / 1e6, false);
+        }
+    }
+    if (save_due && !card_stream_busy())
+        save_settings();
+}

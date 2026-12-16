@@ -19,6 +19,11 @@
 #define PBUF_POOL_SIZE              24
 /* TCP segments queued at once: at least TCP_SND_QUEUELEN. */
 #define MEMP_NUM_TCP_SEG            64
+/* TCP connections at a time: the test's, the link's server (4), a
+   pairing step's, and those still closing (delivery 15). */
+#define MEMP_NUM_TCP_PCB            12
+/* UDP pcbs: DHCP, DNS and the link's announcements (delivery 15). */
+#define MEMP_NUM_UDP_PCB            6
 /* Pending ARP packets. */
 #define MEMP_NUM_ARP_QUEUE          10
 /* IPv4 only. */
@@ -69,5 +74,18 @@
 #define LWIP_STATS_DISPLAY          0
 /* No debug output. */
 #define LWIP_DEBUG                  0
+
+/* On the Presto (SCREEN_PRESTO, from CMakeLists.txt) the screen's picture
+   takes 450 KB of SRAM: lwIP's heap and pools go to PSRAM, as in
+   Pimoroni's MicroPython for the Presto (their board header) - a third
+   of the speed lost (notes/spike.md 4). So since delivery 12 the Presto
+   is built with PRESTO_LWIP_SRAM: lwIP stays in SRAM, the picture is
+   240 x 240, and this is not used. */
+#if defined(SCREEN_PRESTO) && SCREEN_PRESTO && !(defined(PRESTO_LWIP_SRAM) && PRESTO_LWIP_SRAM)
+/* lwIP's memory (heap, pools) placed in PSRAM; set up by lwIP at start. */
+#define LWIP_DECLARE_MEMORY_ALIGNED(variable_name, size) \
+    __attribute__((section(".psram_uninitialised.lwip"), aligned(4))) \
+    uint8_t variable_name[LWIP_MEM_ALIGN_BUFFER(size)]
+#endif
 
 #endif

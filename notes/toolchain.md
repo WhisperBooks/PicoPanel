@@ -26,6 +26,10 @@ found the SDK and the compiler). NOT SEEN: anything on Windows.
    below): `pimoroni_presto`, `pimoroni_pico_plus2_w_rp2350`,
    `pico2_w`, or `pimoroni_pico_plus2_rp2350` (the Plus 2 - no WiFi).
 4. **Compile** (the status bar). The .uf2: `spike\speedtest_c\build\speedtest.uf2`.
+   For the Presto the build also runs pioasm on `presto_st7701.pio`
+   (since delivery 06); the extension brings pioasm with the SDK
+   (`%USERPROFILE%\.pico-sdk\tools\2.3.1\pioasm`) - not seen on
+   Windows yet.
 
 CMakeLists.txt already holds the block the extension writes into a
 project ("DO NOT EDIT THE FOLLOWING LINES ..."), word for word: the
@@ -132,6 +136,11 @@ Ethernet if it can be, so its own WiFi is not in the timing.
   `set(PICO_BOARD ... CACHE STRING "Board type")` of CMakeLists.txt (a
   tracked file: switch back before a commit), deletes `build` and
   configures again - Compile again after it.
+- A DELIVERY WITH A CMakeLists.txt PUTS THE BOARD BACK to the Plus 2 W
+  (the line Switch Board rewrites is in it): Switch Board again after
+  applying one. The board's first serial line says which board the
+  .uf2 was built for ("on pimoroni_presto") - 2026-12-16: a Plus 2 W
+  build ran on the Presto, WiFi and all, and showed no picture.
 - "CMake could not be reconfigured" hides CMake's own words: Help >
   Toggle Developer Tools > Console has them. The first time it was
   wifi.cmake missing.

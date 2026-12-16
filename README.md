@@ -14,7 +14,8 @@ where this began.
 
 | Folder | What it is |
 |---|---|
-| `spike/` | The timing tests: `speedtest.py` (MicroPython, throwaway) and `speedtest_c/` (the same test in C on the Pico SDK). |
+| `spike/` | The timing tests: `speedtest.py` (MicroPython, throwaway) and `speedtest_c/` (the same test in C on the Pico SDK, with the board's screen off, still or drawing: the Presto's, or the ResTouch's under a W board). |
+| `lib/` | Third-party code, vendored with its licence: `no-OS-FatFS-SD-SDIO-SPI-RPi-Pico` (Carl Kugler's SD driver and ChaN's FatFs - `VENDORED.txt`). |
 | `notes/` | `spike.md` - the boards, the questions, the order, the results; `toolchain.md` - VS Code's Pico extension, Thonny and the Debug Probe, on Windows. |
 | `version.h` | The build number: the delivery that last changed the repository. |
 | `wifi.cmake.example` | The WiFi for C builds: copied to `wifi.cmake`, which git ignores. |
@@ -28,8 +29,9 @@ where this began.
 | Raspberry Pi Pico 2 WH (from 2026-12-16), the cheaper board | RP2350A, 520 KB, 4 MB flash | CYW43439 | the ResTouch's, when on it | the ResTouch's |
 
 The same radio on every W board. First numbers (notes/spike.md 4): a
-Pico in C sends 1.5 - 1.6 MB/s by the router, about two-thirds of a
-Zero 2 W; MicroPython a third of that.
+Pico in C sends 1.4 - 1.7 MB/s by the router, about half a Zero 2 W's
+3.1 in the same test (2026-12-16); MicroPython a third of a Pico in C.
+Neither board's screen costs the sending anything that can be measured.
 
 ## The link
 
@@ -62,6 +64,21 @@ the MicroPython test:
     curl.exe -o NUL -w "%{size_download} bytes  %{time_total} s  %{speed_download} B/s`n" http://IP:8000/64
 
 (PowerShell: `curl.exe`, not `curl`; notes/toolchain.md 6.)
+
+**On the Presto the screen is on** (since delivery 06): the address is on
+it at power-on, and a word after the number sets what the screen does
+while it sends - `/64/off` (dark), `/64/still`, `/64/draw` (redrawn all
+the time), `/64/half` (240 x 240 doubled). The board's line says which,
+how fast it drew and how often the panel was fed (notes/spike.md 7).
+The Plus 2 W and Pico 2 W builds drive the ResTouch 3.5's screen the same
+way (since delivery 09): `/64/off`, `/64/still`, `/64/draw` - no half
+(notes/spike.md 8).
+
+**On the Presto, the card and the link** (deliveries 12 - 15): `/64/read`
+times the card alone, `/64/card` card and WiFi; and the Presto is a
+BookManager to readers (epubunum's link 2, ports 47820 / 47821), paired
+from the PC with `/readers`, `/pair/N`, `/code/NNNNNN` (notes/spike.md 9,
+10).
 
 ## The MicroPython test
 

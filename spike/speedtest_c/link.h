@@ -1,0 +1,64 @@
+/* link.h - epubunum's link on the Presto, to time a real book to the
+   SHIELD (notes/spike.md 3.5, 10; epubunum's notes/Link-protocol.md).
+   NOT product code.
+
+   The Presto is a BookManager to a reader, as bookmanagerd is, LINK 2
+   (the owner 2026-12-16 17:03: what the Zero does with the code on):
+   - announced every 2 s on UDP 47820 ("app":"BookManager", "link":2);
+   - HTTP on 47821, one call a connection: /info (with ?client=&nonce= it
+     proves the pairing, bound to the address the call came in on, and
+     gives a session - 12a), /books and /book - signed calls (12b: X-Link-
+     Id, -Session, -Nonce, -Proof; link 1's X-Link-Token still taken),
+     /bye; the books are the card's .epub files (card.h);
+   - pairing BY THE READER'S CODE (6): readers heard announcing on 47820
+     are listed; the Presto asks one (POST /pair to the reader's server),
+     the reader shows a code, the code is typed - FROM THE PC for now
+     (speedtest's /code/NNNNNN; a touch keypad later) - and the Presto
+     sends it (POST /pair/confirm): the token the reader answers is kept
+     under the reader's id, ON THE CARD (/picopanel-link.txt), with the
+     Presto's own id.
+   Not here yet: /slice (streaming a book's audio), the link site
+   (tickets), 6a (a reader asking for a code), Bonjour. Core 0's: called
+   from lwIP's callbacks and the main loop. */
+
+#ifndef LINK_H
+#define LINK_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+/* What a pairing step came to: ok, and a line of text for the PC and
+   the screen. */
+typedef void (*link_done_fn)(bool ok, const char *text);
+
+/* A book being sent, each second, and once more at its end (done set):
+   its path, the bytes the reader has, of total, in secs (delivery 16 -
+   for the screen). */
+typedef void (*link_book_fn)(const char *path, unsigned long long have, unsigned long long total,
+                             double secs, bool done);
+
+/* Starts the link once the WiFi is up and the card mounted: the hashes'
+   self-test, the Presto's id and its pairings from the card (an id made
+   and kept there the first time), the announcements, the server.
+   Returns false (the reason printed) when it could not. */
+bool link_start(const char *version, link_book_fn on_book);
+
+/* Called each time round the main loop: announcements, readers no longer
+   heard, a book's bytes given to lwIP as core 1 reads them. */
+void link_poll(void);
+
+/* The readers heard now, one a line ("1 SHIELD (192.168.1.40)"), into
+   out (cap bytes). */
+void link_readers_text(char *out, size_t cap);
+
+/* Asks reader n (1 - , as link_readers_text numbers them) to pair: it
+   shows a code. done is called with its answer. Returns false (done not
+   called) when there is no such reader or a step is going. */
+bool link_pair_ask(int n, link_done_fn done);
+
+/* Sends the code the reader shows to the reader last asked. done is
+   called with the result: ok when the pairing is made and kept. Returns
+   false (done not called) when none was asked or a step is going. */
+bool link_pair_confirm(const char *code, link_done_fn done);
+
+#endif
