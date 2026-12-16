@@ -43,20 +43,26 @@
    On Windows, in PowerShell (curl.exe, not curl):
      curl.exe -o NUL -w "%{speed_download} B/s`n" http://IP:8000/64/draw */
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "pico/stdlib.h"
 #include "pico/stdio_usb.h"
+#include "pico/stdio/driver.h"
 #include "pico/cyw43_arch.h"
 #include "hardware/clocks.h"
+#include "hardware/watchdog.h"
 #include "lwip/tcp.h"
 #include "lwip/netif.h"
 #include "lwip/ip4_addr.h"
+#include "lwip/stats.h"
+#include "lwip/apps/sntp.h"
 
 #include "version.h"
 #include "screen.h"
+#include "clock.h"
 
 /* 1 for the Presto's build (CMakeLists.txt), else 0. */
 #ifndef SCREEN_PRESTO
@@ -120,7 +126,11 @@ typedef enum {
     SRC_READ,
     /* The same through core 1's read-ahead (delivery 16): the ring's own
        speed, no WiFi - what a link download can get from the card. */
-    SRC_STREAM
+    SRC_STREAM,
+    /* /grab (delivery 22): the screen's picture as a BMP file. */
+    SRC_GRAB,
+    /* /log (delivery 28): the serial port's last lines. */
+    SRC_LOG
 } source_t;
 
 /* The bytes sent: i & 0xFF, as speedtest.py. Static, so lwIP may point
@@ -174,8 +184,185 @@ static screen_mode_t screen_mode = SCREEN_OFF;
 /* The board's address, as text, for the screen. */
 static char ip_text[16];
 #if SCREEN
-/* The last timing, two lines for the screen (empty before the first). */
-static char result_lines[2][SCREEN_LINE_LEN];
+/* Lines of the last timing on the screen (two until delivery 17; the
+   last two now the read-ahead's waits). */
+#define RESULT_LINES 4
+/* The last timing, for the screen (empty before the first). */
+static char result_lines[RESULT_LINES][SCREEN_LINE_LEN];
+#endif
+
+#if SCREEN
+/* Empties the result lines before a new result is written into them. */
+static void clear_results(void) {
+    memset(result_lines, 0, sizeof result_lines);
+    screen_set_graph(NULL, NULL, 0, NULL, NULL);   /* a book's graph set again after */
+}
+#endif
+
+#if SCREEN && CARD
+/* THE SPEED GRAPH (delivery 20): a link book's bytes acknowledged each
+   second, kept in up to SCREEN_GRAPH_MAX columns of equal time - when a
+   long book fills them, pairs are merged and each column covers twice
+   the time, so any length fits. */
+static uint64_t graph_bytes[SCREEN_GRAPH_MAX];
+/* Milliseconds counted into each column. */
+static uint32_t graph_ms[SCREEN_GRAPH_MAX];
+/* What was seen in each column's time (delivery 25): GRAPH_SEEN_* bits,
+   merged with the columns. */
+static uint8_t graph_seen[SCREEN_GRAPH_MAX];
+/* A resend going (link_book_signs). */
+#define GRAPH_SEEN_RESENT 1u
+/* The reader's window shut. */
+#define GRAPH_SEEN_SHUT 2u
+/* lwIP short of memory (its TCP or heap out-of-memory counts rose). */
+#define GRAPH_SEEN_NO_MEMORY 4u
+/* Columns in use. */
+static int graph_n;
+/* Milliseconds each column covers (1000 at a book's start). */
+static uint32_t graph_width_ms = 1000;
+/* The book's bytes acknowledged at the last sample. */
+static uint64_t graph_have;
+/* Its seconds since the book began at the last sample. */
+static double graph_secs;
+
+/* lwIP's out-of-memory counts together (TCP's and the heap's), and their
+   value when the book began. */
+static uint32_t no_memory_count(void) {
+    return (uint32_t)lwip_stats.tcp.memerr + (uint32_t)lwip_stats.mem.err;
+}
+/* no_memory_count() at the last sample (UINT32_MAX: none yet). */
+static uint32_t graph_no_memory = UINT32_MAX;
+/* no_memory_count() when the book began. */
+static uint32_t book_no_memory;
+
+/* What was seen since the last sample, as GRAPH_SEEN_* bits; signs
+   filled with the book's counts. */
+static uint8_t graph_seen_now(link_signs_t *signs) {
+    link_book_signs(signs);
+    uint32_t nm = no_memory_count();
+    uint8_t seen = 0;
+    if (signs->resent)
+        seen |= GRAPH_SEEN_RESENT;
+    if (signs->window_shut)
+        seen |= GRAPH_SEEN_SHUT;
+    if (graph_no_memory != UINT32_MAX && nm != graph_no_memory)
+        seen |= GRAPH_SEEN_NO_MEMORY;
+    graph_no_memory = nm;
+    return seen;
+}
+
+/* The line of what was seen in the book: resends, shut windows, lwIP
+   short of memory - "resent 3 shut 0 nomem 41". */
+static void seen_line(char *line, size_t len, const link_signs_t *signs) {
+    snprintf(line, len, "resent %lu shut %lu nomem %lu", (unsigned long)signs->resends,
+             (unsigned long)signs->shuts, (unsigned long)(no_memory_count() - book_no_memory));
+}
+
+/* Begins a new graph. */
+static void graph_reset(void) {
+    memset(graph_bytes, 0, sizeof graph_bytes);
+    memset(graph_ms, 0, sizeof graph_ms);
+    memset(graph_seen, 0, sizeof graph_seen);
+    graph_n = 0;
+    graph_width_ms = 1000;
+    graph_have = 0;
+    graph_secs = 0;
+    book_no_memory = no_memory_count();
+    graph_no_memory = UINT32_MAX;
+}
+
+/* Counts what was acknowledged since the last sample into the column
+   of the time it began (pairs merged while that is past the last). */
+static void graph_add(uint64_t have, double secs, uint8_t seen) {
+    /* the first book since power-on (delivery 23: until then the width
+       was 0, and the RP2350 divides by 0 quietly - every second fell in
+       column 0, max = min), or another book (or block) */
+    if (graph_width_ms == 0 || graph_n == 0 || have < graph_have || secs < graph_secs)
+        graph_reset();
+    uint64_t bytes = have - graph_have;
+    uint32_t ms = (uint32_t)((secs - graph_secs) * 1000.0);
+    uint32_t start_ms = (uint32_t)(graph_secs * 1000.0);
+    graph_have = have;
+    graph_secs = secs;
+    int col = (int)(start_ms / graph_width_ms);
+    while (col >= SCREEN_GRAPH_MAX) {
+        for (int i = 0; i < SCREEN_GRAPH_MAX / 2; i++) {
+            graph_bytes[i] = graph_bytes[2 * i] + graph_bytes[2 * i + 1];
+            graph_ms[i] = graph_ms[2 * i] + graph_ms[2 * i + 1];
+            graph_seen[i] = (uint8_t)(graph_seen[2 * i] | graph_seen[2 * i + 1]);
+        }
+        memset(graph_bytes + SCREEN_GRAPH_MAX / 2, 0, sizeof graph_bytes / 2);
+        memset(graph_ms + SCREEN_GRAPH_MAX / 2, 0, sizeof graph_ms / 2);
+        memset(graph_seen + SCREEN_GRAPH_MAX / 2, 0, sizeof graph_seen / 2);
+        graph_n = (graph_n + 1) / 2;
+        graph_width_ms *= 2;
+        col = (int)(start_ms / graph_width_ms);
+    }
+    graph_bytes[col] += bytes;
+    graph_ms[col] += ms;
+    graph_seen[col] |= seen;
+    if (col + 1 > graph_n)
+        graph_n = col + 1;
+}
+
+/* Gives the screen the graph: each column's rate against the fastest
+   (the graph's top), labelled with it, the slowest (delivery 21, the
+   owner 20:46 "Maybe max + min values?") and the time; and, at the
+   book's end (to_serial), every column's rate on the serial port. */
+static void graph_show(bool to_serial) {
+    static uint8_t bars[SCREEN_GRAPH_MAX];   /* static: core 0's stack is 2 KB */
+    static uint8_t kinds[SCREEN_GRAPH_MAX];
+    static double rates[SCREEN_GRAPH_MAX];
+    double top = 0, low = -1;
+    for (int i = 0; i < graph_n; i++) {
+        rates[i] = graph_ms[i] ? (double)graph_bytes[i] / (double)graph_ms[i] / 1000.0 : 0;   /* MB/s */
+        if (rates[i] > top)
+            top = rates[i];
+        if (graph_ms[i] && (low < 0 || rates[i] < low))   /* columns with time in them */
+            low = rates[i];
+    }
+    if (low < 0)
+        low = 0;
+    for (int i = 0; i < graph_n; i++) {
+        bars[i] = top > 0 ? (uint8_t)(rates[i] / top * 255.0 + 0.5) : 0;
+        kinds[i] = (graph_seen[i] & GRAPH_SEEN_NO_MEMORY) ? GRAPH_NO_MEMORY
+                   : (graph_seen[i] & GRAPH_SEEN_RESENT) ? GRAPH_RESENT
+                   : (graph_seen[i] & GRAPH_SEEN_SHUT)   ? GRAPH_SHUT
+                                                         : GRAPH_PLAIN;
+    }
+    char top_label[SCREEN_LABEL_LEN], right_label[SCREEN_LABEL_LEN];
+    snprintf(top_label, sizeof top_label, "max %.2f  min %.2f", top, low);
+    snprintf(right_label, sizeof right_label, "%.0f s", graph_secs);
+    screen_set_graph(bars, kinds, graph_n, top_label, right_label);
+    if (to_serial) {
+        printf("graph, MB/s each %.0f s (max %.2f, min %.2f; m: short of memory, r: resent, "
+               "s: window shut):", graph_width_ms / 1000.0, top, low);
+        for (int i = 0; i < graph_n; i++)
+            printf(" %.2f%s%s%s", rates[i], (graph_seen[i] & GRAPH_SEEN_NO_MEMORY) ? "m" : "",
+                   (graph_seen[i] & GRAPH_SEEN_RESENT) ? "r" : "", (graph_seen[i] & GRAPH_SEEN_SHUT) ? "s" : "");
+        printf("\n");
+    }
+}
+#endif
+
+#if CARD
+/* The last stream's waits (card.h), as a line for the serial port and,
+   on the screen, result lines 2 and 3: how long the WiFi waited for the
+   card (the ring empty) and the card for the WiFi (the ring full). */
+static void stream_waits(char *line, size_t len) {
+    card_stream_stats_t st;
+    card_stream_stats(&st);
+    double read_s = (double)st.read_us / 1e6;
+    snprintf(line, len,
+             "ring: empty %lu times, %.1f s (the WiFi waiting for the card); full %lu times, "
+             "%.1f s (the card waiting for the WiFi); card reading %.1f s, %.2f MB/s while reading",
+             (unsigned long)st.empty_count, (double)st.empty_us / 1e6, (unsigned long)st.full_count,
+             (double)st.full_us / 1e6, read_s, read_s > 0 ? (double)st.bytes / read_s / 1e6 : 0);
+#if SCREEN
+    snprintf(result_lines[2], SCREEN_LINE_LEN, "empty %.1f s  full %.1f s", (double)st.empty_us / 1e6,
+             (double)st.full_us / 1e6);
+#endif
+}
 #endif
 
 /* The signal's strength now, in dBm (0 when not known). */
@@ -187,6 +374,10 @@ static int32_t rssi_now(void) {
 }
 
 #if SCREEN
+/* What the screen says the board is doing (the last show_status or
+   post_status) - drawn again each minute for the clock (delivery 30). */
+static char last_doing[SCREEN_LINE_LEN] = "waiting";
+
 /* The signal's strength as last read (show_status reads it; a
    download's progress uses this, not asking the radio each second). */
 static long last_rssi;
@@ -199,14 +390,24 @@ static int build_status(char lines[][SCREEN_LINE_LEN], const char *doing, bool f
     if (fresh)
         last_rssi = (long)rssi_now();
     memset(lines, 0, SCREEN_LINES * SCREEN_LINE_LEN);
-    snprintf(lines[n++], SCREEN_LINE_LEN, "speedtest  PicoPanel %d", PICOPANEL_BUILD);
+    char hhmm[24];
+    clock_format(time_us_64(), false, hhmm, sizeof hhmm);   /* "22:16:05" - "" before NTP */
+    hhmm[5] = '\0';                     /* "22:16" */
+    /* the time at the right end of the 29 characters that fit (delivery
+       32: "speedtest  PicoPanel 30  23:37" was 30 - its last digit cut,
+       the owner 23:37) */
+    char left[SCREEN_LINE_LEN];
+    snprintf(left, sizeof left, "speedtest PicoPanel %d", PICOPANEL_BUILD);   /* room for 3 digits */
+    int room = SCREEN_FIT - (int)strlen(hhmm) - (hhmm[0] ? 1 : 0);
+    snprintf(lines[n++], SCREEN_LINE_LEN, "%-*.*s%s%s", room, room, left, hhmm[0] ? " " : "", hhmm);
     snprintf(lines[n++], SCREEN_LINE_LEN, "%.15s:%d", ip_text[0] ? ip_text : "-", PORT);
     snprintf(lines[n++], SCREEN_LINE_LEN, "rssi %ld dBm", last_rssi);
-    snprintf(lines[n++], SCREEN_LINE_LEN, "screen %s", mode_names[screen_mode]);
+    snprintf(lines[n++], SCREEN_LINE_LEN, "screen %s, %s, %s", mode_names[screen_mode],
+             LWIP_IN_PSRAM ? "PSRAM" : "SRAM", LWIP_NETIF_TX_SINGLE_PBUF ? "copy" : "no copy");
     n++;                                 /* a blank line */
-    snprintf(lines[n++], SCREEN_LINE_LEN, "%.30s", doing);
-    memcpy(lines[n++], result_lines[0], SCREEN_LINE_LEN);
-    memcpy(lines[n++], result_lines[1], SCREEN_LINE_LEN);
+    snprintf(lines[n++], SCREEN_LINE_LEN, "%.29s", doing);
+    for (int i = 0; i < RESULT_LINES; i++)
+        memcpy(lines[n++], result_lines[i], SCREEN_LINE_LEN);
     return n;
 }
 #endif
@@ -217,6 +418,8 @@ static int build_status(char lines[][SCREEN_LINE_LEN], const char *doing, bool f
 static void show_status(const char *doing) {
 #if SCREEN
     char lines[SCREEN_LINES][SCREEN_LINE_LEN];
+    if (doing != last_doing)             /* the minute's redraw passes it back */
+        snprintf(last_doing, sizeof last_doing, "%s", doing);
     if (!screen_on)
         return;
     int n = build_status(lines, doing, true);
@@ -227,11 +430,14 @@ static void show_status(const char *doing) {
 #endif
 }
 
-#if SCREEN && CARD
+#if SCREEN
 /* The same, without waiting and without asking the radio (a download's
-   progress): dropped when core 1 has not drawn the one before. */
+   progress; the clock each minute): dropped when core 1 has not drawn
+   the one before. */
 static void post_status(const char *doing) {
     char lines[SCREEN_LINES][SCREEN_LINE_LEN];
+    if (doing != last_doing)             /* the minute's redraw passes it back */
+        snprintf(last_doing, sizeof last_doing, "%s", doing);
     if (!screen_on)
         return;
     int n = build_status(lines, doing, false);
@@ -327,12 +533,17 @@ static err_t end_conn(void) {
 #endif
     struct tcp_pcb *pcb = conn.pcb;
     conn.pcb = NULL;
+    /* the card's bytes not all acknowledged: lwIP may still hold them,
+       pointing into buffers the next stream reads into - aborted, not
+       closed, so nothing more is sent from them (delivery 19) */
+    bool card_unsent = CARD && conn.source == SRC_CARD && conn.started && !conn.refused &&
+                       conn.acked < (uint64_t)conn.header_len + conn.total;
     if (pcb) {
         tcp_arg(pcb, NULL);
         tcp_recv(pcb, NULL);
         tcp_sent(pcb, NULL);
         tcp_err(pcb, NULL);
-        if (tcp_close(pcb) != ERR_OK) {
+        if (card_unsent || tcp_close(pcb) != ERR_OK) {
             tcp_abort(pcb);
             result = ERR_ABRT;
         }
@@ -347,6 +558,10 @@ static err_t end_conn(void) {
    ERR_ABRT when the connection was aborted. */
 static err_t pump_card(void) {
     while (conn.queued < conn.total) {
+        /* room first: a buffer asked for only when lwIP can take it, so
+           "empty" counts only the WiFi truly waiting for the card */
+        if (tcp_sndbuf(conn.pcb) == 0 || tcp_sndqueuelen(conn.pcb) >= TCP_SND_QUEUELEN - 1)
+            break;
         if (conn.avail == 0) {
             int n = card_stream_get(&conn.data);
             if (n == 0)
@@ -366,7 +581,9 @@ static err_t pump_card(void) {
             n = room;
         if ((uint64_t)n > conn.total - conn.queued)
             n = (uint32_t)(conn.total - conn.queued);
-        err_t e = tcp_write(conn.pcb, conn.data, (u16_t)n, TCP_WRITE_FLAG_COPY);
+        /* no copy (delivery 19): lwIP sends from the card's buffer, given
+           back to core 1 once acknowledged (on_sent) */
+        err_t e = tcp_write(conn.pcb, conn.data, (u16_t)n, 0);
         if (e == ERR_MEM)
             break;                       /* full for now: tcp_sent calls again */
         if (e != ERR_OK) {
@@ -376,13 +593,289 @@ static err_t pump_card(void) {
         conn.data += n;
         conn.avail -= (int)n;
         conn.queued += n;
-        if (conn.avail == 0)
-            card_stream_release();       /* copied into lwIP: core 1's again */
     }
     tcp_output(conn.pcb);
     return ERR_OK;
 }
 #endif
+
+/* Answers with a short text, then closes (below). */
+static err_t answer_text(const char *status, const char *body);
+/* Refuses a request with a short text (below). */
+static err_t refuse(const char *why);
+/* Gives lwIP the next part of a /log (below). */
+static err_t pump_log(void);
+
+#if SCREEN
+/* Gives lwIP the next part of a /grab (below). */
+static err_t pump_grab(void);
+
+/* /GRAB (delivery 22): the screen's picture as a 24-bit BMP, its rows
+   top first (a negative height), each made as it is sent. */
+
+/* Bytes of a grab given to lwIP and not yet acknowledged at most
+   (delivery 25: a whole send buffer of its copies left a book short of
+   lwIP's heap - its holes in the graph at each grab, 21:16). 8 packets
+   since delivery 27 (the owner 21:32, "slow grab?"): 25's 3 were few
+   and odd - Windows acknowledges every second packet, so the third
+   waited for its delayed acknowledgement each round. 8 (an even number,
+   12 KB) beside a book's 23 KB still leaves lwIP's 48 KB heap room. */
+#define GRAB_IN_FLIGHT (8 * TCP_MSS)
+/* Bytes of the BMP's headers (file 14, picture 40). */
+#define BMP_HEAD 54
+/* The picture's size while a grab is sent. */
+static int grab_w, grab_h;
+/* The row made last (-1: none yet), and its bytes. */
+static int grab_row = -1;
+/* A row as red, green, blue (BMP wants blue, green, red - swapped when
+   made). Static: core 0's stack is 2 KB. */
+static uint8_t grab_buf[480 * 3];
+/* The BMP's headers. */
+static uint8_t grab_head[BMP_HEAD];
+
+/* Puts v into p as 4 bytes, the lowest first. */
+static void put32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+/* Starts /grab: the headers made, the answer's header sent; the main
+   loop's pump sends the rest. */
+static err_t start_grab(void) {
+    screen_grab_size(&grab_w, &grab_h);
+    if (grab_w * 3 > (int)sizeof grab_buf)
+        return refuse("the screen is wider than /grab takes");
+    uint32_t row_bytes = (uint32_t)grab_w * 3u;          /* 240 and 480 wide: a multiple of 4 */
+    uint32_t size = BMP_HEAD + row_bytes * (uint32_t)grab_h;
+    memset(grab_head, 0, sizeof grab_head);
+    grab_head[0] = 'B';
+    grab_head[1] = 'M';
+    put32(grab_head + 2, size);
+    put32(grab_head + 10, BMP_HEAD);                      /* where the rows begin */
+    put32(grab_head + 14, 40);                            /* BITMAPINFOHEADER */
+    put32(grab_head + 18, (uint32_t)grab_w);
+    put32(grab_head + 22, (uint32_t)(-grab_h));           /* negative: top row first */
+    grab_head[26] = 1;                                    /* planes */
+    grab_head[28] = 24;                                   /* bits a pixel */
+    put32(grab_head + 38, 2835);                          /* 72 dpi */
+    put32(grab_head + 42, 2835);
+    grab_row = -1;
+    conn.source = SRC_GRAB;
+    conn.total = size;
+    conn.queued = 0;
+    conn.acked = 0;
+    char header[200];                    /* 130 bytes at most */
+    int len = snprintf(header, sizeof header,
+                       "HTTP/1.0 200 OK\r\nContent-Type: image/bmp\r\n"
+                       "Content-Disposition: inline; filename=\"picopanel-screen.bmp\"\r\n"
+                       "Content-Length: %lu\r\n\r\n", (unsigned long)size);
+    if (len < 0 || len >= (int)sizeof header)
+        return refuse("the answer's header did not fit");
+    conn.header_len = (uint32_t)len;
+    conn.started = true;
+    conn.t0 = get_absolute_time();
+    printf("grab: %d x %d, %lu bytes\n", grab_w, grab_h, (unsigned long)size);
+    if (tcp_write(conn.pcb, header, (u16_t)len, TCP_WRITE_FLAG_COPY) != ERR_OK)
+        return end_conn();
+    return pump_grab();
+}
+
+/* Gives lwIP as much of the BMP as its send buffer takes: the headers,
+   then row after row, each made from the screen when it is reached. */
+static err_t pump_grab(void) {
+    uint32_t row_bytes = (uint32_t)grab_w * 3u;
+    while (conn.queued < conn.total) {
+        /* gentle (delivery 25): at most GRAB_IN_FLIGHT unacknowledged, so
+           a grab does not take lwIP's heap from a book being sent */
+        if ((uint64_t)conn.header_len + conn.queued - conn.acked >= GRAB_IN_FLIGHT)
+            break;
+        u16_t room = tcp_sndbuf(conn.pcb);
+        if (room == 0 || tcp_sndqueuelen(conn.pcb) >= TCP_SND_QUEUELEN - 1)
+            break;
+        const uint8_t *src;
+        uint32_t n;
+        if (conn.queued < BMP_HEAD) {
+            src = grab_head + conn.queued;
+            n = BMP_HEAD - (uint32_t)conn.queued;
+        } else {
+            uint32_t off = (uint32_t)conn.queued - BMP_HEAD;
+            int row = (int)(off / row_bytes);
+            if (row != grab_row) {
+                screen_grab_row(row, grab_buf);
+                for (int x = 0; x < grab_w; x++) {   /* red, green, blue -> blue, green, red */
+                    uint8_t t = grab_buf[3 * x];
+                    grab_buf[3 * x] = grab_buf[3 * x + 2];
+                    grab_buf[3 * x + 2] = t;
+                }
+                grab_row = row;
+            }
+            uint32_t in_row = off % row_bytes;
+            src = grab_buf + in_row;
+            n = row_bytes - in_row;
+        }
+        if (n > room)
+            n = room;
+        if (tcp_write(conn.pcb, src, (u16_t)n, TCP_WRITE_FLAG_COPY) != ERR_OK)
+            break;                       /* full for now: tcp_sent calls again */
+        conn.queued += n;
+    }
+    tcp_output(conn.pcb);
+    return ERR_OK;
+}
+#endif
+
+/* THE LOG (delivery 28, the owner 21:40: "I have to walk into another
+   room every time to stick it by the router"): every line printed -
+   the serial port's - kept also in a ring in SRAM, its last LOG_BYTES
+   given by /log, with no cable. */
+
+/* Bytes the ring keeps. */
+#define LOG_BYTES 8192
+#ifndef GRAB_IN_FLIGHT
+/* /log's bytes unacknowledged at most (as /grab's, on a build with no
+   screen, where /grab's is not defined). */
+#define GRAB_IN_FLIGHT (8 * TCP_MSS)
+#endif
+/* The ring - in SRAM that the start-up code leaves alone, so a restart
+   by /reset (the watchdog) keeps it (delivery 29); a power cut does
+   not. */
+static char __uninitialized_ram(log_ring)[LOG_BYTES];
+/* Bytes ever written into it (the next goes at log_written % LOG_BYTES);
+   kept with it. */
+static volatile uint32_t __uninitialized_ram(log_written);
+/* LOG_MAGIC when the ring above is a log of ours (after a power cut the
+   SRAM holds noise). */
+static uint32_t __uninitialized_ram(log_magic);
+/* The ring's mark (ASCII "PPlg"). */
+#define LOG_MAGIC 0x676c5050u
+/* The ring was kept from before a restart (log_start). */
+static bool log_kept;
+
+/* Before anything is printed: the ring kept when the watchdog restarted
+   the board and it holds our log, else emptied. */
+static void log_start(void) {
+    log_kept = watchdog_caused_reboot() && log_magic == LOG_MAGIC;
+    if (!log_kept) {
+        log_written = 0;
+        log_magic = LOG_MAGIC;
+    }
+}
+
+/* The stdio driver's output: the characters into the ring (both cores
+   print through stdio, which takes its own lock around this). */
+/* The next character begins a line (its time put first - delivery 30). */
+static bool log_line_start = true;
+
+static void log_out_chars(const char *buf, int len) {
+    uint32_t w = log_written;
+    for (int i = 0; i < len; i++) {
+        if (log_line_start) {            /* the time, or the seconds since power-on */
+            char stamp[24];
+            uint64_t now = time_us_64();
+            clock_format(now, false, stamp, sizeof stamp);
+            if (!stamp[0])
+                snprintf(stamp, sizeof stamp, "+%lu.%lu", (unsigned long)(now / 1000000u),
+                         (unsigned long)(now / 100000u % 10u));
+            for (const char *p = stamp; *p; p++)
+                log_ring[w++ % LOG_BYTES] = *p;
+            log_ring[w++ % LOG_BYTES] = ' ';
+            log_line_start = false;
+        }
+        log_ring[w++ % LOG_BYTES] = buf[i];
+        if (buf[i] == '\n')
+            log_line_start = true;
+    }
+    log_written = w;
+}
+
+/* The ring as a stdio driver beside USB's: printf writes to both. */
+static stdio_driver_t log_driver = {
+    .out_chars = log_out_chars,
+#if PICO_STDIO_ENABLE_CRLF_SUPPORT
+    .crlf_enabled = false,
+#endif
+};
+
+/* /log's part of the ring: from (an index of log_written) for len bytes. */
+static uint32_t log_from, log_len;
+
+/* /RESET (delivery 29, the owner 22:05: "a /reset endpoint would be
+   useful as well to reboot the thing when needed rather than having to
+   go pull plug + put back in"): answered, then the watchdog restarts the
+   board from the main loop - between card writes, never in one. Anyone
+   on the network may ask it (the test port has no pairing - a spike). */
+
+/* A restart is asked for. */
+static bool reset_due;
+/* When it happens (time for the answer to go). */
+static absolute_time_t reset_at;
+
+/* Answers /reset and asks the main loop to restart in 0.3 s. */
+static err_t answer_reset(void) {
+    printf("restarting in 0.3 s (/reset)\n");
+    reset_due = true;
+    reset_at = make_timeout_time_ms(300);
+    return answer_text("200 OK", "restarting in 0.3 s - the log is kept (/log)");
+}
+
+/* Starts /log: the ring's last bytes from the start of a whole line (the
+   oldest, cut by the ring, left out); the main loop's pump sends them. */
+static err_t answer_log(void) {
+    uint32_t end = log_written;
+    uint32_t from = end > LOG_BYTES ? end - LOG_BYTES : 0;
+    if (from > 0) {                      /* skip the cut line */
+        while (from < end && log_ring[from % LOG_BYTES] != '\n')
+            from++;
+        if (from < end)
+            from++;
+    }
+    log_from = from;
+    log_len = end - from;
+    conn.source = SRC_LOG;
+    conn.total = log_len;
+    conn.queued = 0;
+    conn.acked = 0;
+    char header[128];
+    int len = snprintf(header, sizeof header,
+                       "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %lu\r\n\r\n",
+                       (unsigned long)log_len);
+    if (len < 0 || len >= (int)sizeof header)
+        return refuse("the answer's header did not fit");
+    conn.header_len = (uint32_t)len;
+    conn.started = true;
+    conn.t0 = get_absolute_time();
+    if (tcp_write(conn.pcb, header, (u16_t)len, TCP_WRITE_FLAG_COPY) != ERR_OK)
+        return end_conn();
+    return pump_log();
+}
+
+/* Gives lwIP the log's bytes, a piece of the ring at a time (no more
+   than GRAB_IN_FLIGHT unacknowledged - gentle beside a book, as /grab).
+   Lines printed meanwhile are left for the next /log; a part
+   overwritten meanwhile (8 KB printed while it is sent) comes out
+   garbled. */
+static err_t pump_log(void) {
+    while (conn.queued < conn.total) {
+        if ((uint64_t)conn.header_len + conn.queued - conn.acked >= GRAB_IN_FLIGHT)
+            break;
+        u16_t room = tcp_sndbuf(conn.pcb);
+        if (room == 0 || tcp_sndqueuelen(conn.pcb) >= TCP_SND_QUEUELEN - 1)
+            break;
+        uint32_t at = (log_from + (uint32_t)conn.queued) % LOG_BYTES;
+        uint32_t n = (uint32_t)(conn.total - conn.queued);
+        if (n > LOG_BYTES - at)
+            n = LOG_BYTES - at;          /* to the ring's end, then from its start */
+        if (n > room)
+            n = room;
+        if (tcp_write(conn.pcb, log_ring + at, (u16_t)n, TCP_WRITE_FLAG_COPY) != ERR_OK)
+            break;
+        conn.queued += n;
+    }
+    tcp_output(conn.pcb);
+    return ERR_OK;
+}
 
 /* Gives lwIP as much of the body as its send buffer takes. Returns
    ERR_ABRT when the connection was aborted. */
@@ -391,6 +884,12 @@ static err_t pump(void) {
     if (conn.source == SRC_CARD)
         return pump_card();
 #endif
+#if SCREEN
+    if (conn.source == SRC_GRAB)
+        return pump_grab();
+#endif
+    if (conn.source == SRC_LOG)
+        return pump_log();
     while (conn.queued < conn.total) {
         u16_t room = tcp_sndbuf(conn.pcb);
         if (room == 0 || tcp_sndqueuelen(conn.pcb) >= TCP_SND_QUEUELEN - 1)
@@ -489,6 +988,14 @@ static void read_step(void) {
              n < 0 ? " (stopped: a read failed)" : "");
     printf("%s\n", line);
 #if SCREEN
+    clear_results();
+#endif
+    if (reading.stream) {
+        char waits[300];
+        stream_waits(waits, sizeof waits);
+        printf("%s\n", waits);
+    }
+#if SCREEN
     snprintf(result_lines[0], SCREEN_LINE_LEN, "card %s %.2f MB/s", reading.stream ? "stream" : "read", rate);
     snprintf(result_lines[1], SCREEN_LINE_LEN, "%lu MB from the card",
              (unsigned long)(reading.done >> 20));
@@ -504,8 +1011,9 @@ static void read_step(void) {
    and shown on the screen. */
 static void pair_done(bool ok, const char *text) {
 #if SCREEN
+    clear_results();
     snprintf(result_lines[0], SCREEN_LINE_LEN, "%s", ok ? "pairing: ok" : "pairing: refused");
-    snprintf(result_lines[1], SCREEN_LINE_LEN, "%.30s", text);
+    snprintf(result_lines[1], SCREEN_LINE_LEN, "%.29s", text);
 #endif
     if (conn.pcb)
         answer_text(ok ? "200 OK" : "409 Conflict", text);
@@ -523,16 +1031,41 @@ static void book_done(const char *path, unsigned long long have, unsigned long l
     double rate = secs > 0 ? (double)have / secs / 1e6 : 0;
     char doing[SCREEN_LINE_LEN];
     if (!done) {
-        snprintf(doing, sizeof doing, "sending %.22s", name);
+        snprintf(doing, sizeof doing, "sending %.21s", name);   /* 29 fit */
         char line[64];
         snprintf(line, sizeof line, "%llu / %llu MB %.2f MB/s", have >> 20, total >> 20, rate);
-        snprintf(result_lines[0], SCREEN_LINE_LEN, "%.30s", line);
-        result_lines[1][0] = '\0';
+        clear_results();
+        snprintf(result_lines[0], SCREEN_LINE_LEN, "%.29s", line);
+        link_signs_t signs;
+        graph_add(have, secs, graph_seen_now(&signs));
+        seen_line(result_lines[1], SCREEN_LINE_LEN, &signs);
+        graph_show(false);
         post_status(doing);
         return;
     }
-    snprintf(result_lines[0], SCREEN_LINE_LEN, "link book %.2f MB/s", rate);
-    snprintf(result_lines[1], SCREEN_LINE_LEN, "%llu MB in %.0f s", total >> 20, secs);
+    clear_results();
+    link_signs_t signs;
+    graph_add(have, secs, graph_seen_now(&signs));
+    graph_show(true);                    /* kept on the screen until another result */
+    char seen[SCREEN_LINE_LEN];
+    seen_line(seen, sizeof seen, &signs);
+    printf("seen: %s\n", seen);
+    char waits[300];
+    stream_waits(waits, sizeof waits);   /* the stream is not started again until this returns */
+    printf("%s\n", waits);
+    card_stream_stats_t st;
+    card_stream_stats(&st);
+    if (have < total) {                  /* the reader stopped (delivery 24) */
+        char line[64];
+        snprintf(line, sizeof line, "stopped at %llu / %llu MB", have >> 20, total >> 20);
+        snprintf(result_lines[0], SCREEN_LINE_LEN, "%.29s", line);
+        snprintf(result_lines[1], SCREEN_LINE_LEN, "%.2f MB/s for %.0f s", rate, secs);
+    } else {
+        snprintf(result_lines[0], SCREEN_LINE_LEN, "link book %.2f MB/s", rate);
+        snprintf(result_lines[1], SCREEN_LINE_LEN, "%llu MB %.0f s card %.0f s", total >> 20,
+                 secs, (double)st.read_us / 1e6);
+    }
+    memcpy(result_lines[3], seen, SCREEN_LINE_LEN);   /* delivery 25 */
     show_status("waiting");
 #else
     (void)path;
@@ -586,6 +1119,19 @@ static err_t start_answer(void) {
     uint32_t mb;
     int mode;
     source_t source;
+    if (strncmp(conn.req, "GET /log", 8) == 0 && strchr(" ?\r\n", conn.req[8]))
+        return answer_log();
+    if (strncmp(conn.req, "GET /reset", 10) == 0 && strchr(" ?\r\n", conn.req[10]))
+        return answer_reset();
+    if (strncmp(conn.req, "GET /grab", 9) == 0 && strchr(" ?\r\n", conn.req[9])) {
+#if SCREEN
+        if (!screen_on)
+            return refuse("the screen did not start - nothing to grab");
+        return start_grab();
+#else
+        return refuse("no screen on this board's build");
+#endif
+    }
 #if CARD
     err_t pr;
     if (pairing_request(&pr))
@@ -686,6 +1232,7 @@ static void report(void) {
     else
         snprintf(screen_text, sizeof screen_text, "screen %s, %.1f pictures/s drawn, %.1f frames/s fed",
                  mode_names[screen_mode], drawn, fed);
+    clear_results();
     snprintf(result_lines[0], SCREEN_LINE_LEN, "%lu MB%s %.2f MB/s %ld dBm",
              (unsigned long)(conn.total >> 20), conn.source == SRC_CARD ? " card" : "", rate, rssi);
     if (screen_mode == SCREEN_DRAW || screen_mode == SCREEN_HALF)
@@ -697,6 +1244,13 @@ static void report(void) {
     printf("%lu MB%s in %.2f s = %.2f MB/s (%.1f Mbit/s), rssi %ld dBm, %s\n",
            (unsigned long)(conn.total >> 20), conn.source == SRC_CARD ? " from the card" : "",
            secs, rate, rate * 8, rssi, screen_text);
+#if CARD
+    if (conn.source == SRC_CARD) {
+        char waits[300];
+        stream_waits(waits, sizeof waits);
+        printf("%s\n", waits);
+    }
+#endif
     show_status("waiting");
 }
 
@@ -705,11 +1259,18 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
     (void)arg;
     (void)pcb;
     conn.acked += len;
+#if CARD
+    if (conn.source == SRC_CARD)         /* the card's buffers the reader has */
+        card_stream_acked(conn.acked > conn.header_len ? conn.acked - conn.header_len : 0);
+#endif
     if (conn.refused)
         return conn.acked >= conn.header_len ? end_conn() : ERR_OK;
     if (conn.acked >= (uint64_t)conn.header_len + conn.total) {
         err_t e = end_conn();            /* closed first: the reader is done */
-        report();
+        if (conn.source == SRC_GRAB)
+            printf("grab: sent\n");     /* a picture, not a timing */
+        else if (conn.source != SRC_LOG)
+            report();
         return e;
     }
     return pump();
@@ -786,8 +1347,131 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
 }
 
 /* Starts the screen, joins the WiFi, listens, and runs lwIP. */
+/* ---- the time (delivery 30) ---------------------------------------------- */
+
+/* lwIP's SNTP has the time (lwipopts.h): kept by clock.c against the
+   board's count since power-on; said on the serial port the first time
+   and when it moved more than a second. */
+void speedtest_time_set(unsigned long secs, unsigned long us) {
+    uint64_t now = time_us_64();
+    char before[40];
+    clock_format(now, true, before, sizeof before);
+    bool first = !clock_known();
+    clock_set((uint64_t)secs * 1000000u + us, now);
+    char text[40];
+    clock_format(now, true, text, sizeof text);
+    if (first)
+        printf("time: %s (NTP, pool.ntp.org)\n", text);
+    else if (strcmp(before, text) != 0)
+        printf("time: %s (NTP again; it was %s)\n", text, before);
+}
+
+/* Starts asking for the time, once the WiFi is joined. */
+static void time_start(void) {
+    sntp_setoperatingmode(SNTP_OPMODE_POLL);
+    sntp_setservername(0, "pool.ntp.org");
+    sntp_init();
+}
+
+/* ---- connecting to the WiFi (deliveries 18 - 19) -------------------------- */
+
+/* How long one try to join may take, in ms. */
+#define JOIN_TRY_MS 20000
+/* The pause between tries, in ms. */
+#define JOIN_PAUSE_MS 3000
+/* How long the link may be down while running before it is joined
+   again, in ms (a moment's drop is the driver's to mend). */
+#define LINK_LOST_MS 5000
+
+/* A status line, on the serial port and under the splash's shelf. */
+static void splash_status(const char *fmt, ...) {
+    char text[SCREEN_LINE_LEN];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof text, fmt, ap);
+    va_end(ap);
+    printf("%s\n", text);
+#if SCREEN
+    if (screen_on)
+        screen_splash(text);
+#endif
+}
+
+/* Polls the WiFi driver for ms milliseconds. */
+static void poll_for(uint32_t ms) {
+    absolute_time_t until = make_timeout_time_ms(ms);
+    while (!time_reached(until)) {
+        cyw43_arch_poll();
+        cyw43_arch_wait_for_work_until(make_timeout_time_ms(50));
+    }
+}
+
+/* One try to join the network: true when it is joined with an address;
+   else why put in *why. Watches the link itself rather than the SDK's
+   cyw43_arch_wifi_connect_timeout_ms, whose timeout says the same for a
+   network not seen and a router giving no address. */
+static bool join_try(const char **why) {
+    if (cyw43_arch_wifi_connect_async(WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK) != 0) {
+        *why = "WiFi chip refused";
+        return false;
+    }
+    bool not_seen = false;               /* the network missing at some point */
+    bool no_address = false;             /* joined, waiting for the router's address */
+    absolute_time_t until = make_timeout_time_ms(JOIN_TRY_MS);
+    while (!time_reached(until)) {
+        int st = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
+        if (st == CYW43_LINK_UP)
+            return true;
+        if (st == CYW43_LINK_BADAUTH) {
+            *why = "Password refused";
+            return false;
+        }
+        if (st == CYW43_LINK_FAIL) {
+            *why = "Connection failed";
+            return false;
+        }
+        if (st == CYW43_LINK_NONET) {    /* not seen: asked again, as the SDK does */
+            not_seen = true;
+            cyw43_arch_wifi_connect_async(WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK);
+        }
+        if (st == CYW43_LINK_NOIP)
+            no_address = true;
+        cyw43_arch_poll();
+        cyw43_arch_wait_for_work_until(make_timeout_time_ms(50));
+    }
+    *why = no_address ? "Router gave no address" : not_seen ? "Network not found" : "No answer from WiFi";
+    return false;
+}
+
+/* Joins the network, trying until it is joined - a router being
+   restarted, out of reach, refusing - each try and the last reason shown
+   under the splash. again: the link was lost while running. Then the
+   power saving off (it costs the speed measured) and the address kept. */
+static void join_wifi(bool again) {
+    const char *why = NULL;
+    for (int attempt = 1;; attempt++) {
+        if (why)
+            splash_status("%s, try %d", why, attempt);
+        else
+            splash_status(again ? "WiFi lost - reconnecting" : "Connecting to WiFi");
+        if (join_try(&why))
+            break;
+        printf("not joined: %s (try %d)\n", why, attempt);
+        splash_status("%s", why);
+        poll_for(JOIN_PAUSE_MS);
+    }
+    cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
+    struct netif *nif = &cyw43_state.netif[CYW43_ITF_STA];
+    snprintf(ip_text, sizeof ip_text, "%s", ip4addr_ntoa(netif_ip4_addr(nif)));
+    printf("joined: %s, rssi %ld dBm\n", ip_text, (long)rssi_now());
+}
+
 int main(void) {
+    log_start();                         /* the log kept over a /reset, or emptied */
     stdio_init_all();
+    stdio_set_driver_enabled(&log_driver, true);   /* every line kept for /log too */
+    printf("\n---- %s ----\n", log_kept ? "restarted by the watchdog (/reset) - the lines above kept"
+                                          : "started");
     for (uint32_t i = 0; i < CHUNK; i++)
         pattern[i] = (uint8_t)(i & 0xFF);
 
@@ -809,10 +1493,7 @@ int main(void) {
     /* The screen first: on the Presto its PIO block is taken before the
        WiFi's driver picks one. */
     {
-        char lines[2][SCREEN_LINE_LEN];
-        snprintf(lines[0], SCREEN_LINE_LEN, "speedtest  PicoPanel %d", PICOPANEL_BUILD);
-        snprintf(lines[1], SCREEN_LINE_LEN, "joining the WiFi");
-        screen_on = screen_start((const char (*)[SCREEN_LINE_LEN])lines, 2);
+        screen_on = screen_start();      /* the splash, until the WiFi is joined */
         if (screen_on) {
             screen_mode = SCREEN_STILL;
             printf("screen: %s\n", screen_name());
@@ -836,31 +1517,12 @@ int main(void) {
 #endif
 
     if (cyw43_arch_init_with_country(CYW43_COUNTRY_UK) != 0) {
-        printf("the WiFi chip did not start\n");
+        splash_status("WiFi chip did not start");
         return 1;
     }
     cyw43_arch_enable_sta_mode();
-
-    int joined = -1;
-    for (int attempt = 1; attempt <= 5 && joined != 0; attempt++) {
-        printf("joining %s (try %d)\n", WIFI_SSID, attempt);
-        joined = cyw43_arch_wifi_connect_timeout_ms(WIFI_SSID, WIFI_PASSWORD,
-                                                    CYW43_AUTH_WPA2_AES_PSK, 30000);
-        if (joined != 0)
-            printf("not joined: %d\n", joined);
-    }
-    if (joined != 0) {
-        printf("giving up - check WIFI_SSID and WIFI_PASSWORD, 2.4 GHz only\n");
-        show_status("WiFi not joined");
-        return 1;
-    }
-    /* Power saving off: it costs the speed being measured. */
-    cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
-
-    struct netif *nif = &cyw43_state.netif[CYW43_ITF_STA];
-    const char *ip = ip4addr_ntoa(netif_ip4_addr(nif));
-    snprintf(ip_text, sizeof ip_text, "%s", ip);
-    printf("joined: %s, rssi %ld dBm\n", ip_text, (long)rssi_now());
+    join_wifi(false);                    /* until it is joined (2.4 GHz only) */
+    time_start();                        /* the time by NTP (delivery 30) */
     printf("in PowerShell:  curl.exe -o NUL -w \"%%{speed_download} B/s`n\" "
            "http://%s:%d/64%s\n", ip_text, PORT, screen_on ? "/still" : "");
     if (screen_on)
@@ -890,8 +1552,53 @@ int main(void) {
 
     /* lwIP and the WiFi driver run here, as fast as the loop goes; and a
        card read (/N/read), a chunk at a time. */
+    uint32_t link_ok_ms = to_ms_since_boot(get_absolute_time());
+    uint32_t link_checked_ms = link_ok_ms;
+#if SCREEN
+    uint32_t clock_checked_ms = 0;       /* the screen's clock, looked at each second */
+    char clock_shown[8] = "";
+#endif
     while (true) {
         cyw43_arch_poll();
+#if SCREEN
+        /* the clock on the screen's top line kept to the minute while
+           nothing else draws it (delivery 30); a book's progress does */
+        if (screen_on && clock_known() &&
+            to_ms_since_boot(get_absolute_time()) - clock_checked_ms >= 1000u) {
+            clock_checked_ms = to_ms_since_boot(get_absolute_time());
+            char hhmm[24];
+            clock_format(time_us_64(), false, hhmm, sizeof hhmm);
+            hhmm[5] = '\0';
+            bool busy = conn.pcb != NULL;
+#if CARD
+            busy = busy || card_stream_busy() || reading.active;
+#endif
+            if (strcmp(hhmm, clock_shown) != 0 && !busy) {
+                memcpy(clock_shown, hhmm, sizeof clock_shown);
+                post_status(last_doing);
+            }
+        }
+#endif
+        if (reset_due && time_reached(reset_at)) {   /* /reset: between card writes */
+            printf("restarting\n");
+            watchdog_reboot(0, 0, 0);
+            for (;;)
+                tight_loop_contents();
+        }
+        /* the link checked each half second; lost for LINK_LOST_MS (the
+           router restarted, say): the splash, joined again */
+        uint32_t now = to_ms_since_boot(get_absolute_time());
+        if (now - link_checked_ms >= 500u) {
+            link_checked_ms = now;
+            if (cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA) == CYW43_LINK_UP) {
+                link_ok_ms = now;
+            } else if (now - link_ok_ms >= LINK_LOST_MS) {
+                printf("the WiFi link is lost\n");
+                join_wifi(true);
+                link_ok_ms = to_ms_since_boot(get_absolute_time());
+                show_status("waiting");
+            }
+        }
 #if CARD
         read_step();
         link_poll();

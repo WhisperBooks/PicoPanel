@@ -13,17 +13,25 @@
 #define MEM_LIBC_MALLOC             0
 /* Words are 4 bytes on the Cortex-M33. */
 #define MEM_ALIGNMENT               4
-/* lwIP's heap: outgoing packets are copied into it (TX_SINGLE_PBUF). */
+/* lwIP's heap: outgoing packets are copied into it (TX_SINGLE_PBUF -
+   below: with it every tcp_write copies), and held there until
+   acknowledged. */
 #define MEM_SIZE                    (48 * 1024)
 /* Packet buffers for what comes in. */
 #define PBUF_POOL_SIZE              24
 /* TCP segments queued at once: at least TCP_SND_QUEUELEN. */
 #define MEMP_NUM_TCP_SEG            64
+/* pbufs that point at data instead of holding a copy: one each segment
+   written without TCP_WRITE_FLAG_COPY - the memory test's pattern and,
+   since delivery 19, a book's card buffers (lwIP's own default is 16,
+   fewer than the 16 segments of TCP_SND_BUF plus a reply's). */
+#define MEMP_NUM_PBUF               32
 /* TCP connections at a time: the test's, the link's server (4), a
    pairing step's, and those still closing (delivery 15). */
 #define MEMP_NUM_TCP_PCB            12
-/* UDP pcbs: DHCP, DNS and the link's announcements (delivery 15). */
-#define MEMP_NUM_UDP_PCB            6
+/* UDP pcbs: DHCP, DNS, the link's announcements (delivery 15) and SNTP
+   (delivery 30). */
+#define MEMP_NUM_UDP_PCB            7
 /* Pending ARP packets. */
 #define MEMP_NUM_ARP_QUEUE          10
 /* IPv4 only. */
@@ -56,8 +64,22 @@
 #define LWIP_NETIF_LINK_CALLBACK    1
 /* The board's name given to DHCP. */
 #define LWIP_NETIF_HOSTNAME         1
-/* The cyw43 driver wants each outgoing packet in one buffer. */
-#define LWIP_NETIF_TX_SINGLE_PBUF   1
+/* Each outgoing packet made one buffer, so EVERY tcp_write copies its
+   data into the heap whatever its flags (lwIP's tcp_out.c: "Always copy
+   to try to create single pbufs for TX") - delivery 19's sending
+   without the copy did nothing while this is 1. The cyw43 driver does
+   NOT need it: it copies each packet into its own buffer for the SPI
+   anyway, pieces and all (cyw43_ll.c, pbuf_copy_partial) - the comment
+   here said otherwise until delivery 25. 1 by default; 0 to try
+   (delivery 25), from the command line (CMakeLists.txt's option):
+     cmake -S . -B build-nocopy ... -DSPEEDTEST_NO_COPY=ON
+   - then a book and the memory test are sent from where they lie, and
+   the heap holds only the packets' headers. */
+#ifndef SPEEDTEST_TX_SINGLE_PBUF
+#define SPEEDTEST_TX_SINGLE_PBUF    1
+#endif
+/* The setting itself. */
+#define LWIP_NETIF_TX_SINGLE_PBUF   SPEEDTEST_TX_SINGLE_PBUF
 /* Checksums by lwIP's fastest algorithm. */
 #define LWIP_CHKSUM_ALGORITHM       3
 /* A full Ethernet-sized segment. */
@@ -68,8 +90,46 @@
 #define TCP_SND_BUF                 (16 * TCP_MSS)
 /* Segments the send buffer may be split into. */
 #define TCP_SND_QUEUELEN            ((4 * (TCP_SND_BUF) + (TCP_MSS - 1)) / (TCP_MSS))
-/* No statistics. */
-#define LWIP_STATS                  0
+/* THE TIME BY NTP (delivery 30): lwIP's SNTP client asks pool.ntp.org
+   (by DNS) at once after the WiFi is joined, then each hour; the time it
+   gets goes to speedtest_time_set (main.c), which keeps it (clock.c). */
+#define SNTP_SERVER_DNS             1
+/* No random wait before the first ask. */
+#define SNTP_STARTUP_DELAY          0
+/* Asked again every hour (lwIP's default, written down). */
+#define SNTP_UPDATE_DELAY           3600000
+/* main.c's: the time, seconds since 1970 and microseconds. */
+void speedtest_time_set(unsigned long secs, unsigned long us);
+/* lwIP's SNTP hands the time it got to main.c. */
+#define SNTP_SET_SYSTEM_TIME_US(secs, us) speedtest_time_set((secs), (us))
+/* lwIP's timers: its own and one for SNTP. */
+#define MEMP_NUM_SYS_TIMEOUT        (LWIP_NUM_SYS_TIMEOUT_INTERNAL + 1)
+
+/* Statistics: only TCP's and the heap's (delivery 25 - their out-of-
+   memory counts colour the speed graph); the rest off. */
+#define LWIP_STATS                  1
+/* TCP's counts (memerr). */
+#define TCP_STATS                   1
+/* The heap's counts (err: an allocation that failed). */
+#define MEM_STATS                   1
+/* Not counted. */
+#define LINK_STATS                  0
+/* Not counted. */
+#define ETHARP_STATS                0
+/* Not counted. */
+#define IP_STATS                    0
+/* Not counted. */
+#define IPFRAG_STATS                0
+/* Not counted. */
+#define ICMP_STATS                  0
+/* Not counted. */
+#define IGMP_STATS                  0
+/* Not counted. */
+#define UDP_STATS                   0
+/* Not counted. */
+#define MEMP_STATS                  0
+/* Not counted. */
+#define SYS_STATS                   0
 /* No statistics printed. */
 #define LWIP_STATS_DISPLAY          0
 /* No debug output. */

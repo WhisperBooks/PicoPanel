@@ -35,17 +35,30 @@ typedef enum {
     SCREEN_MODES
 } screen_mode_t;
 
-/* Lines of text on the screen. */
-#define SCREEN_LINES 8
-/* Bytes of a line of text, its closing NUL included (30 characters fit
-   the screen's width). */
+/* Lines of text on the screen (8 until delivery 17: two more for the
+   read-ahead's waits). */
+#define SCREEN_LINES 10
+/* Bytes of a line of text, its closing NUL included. */
 #define SCREEN_LINE_LEN 32
+/* Characters of a line that fit the screen's width: 29 - the picture
+   240 wide (the ResTouch's 480 at twice the size), 8 of margin, 8 a
+   character (delivery 32 - "30" was written here, and a 30th
+   character was cut off). */
+#define SCREEN_FIT 29
 
 /* Starts the screen: core 1 launched, the panel set up, showing the
-   lines given (n of them, up to SCREEN_LINES) in STILL. Returns false
-   when it could not (no PIO room, no DMA channel, core 1 not answering)
-   - the reason printed. Called once, before the WiFi is started. */
-bool screen_start(const char lines[][SCREEN_LINE_LEN], int n);
+   splash (delivery 17: splash_presto.h / splash_restouch.h, made by
+   tools/make_splash.py) in STILL until the first screen_show. Returns
+   false when it could not (no PIO room, no DMA channel, core 1 not
+   answering) - the reason printed. Called once, before the WiFi is
+   started. */
+bool screen_start(void);
+
+/* Shows the splash again with a status line under its shelf (delivery
+   18: "Starting", "Connecting to WiFi", why it failed - up to 30
+   characters, centred), once the ask before is done, and waits until it
+   is drawn, up to 2 s. Returns false when core 1 did not answer. */
+bool screen_splash(const char *status);
 
 /* Puts the screen in a mode with the lines given (n of them, up to
    SCREEN_LINES) and waits until core 1 has done it and drawn them, up
@@ -56,6 +69,49 @@ bool screen_show(screen_mode_t mode, const char lines[][SCREEN_LINE_LEN], int n)
    progress, each second): the ask is left for core 1 and false returned
    when the one before is not done yet (this one then dropped). */
 bool screen_post(screen_mode_t mode, const char lines[][SCREEN_LINE_LEN], int n);
+
+/* Columns of the speed graph at most (delivery 20; 224 since delivery
+   26 - the owner 21:28, "some columns may get overwritten due to width
+   of graph": the Presto's graph is 224 pixels wide (240 less its
+   margins), so 240 columns lost 16; the ResTouch's is 448, two pixels
+   each). Even: pairs of columns are merged. */
+#define SCREEN_GRAPH_MAX 224
+/* Bytes of a graph label, its closing NUL included. */
+#define SCREEN_LABEL_LEN 24
+
+/* Sets the speed graph shown under the lines from the next screen_show
+   or screen_post on (delivery 20, the owner 2026-12-16 20:42: "speed as
+   time progresses With max Y = fastest transfer rate and X = time"): n
+   bars (up to SCREEN_GRAPH_MAX, 0 = no graph), each 0 - 255 of the
+   graph's height, oldest first, spread across the screen's width;
+   top_label over its left end (the fastest rate), right_label over its
+   right end (the time). kinds (NULL: all plain) colours each bar
+   (delivery 25): GRAPH_PLAIN amber, GRAPH_RESENT red, GRAPH_SHUT blue,
+   GRAPH_NO_MEMORY magenta. Core 0; copied when the next ask is made. */
+void screen_set_graph(const uint8_t *bars, const uint8_t *kinds, int n, const char *top_label,
+                      const char *right_label);
+
+/* A graph bar's colour (delivery 25): nothing seen in its time. */
+#define GRAPH_PLAIN 0
+/* A resend going in its time (lwIP's timer, or fast recovery). */
+#define GRAPH_RESENT 1
+/* The reader's window shut in its time (it took no more). */
+#define GRAPH_SHUT 2
+/* lwIP short of memory in its time. */
+#define GRAPH_NO_MEMORY 3
+
+/* THE SCREEN GRABBED (delivery 22, the owner 2026-12-16 20:54: "a
+   proper image of the screen rather than me messing about with
+   camera"): the picture's size - the Presto's as it is held in SRAM
+   (240 x 240, shown 2 x 2), the ResTouch's 480 x 320. */
+void screen_grab_size(int *w, int *h);
+
+/* Row y of the picture (0 at the top) as red, green, blue bytes, w * 3
+   of them, into rgb. Core 0. The Presto's read from its picture as it is
+   (a picture redrawn meanwhile can be caught half drawn); the ResTouch's
+   panel cannot be read back, so its rows are drawn again from what it
+   was last asked to show. Rows asked top to bottom are the cheapest. */
+void screen_grab_row(int y, uint8_t *rgb);
 
 /* True when this screen has the mode (the ResTouch has no HALF). */
 bool screen_has_mode(screen_mode_t mode);

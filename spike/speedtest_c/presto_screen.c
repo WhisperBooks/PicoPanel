@@ -69,6 +69,7 @@
 #endif
 #include "presto_st7701.pio.h"
 #include "font8x8.h"
+#include "splash_presto.h"
 
 /* The panel's width in pixels. */
 #define PANEL_W 480
@@ -201,6 +202,25 @@ static volatile screen_mode_t asked_mode;
 static char asked_lines[SCREEN_LINES][SCREEN_LINE_LEN];
 /* What core 0 asked for last: how many lines. */
 static volatile int asked_n;
+/* What core 0 asked for last: the splash instead of lines (delivery
+   17). */
+static volatile bool asked_splash;
+/* The graph set by screen_set_graph, kept on core 0 until an ask. */
+static uint8_t staged_bars[SCREEN_GRAPH_MAX];
+/* The staged bars' colours (GRAPH_PLAIN ...). */
+static uint8_t staged_kinds[SCREEN_GRAPH_MAX];
+/* How many bars are staged (0: no graph). */
+static int staged_n;
+/* The staged labels: the top (left) and the right one. */
+static char staged_labels[2][SCREEN_LABEL_LEN];
+/* What core 0 asked for last: the graph's bars. */
+static uint8_t asked_bars[SCREEN_GRAPH_MAX];
+/* What core 0 asked for last: the bars' colours. */
+static uint8_t asked_kinds[SCREEN_GRAPH_MAX];
+/* What core 0 asked for last: how many bars. */
+static volatile int asked_bars_n;
+/* What core 0 asked for last: the graph's labels. */
+static char asked_labels[2][SCREEN_LABEL_LEN];
 /* Counts core 0's asks. */
 static volatile uint32_t asked_gen;
 /* The last ask core 1 has done (mode set, picture drawn). */
@@ -216,6 +236,16 @@ static screen_mode_t mode_now = SCREEN_OFF;
 static char lines_now[SCREEN_LINES][SCREEN_LINE_LEN];
 /* Core 1's own: how many lines are shown. */
 static int n_now;
+/* Core 1's own: the splash is shown, not the lines. */
+static bool splash_now;
+/* Core 1's own: the graph's bars shown. */
+static uint8_t bars_now[SCREEN_GRAPH_MAX];
+/* Core 1's own: the bars' colours. */
+static uint8_t kinds_now[SCREEN_GRAPH_MAX];
+/* Core 1's own: how many (0: no graph). */
+static int bars_n_now;
+/* Core 1's own: the graph's labels. */
+static char labels_now[2][SCREEN_LABEL_LEN];
 
 /* ---- the feed's interrupts (core 1, in SRAM) ---------------------------- */
 
@@ -567,6 +597,14 @@ static void fill_rows(uint16_t *fb, int w, int y0, int y1, uint16_t colour) {
         *p++ = two;
 }
 
+/* Fills rows y0 - y1 - 1, columns x0 - x1 - 1, of a picture w pixels
+   wide with a colour. */
+static void fill_rows_x(uint16_t *fb, int w, int y0, int y1, int x0, int x1, uint16_t colour) {
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++)
+            fb[(size_t)y * (size_t)w + (size_t)x] = colour;
+}
+
 /* Writes a line of text at x, y, each font pixel s x s, cut at the
    picture's edges; characters outside the font are left out. */
 static void draw_text(uint16_t *fb, int w, int h, int x, int y, int s,
@@ -594,12 +632,116 @@ static void draw_text(uint16_t *fb, int w, int h, int x, int y, int s,
     }
 }
 
+/* The splash is made for this screen's picture (tools/make_splash.py). */
+_Static_assert(SPLASH_W == HALF_W && SPLASH_H == HALF_H, "the splash is not the picture's size");
+
+/* The splash's status line: its row in the 240 x 240 picture (under
+   the shelf, which ends at row 227) and its colour (the strap-line's). */
+#define SPLASH_STATUS_Y 230
+/* The status line's colour. */
+#define SPLASH_STATUS COLOUR(214u, 222u, 234u)
+
+/* The splash's palette in the panel's pixel format (made at its first
+   drawing). */
+static uint16_t splash_colours[SPLASH_COLOURS];
+
+/* Draws the splash (splash_presto.h, run-length codes from flash) into
+   the picture being fed: as it is at 240 wide, each pixel 2 x 2 at 480. */
+static void draw_splash(void) {
+    for (int i = 0; i < SPLASH_COLOURS; i++)
+        splash_colours[i] = COLOUR(splash_palette[i][0], splash_palette[i][1], splash_palette[i][2]);
+    int s = feed_w / SPLASH_W;           /* 1 or 2 */
+    const uint8_t *code = splash_codes;
+    for (int y = 0; y < SPLASH_H; y++) {
+        uint16_t *row = feed_fb + (size_t)y * (size_t)s * (size_t)feed_w;
+        for (int x = 0; x < SPLASH_W;) {
+            int run = code[0];
+            uint16_t colour = splash_colours[code[1]];
+            code += 2;
+            for (int k = 0; k < run * s; k++)
+                row[x * s + k] = colour;
+            x += run;
+        }
+        if (s == 2)                      /* the row again under itself */
+            memcpy(row + feed_w, row, (size_t)feed_w * sizeof *row);
+    }
+}
+
+/* The graph's bars' colours by kind (screen.h): amber (the splash's),
+   red, blue, magenta. */
+static const uint16_t graph_colours[4] = {
+    COLOUR(255u, 190u, 40u), COLOUR(230u, 40u, 40u), COLOUR(60u, 120u, 255u), COLOUR(220u, 60u, 220u),
+};
+
+/* A graph colour's weight when columns share a pixel: a shortage of
+   memory over a resend over a shut window over nothing (delivery 26). */
+static int kind_weight(uint8_t kind) {
+    static const int weight[4] = {0, 2, 1, 3};   /* PLAIN, RESENT, SHUT, NO_MEMORY */
+    return weight[kind & 3u];
+}
+
+/* The bars that fall in pixel column c of w: the lowest of them (a hole
+   is not hidden) in the weightiest colour (delivery 26). */
+static void column_bar(int c, int w, int *height, uint8_t *kind) {
+    int i0 = (c * bars_n_now) / w, i1 = ((c + 1) * bars_n_now) / w;
+    if (i1 <= i0)
+        i1 = i0 + 1;
+    int h = 255;
+    uint8_t k = GRAPH_PLAIN;
+    for (int i = i0; i < i1 && i < bars_n_now; i++) {
+        if (bars_now[i] < h)
+            h = bars_now[i];
+        if (kind_weight(kinds_now[i]) > kind_weight(k))
+            k = kinds_now[i];
+    }
+    *height = h;
+    *kind = k;
+}
+
+/* Draws the speed graph (screen_set_graph) under the lines: the labels
+   over its ends, a bar for each column - its height the bar's 0 - 255 of
+   the graph's - and a base line. s is the picture's scale (1 at 240). */
+static void draw_graph(int s) {
+    int x0 = 8 * s, x1 = feed_w - 8 * s;
+    int ytop = 8 * s + SCREEN_LINES * 12 * s + 4 * s;   /* under the lines */
+    int ybase = feed_h - 6 * s;
+    int ybars = ytop + 10 * s;           /* under the labels */
+    if (ybase - ybars < 8 * s || bars_n_now <= 0)
+        return;
+    draw_text(feed_fb, feed_w, feed_h, x0, ytop, s, labels_now[0], WHITE);
+    int rlen = (int)strlen(labels_now[1]);
+    draw_text(feed_fb, feed_w, feed_h, x1 - rlen * 8 * s, ytop, s, labels_now[1], WHITE);
+    int w = x1 - x0, h = ybase - ybars;
+    for (int c = 0; c < w; c++) {
+        int v;
+        uint8_t kind;
+        column_bar(c, w, &v, &kind);
+        int bh = (v * h + 127) / 255;
+        uint16_t colour = graph_colours[kind & 3u];
+        if (bh < 2 * s && kind != GRAPH_PLAIN)
+            bh = 2 * s;                  /* a hole's colour still seen */
+        for (int y = ybase - bh; y < ybase; y++)
+            feed_fb[(size_t)y * (size_t)feed_w + (size_t)(x0 + c)] = colour;
+    }
+    fill_rows_x(feed_fb, feed_w, ybase, ybase + s, x0, x1, WHITE);
+}
+
 /* Draws a whole picture into the one being fed: black, a coloured band
    that moves with n when band is set (so each picture differs), then the
    lines - as spike/speedtest.py's show(). The text is 16 panel pixels
    high in both sizes. */
 static void draw_picture(bool band, uint32_t n) {
     int s = feed_w == PANEL_W ? 2 : 1;
+    if (splash_now && !band) {
+        draw_splash();
+        if (n_now > 0) {                 /* the status, centred under the shelf */
+            int len = (int)strlen(lines_now[0]);
+            int x = (feed_w - len * 8 * s) / 2;
+            draw_text(feed_fb, feed_w, feed_h, x > 0 ? x : 0, SPLASH_STATUS_Y * s, s, lines_now[0],
+                      SPLASH_STATUS);
+        }
+        return;
+    }
     fill_rows(feed_fb, feed_w, 0, feed_h, BLACK);
     if (band) {
         int bh = feed_h / 8;
@@ -608,6 +750,8 @@ static void draw_picture(bool band, uint32_t n) {
     }
     for (int i = 0; i < n_now; i++)
         draw_text(feed_fb, feed_w, feed_h, 8 * s, 8 * s + i * 12 * s, s, lines_now[i], WHITE);
+    if (bars_n_now > 0)
+        draw_graph(s);
 }
 
 /* ---- core 1 --------------------------------------------------------------- */
@@ -621,6 +765,11 @@ static void do_ask(uint32_t *n) {
     screen_mode_t mode = asked_mode;
     n_now = asked_n;
     memcpy(lines_now, asked_lines, sizeof lines_now);
+    splash_now = asked_splash;
+    bars_n_now = asked_bars_n;
+    memcpy(bars_now, asked_bars, sizeof bars_now);
+    memcpy(kinds_now, asked_kinds, sizeof kinds_now);
+    memcpy(labels_now, asked_labels, sizeof labels_now);
 
     if (mode != mode_now) {
         int width = (mode == SCREEN_HALF || PRESTO_LWIP_SRAM) ? HALF_W : PANEL_W;
@@ -689,6 +838,25 @@ static void ask(screen_mode_t mode, const char lines[][SCREEN_LINE_LEN], int n) 
     }
     asked_n = n;
     asked_mode = mode;
+    asked_splash = false;
+    memcpy(asked_bars, staged_bars, sizeof asked_bars);
+    memcpy(asked_kinds, staged_kinds, sizeof asked_kinds);
+    memcpy(asked_labels, staged_labels, sizeof asked_labels);
+    asked_bars_n = staged_n;
+    __dmb();
+    asked_gen = asked_gen + 1u;
+    __sev();
+}
+
+/* Puts an ask for the splash (STILL) where core 1 takes it, with a
+   status line under the shelf (none when status is empty). */
+static void ask_splash(const char *status) {
+    memset(asked_lines, 0, sizeof asked_lines);
+    strncpy(asked_lines[0], status, SCREEN_LINE_LEN - 1);
+    asked_n = status[0] ? 1 : 0;
+    asked_mode = SCREEN_STILL;
+    asked_splash = true;
+    asked_bars_n = 0;
     __dmb();
     asked_gen = asked_gen + 1u;
     __sev();
@@ -707,8 +875,8 @@ static bool wait_done(uint32_t ms) {
 
 /* Starts the screen (screen.h): core 1 launched, its answer and
    first picture waited for. */
-bool screen_start(const char lines[][SCREEN_LINE_LEN], int n) {
-    ask(SCREEN_STILL, lines, n);         /* core 1 does it once it is up */
+bool screen_start(void) {
+    ask_splash("Starting");              /* core 1 does it once it is up */
     multicore_launch_core1(core1_main);
     uint32_t ok = 0;
     if (!multicore_fifo_pop_timeout_us(3000000, &ok) || !ok) {
@@ -722,6 +890,65 @@ bool screen_start(const char lines[][SCREEN_LINE_LEN], int n) {
         return false;
     }
     return true;
+}
+
+/* Shows the splash with a status line under it (screen.h), once the ask
+   before is done, and waits until it is drawn. */
+bool screen_splash(const char *status) {
+    if (!started)
+        return false;
+    if (!wait_done(2000))
+        return false;
+    ask_splash(status);
+    return wait_done(2000);
+}
+
+/* Stages the graph for the next ask (screen.h). */
+void screen_set_graph(const uint8_t *bars, const uint8_t *kinds, int n, const char *top_label,
+                      const char *right_label) {
+    if (n < 0 || bars == NULL)
+        n = 0;
+    if (n > SCREEN_GRAPH_MAX)
+        n = SCREEN_GRAPH_MAX;
+    if (n > 0) {
+        memcpy(staged_bars, bars, (size_t)n);
+        if (kinds)
+            memcpy(staged_kinds, kinds, (size_t)n);
+        else
+            memset(staged_kinds, GRAPH_PLAIN, (size_t)n);
+    }
+    staged_n = n;
+    snprintf(staged_labels[0], SCREEN_LABEL_LEN, "%s", top_label ? top_label : "");
+    snprintf(staged_labels[1], SCREEN_LABEL_LEN, "%s", right_label ? right_label : "");
+}
+
+/* A pixel of the panel's format (RGB565, its bytes swapped - COLOUR) as
+   red, green, blue into rgb. */
+static void pixel_rgb(uint16_t p, uint8_t *rgb) {
+    uint16_t v = (uint16_t)((p >> 8) | (p << 8));
+    uint8_t r = (uint8_t)((v >> 11) & 31u), g = (uint8_t)((v >> 5) & 63u), b = (uint8_t)(v & 31u);
+    rgb[0] = (uint8_t)(r << 3 | r >> 2);
+    rgb[1] = (uint8_t)(g << 2 | g >> 4);
+    rgb[2] = (uint8_t)(b << 3 | b >> 2);
+}
+
+/* The picture's size (screen.h): the size being fed, or the build's
+   when the feed has not started. */
+void screen_grab_size(int *w, int *h) {
+    int fw = feed_w ? feed_w : (PRESTO_LWIP_SRAM ? HALF_W : PANEL_W);
+    *w = fw;
+    *h = fw == PANEL_W ? PANEL_H : HALF_H;
+}
+
+/* A row of the picture, read from it as it is (screen.h). */
+void screen_grab_row(int y, uint8_t *rgb) {
+    int w, h;
+    screen_grab_size(&w, &h);
+    if (y < 0 || y >= h)
+        return;
+    const uint16_t *row = fb + (size_t)y * (size_t)w;
+    for (int x = 0; x < w; x++)
+        pixel_rgb(row[x], rgb + 3 * x);
 }
 
 /* Leaves the mode and lines for core 1, without waiting (screen.h). */

@@ -91,6 +91,11 @@ static volatile int slot_len[CARD_SLOTS];
 static volatile uint32_t filled;
 /* Slots emptied so far (core 0 counts). */
 static volatile uint32_t emptied;
+/* Core 0's: buffers handed out by card_stream_get (emptied <= taken <=
+   filled; those between emptied and taken are held - delivery 19). */
+static uint32_t taken;
+/* Core 0's: the stream's bytes in the buffers given back. */
+static uint64_t released_bytes;
 /* The stream is wanted: core 1 reads while it is set (core 0 sets it). */
 static volatile bool streaming;
 /* Core 1 is in the middle of a read (core 0 waits for it to clear). */
@@ -104,6 +109,15 @@ static int book_count;
 static volatile uint64_t stream_left;
 /* Core 1 reached the end, or a read failed: no more slots will come. */
 static volatile bool stream_done;
+/* The stream's counts (card.h): the empty side is core 0's, the full
+   and read sides core 1's - each written by one core only. */
+static volatile card_stream_stats_t stats;
+/* Core 0's: when it first found the ring empty in this wait (0: not
+   waiting). */
+static uint64_t empty_since;
+/* Core 1's: when it first found the ring full in this wait (0: not
+   waiting). */
+static volatile uint64_t full_since;
 
 /* The driver's: how many cards there are - one. */
 size_t sd_get_num(void) {
@@ -283,8 +297,13 @@ bool card_stream_start_at(const char *path, uint64_t offset, uint64_t total) {
     }
     filled = 0;
     emptied = 0;
+    taken = 0;
+    released_bytes = 0;
     stream_left = total;
     stream_done = false;
+    memset((void *)&stats, 0, sizeof stats);
+    empty_since = 0;
+    full_since = 0;
     __dmb();
     streaming = true;
     __sev();
@@ -295,21 +314,39 @@ bool card_stream_start_at(const char *path, uint64_t offset, uint64_t total) {
 int card_stream_get(const uint8_t **data) {
     bool done = stream_done;             /* first: set only after the last slot */
     __dmb();
-    if (emptied == filled)
+    if (taken == filled) {
+        if (!done && empty_since == 0) {   /* a wait for the card begins */
+            empty_since = time_us_64();
+            stats.empty_count = stats.empty_count + 1u;
+        }
         return done ? -1 : 0;
+    }
+    if (empty_since != 0) {              /* the wait is over */
+        stats.empty_us = stats.empty_us + (time_us_64() - empty_since);
+        empty_since = 0;
+    }
     __dmb();
-    uint32_t slot = emptied % CARD_SLOTS;
+    uint32_t slot = taken % CARD_SLOTS;
+    taken++;
     *data = slots[slot];
     return slot_len[slot];
 }
 
-/* The slot handed out goes back to core 1 (card.h). */
+/* The oldest slot handed out goes back to core 1 (card.h). */
 void card_stream_release(void) {
-    if (emptied != filled) {
+    if (emptied != taken) {
+        released_bytes += (uint64_t)slot_len[emptied % CARD_SLOTS];
         __dmb();
         emptied = emptied + 1u;
         __sev();                         /* core 1 may be waiting for room */
     }
+}
+
+/* The slots handed out whose bytes are all acknowledged go back
+   (card.h). */
+void card_stream_acked(uint64_t bytes) {
+    while (emptied != taken && bytes >= released_bytes + (uint64_t)slot_len[emptied % CARD_SLOTS])
+        card_stream_release();
 }
 
 /* Stops the stream once core 1's read is done, and closes the file
@@ -325,8 +362,19 @@ void card_stream_stop(void) {
 /* Core 1: one read into the ring when the stream wants it and there is
    room (card.h). */
 bool card_core1_step(void) {
-    if (!streaming || stream_done || filled - emptied >= CARD_SLOTS)
+    if (!streaming || stream_done)
         return false;
+    if (filled - emptied >= CARD_SLOTS) {
+        if (full_since == 0) {           /* a wait for the WiFi begins */
+            full_since = time_us_64();
+            stats.full_count = stats.full_count + 1u;
+        }
+        return false;
+    }
+    if (full_since != 0) {               /* room again */
+        stats.full_us = stats.full_us + (time_us_64() - full_since);
+        full_since = 0;
+    }
     core1_reading = true;
     __dmb();
     if (!streaming) {                    /* stopped meanwhile */
@@ -336,10 +384,14 @@ bool card_core1_step(void) {
     uint32_t slot = filled % CARD_SLOTS;
     UINT want = stream_left < CARD_SLOT_BYTES ? (UINT)stream_left : CARD_SLOT_BYTES;
     UINT got = 0;
+    uint64_t t0 = time_us_64();
     FRESULT r = want ? f_read(&file, slots[slot], want, &got) : FR_OK;
+    stats.read_us = stats.read_us + (time_us_64() - t0);
     if (r != FR_OK || got == 0) {
         stream_done = true;              /* the end, or a failed read */
     } else {
+        stats.reads = stats.reads + 1u;
+        stats.bytes = stats.bytes + got;
         slot_len[slot] = (int)got;
         stream_left -= got;
         __dmb();
@@ -350,6 +402,12 @@ bool card_core1_step(void) {
     __dmb();
     core1_reading = false;
     return true;
+}
+
+/* The last stream's counts (card.h). */
+void card_stream_stats(card_stream_stats_t *out) {
+    __dmb();
+    memcpy(out, (const void *)&stats, sizeof *out);
 }
 
 /* True while a stream is going (card.h). */

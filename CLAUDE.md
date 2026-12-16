@@ -128,6 +128,87 @@ one).
 
 ## Where things stand
 
+HANDOVER (2026-12-16 23:33, the owner: "Session handover time") - read
+this first; the delivery log below has each step's why.
+
+THE STATE (delivery 32 the last - the top line's clock fitted; the
+owner's folder was at 30, "30 is current" 23:33, running on the Presto
+at 23:37 - NTP seen working):
+- The Presto serves epubunum books from its card over link 2 (paired with
+  the SHIELD - pairings on the card), shows a splash with a status line
+  until the WiFi is joined (and rejoins, never gives up), a status
+  screen with a live speed graph (columns coloured: magenta lwIP short
+  of memory, red a resend, blue the reader's window shut), the time by
+  NTP (UK rule by default), and answers on the test port 8000: /N/mode
+  timings, /N/card, /N/read, /N/stream, /readers /pair/N /code/NNNNNN,
+  /grab (the screen as a BMP), /log (the last 8 KB printed, stamped,
+  kept over a /reset), /reset.
+- CMakeLists.txt's board line is pimoroni_presto since 25 (as the
+  owner's commit has it). The owner now also builds from the command
+  line (notes/toolchain.md's last section) - not yet tried by him; the
+  VS Code extension works.
+- GitHub has build 5 and build 16 as commits ("0.0.16", ffdbf23); 17 -
+  31 are applied in his folder, not committed (he commits himself).
+
+THE SPEED QUESTION (notes/spike.md 10 - its end has tonight's table):
+- A book card -> SHIELD: 1.61 MB/s once (build 16, 18:25), else 1.11 -
+  1.20 (builds 17 - 28, the evening). The card is never the limit (it
+  waits for the sending half the time); the SHIELD is not either (card
+  -> PC 1.15, the same evening). From memory to the PC: 1.9 at midday,
+  1.33 - 1.6 tonight - THE SAME FIRMWARE (build 11, rebuilt) A QUARTER
+  SLOWER AT NIGHT. Builds 12 - 16 cost nothing.
+- FOUND: LWIP_NETIF_TX_SINGLE_PBUF 1 makes every tcp_write copy into
+  lwIP's 48 KB heap whatever its flags - delivery 19's "no copy" did
+  nothing; my "copied twice" and "a bigger window is cheap" were wrong.
+  The cyw43 driver does not need it. Delivery 25's option
+  SPEEDTEST_NO_COPY=ON (TX_SINGLE_PBUF 0) is the trial - NEVER YET RUN
+  ON A BOARD.
+- THE GRAPH SHOWED: a ceiling near 1.2 all through a book, with dips;
+  dips are red (resends - 28 in a book) or amber (nothing TCP sees: the
+  radio, or the main loop); never blue or magenta. The card path costs
+  about 14 % against memory (the card's and the WiFi's transfers likely
+  compete in the chip).
+
+NEXT (the owner set himself a reminder for noon 2026-12-17):
+1. Noon, by the router, the four-mode loop (his PowerShell foreach -
+   notes/spike.md 10): build 11's saved .uf2, then the current build
+   (30 at 23:35; 32 once applied - its change is the screen's top line
+   only), back to back. 11 near 1.9 again = the evening was the cause;
+   the current build like 11 = 17 - 32 cost nothing.
+2. The no-copy build (-DSPEEDTEST_NO_COPY=ON, its own folder): the loop
+   and a book, /grab and /log at the end. If it holds, the send window
+   (TCP_SND_BUF, 23 KB) can grow towards the card's 128 KB ring.
+3. Then, offered and waiting: the WiFi set by QR code at the first start,
+   several networks kept, setup when all fail, the time zone from the
+   phone (notes/spike.md 13 - delivery 33); the signal meter (bars by
+   rssi - noted, his "nice feature for the UI"); the graph always at
+   224 columns (asked whether worth it - no answer yet); the main loop's
+   longest pause per column (for the amber dips).
+4. Not now: parental controls ("needs some thought" -
+   notes/handoff-fpcBookManager.md 3); OTP at the very end (11);
+   audiobooks without sync - his question at 20:32, two ways set out
+   (EPUB-wrapped vs .m4b served), his choice not given yet; the card
+   and link on the W boards; a touch keypad; /slice.
+- notes/handoff-fpcBookManager.md is for him to take to fpcBookManager's
+  session (time, the zone from the phone, parental controls, a FAQ line).
+
+LESSONS OF THIS SESSION (the owner caught each):
+- Say only what was checked. Twice I stated as fact what I had not
+  looked up (the screen showing "lwIP in SRAM"; a refusal I took for a
+  stuck flag) - "I hate it when you lie to me". Check the code, or say
+  it is unchecked.
+- A PC check starts from the board's state at power-on, not a tidy one
+  (the graph's width 0 until a second book - delivery 23).
+- Read the library before building on it: TX_SINGLE_PBUF forced the copy
+  (19 did nothing).
+- Core 0's stack is 2 KB (StackSize 0x800): big arrays static.
+- -DCMAKE_C_FLAGS on the command line replaces the SDK's flags - use a
+  CMake option.
+- Compare builds back to back in one sitting: the hour moves the WiFi by
+  a quarter.
+- Never put WiFi names in notes or messages (his scan pasted at 23:11 -
+  left out).
+
 Delivery 01 (the repository's first): THE SPIKE'S START. Files:
 README.md, CLAUDE.md, .gitignore, version.h (1), wifi.cmake.example,
 notes/spike.md, notes/toolchain.md, spike/speedtest.py,
@@ -413,4 +494,277 @@ new), CLAUDE.md, version.h (16). No CMakeLists.txt: the board stays.
 - NOT SEEN: anything on the board - /stream's speed, whether the bigger
   slots lift the link from 1.33, the progress lines.
 
-Last number used: 16
+Delivery 17 (on top of 16): THE READ-AHEAD'S WAITS COUNTED, THE
+SPLASH. Files: spike/speedtest_c/card.c, card.h, main.c, presto_screen.c,
+restouch_screen.c, screen.h, splash_presto.h, splash_restouch.h (new);
+tools/make_splash.py (new); notes/spike.md (4, 10, 12 and 13 new),
+CLAUDE.md, version.h (17). No CMakeLists.txt: the board stays.
+- WHY (the owner 2026-12-16 18:25 - 18:58): build 16's book 495.3 s =
+  1.61 MB/s; /64/stream 2.42 and /64/read 2.43, three times each -
+  neither side alone the limit; "ok, do it" to the counters and the
+  splash ("see the one we used for WebOS - that's OK if re-done for
+  this device"). 19:00, for later: the WiFi set by QR code like the
+  Zero's (13).
+- NOW: the stream counts how often and how long core 0 found the ring
+  empty and core 1 found it full, and core 1's time reading; printed
+  after a link book, /N/card and /N/stream, and on the screen (10 lines
+  now: the result 4). The splash from power-on until the WiFi is joined
+  (the screen's first picture, screen_start() takes no lines now). The
+  serial line "joining ..." no longer names the network.
+- SEEN HERE: built for the three boards (and the Presto's by the
+  extension's layout - the same .uf2), -Wall -Wextra, no warnings; the
+  splash's codes decoded on the PC by the drivers' own loops (the
+  Presto's at 240 and 480, the ResTouch's strip by strip) - the same
+  pixels as the picture made.
+- NOT SEEN: anything on the boards - the splash's colours on the
+  panels, the counters' numbers.
+
+Delivery 18 (on top of 17): A STATUS LINE ON THE SPLASH; THE WIFI
+JOINED UNTIL IT WORKS. Files: spike/speedtest_c/main.c, presto_screen.c,
+restouch_screen.c, screen.h; notes/spike.md (12, 13), CLAUDE.md,
+version.h (18). No CMakeLists.txt: the board stays.
+- WHY (the owner 2026-12-16 19:22, build 17 seen): "That looked very
+  nice on startup - possibly add some status - important if WiFi not
+  found when known. e.g. user has router problems".
+- NOW: screen_splash(status) draws a line under the splash's shelf;
+  main says "starting", "joining the WiFi", then each failed try's
+  reason and number ("network not found, try 3", "router gave no
+  address", "password refused", "joining failed", "no answer from
+  WiFi") - from the link's own states, not the SDK's single timeout.
+  It never gives up (was: five tries, then stopped); a link down 5 s
+  while running brings the splash back, "WiFi lost - joining again",
+  then the status lines.
+- SEEN HERE: built for the three boards, -Wall -Wextra, no warnings; the
+  status line drawn on the PC in the board's font at its place on both
+  splashes (fits: 30 characters at 480 wide).
+- NOT SEEN: any of it on a board - a router switched off at the start,
+  a wrong password, the link lost while running and joined again.
+
+Delivery 19 (on top of 18): A BOOK SENT WITHOUT THE COPY; "lwIP SRAM"
+ON THE SCREEN; "CONNECTING TO WIFI". Files: spike/speedtest_c/card.c,
+card.h, link.c, main.c, lwipopts.h, presto_screen.c, restouch_screen.c,
+screen.h; notes/spike.md (10, 12, 13), CLAUDE.md, version.h (19). No
+CMakeLists.txt: the board stays.
+- WHY (the owner 2026-12-16 20:03 - 20:28): build 17's counters - 1.13
+  MB/s, empty 0.0 s once, full 375.9 s 18902 times: the card waits for
+  the sending; "It doesn't say SRAM you'll notice" (offered at 18:11,
+  not done in 17 or 18); "'Connecting to WiFi' sounds better"; "They'll
+  do" to the other lines.
+- NOW: the link's /book and /N/card give lwIP the card's buffers without
+  TCP_WRITE_FLAG_COPY; card_stream_get may hand out several, given back
+  by card_stream_acked as the reader acknowledges them; a book not all
+  acknowledged is aborted when its connection ends; MEMP_NUM_PBUF 32;
+  a buffer taken only when lwIP has room. The screen's fourth line
+  "screen still, lwIP SRAM" (PSRAM when PRESTO_LWIP_SRAM is off). The
+  splash's lines in sentence case, "Connecting to WiFi", "WiFi lost -
+  reconnecting", "Connection failed".
+- SEEN HERE: built for the three boards (and the Presto's by the
+  extension's layout - the same .uf2), -Wall -Wextra, no warnings;
+  card.c's get, release and acked taken out and run on the PC through
+  114 MB of random acknowledgements: every byte right when acknowledged,
+  every buffer back.
+- NOT SEEN: on the board - the book's speed without the copy, the
+  counters after it, a reader stopping mid-book.
+
+Delivery 20 (on top of 19): THE SPEED GRAPH. Files:
+spike/speedtest_c/main.c, presto_screen.c, restouch_screen.c, screen.h;
+notes/spike.md (10, 13), CLAUDE.md, version.h (20). No CMakeLists.txt.
+- WHY (the owner 2026-12-16 20:42 - 20:44): build 19 "looked faster at
+  the start but apears to have slowed down now"; "draw a graph of
+  network speed at the end ... max Y = fastest transfer rate and X =
+  time"; "Max speed may increase so the Y then needs recalculating".
+- NOW: screen_set_graph(bars, n, labels) - a graph under the ten lines
+  on both screens; main samples a link book's acknowledged bytes each
+  second into up to 240 columns (pairs merged when full), redrawn each
+  second scaled to the fastest column so far, kept at the end; the
+  rates on the serial port at the end. Its arrays static (core 0's
+  stack is 2 KB - StackSize 0x800 in the map).
+- SEEN HERE: built for the three boards (and the Presto's by the
+  extension's layout), -Wall -Wextra, no warnings; the graph's own code
+  (graph_reset, graph_add, graph_show) taken out of main.c and run on
+  the PC through a made-up 797 MB book that slows down: 137 columns of
+  4 s, scaled to its 2.00; drawn as the Presto would show it.
+- NOT SEEN: on the boards.
+
+Delivery 21 (on top of 20): THE GRAPH'S MINIMUM. Files:
+spike/speedtest_c/main.c; notes/spike.md (10, 13), CLAUDE.md, version.h
+(21). No CMakeLists.txt.
+- WHY (the owner 2026-12-16 20:46): "Maybe max + min values?"
+- NOW: the graph's label "max N.NN  min N.NN" (the slowest column with
+  time in it); both on the serial port's graph line.
+- SEEN HERE: built for the three boards, no warnings; the graph's code
+  run on the PC again - the made-up book's dip found (min 0.40).
+- NOT SEEN: on the boards.
+
+Delivery 22 (on top of 21): /grab AND /log. Files:
+spike/speedtest_c/main.c, presto_screen.c, restouch_screen.c, screen.h;
+notes/spike.md (10, 13, 14 new), CLAUDE.md, version.h (22). No
+CMakeLists.txt.
+- WHY (the owner 2026-12-16 20:50 - 20:56): build 19's book 1.15 MB/s
+  - the copy was not the cause; "Create a /grab endpoint ... a proper
+  image of the screen rather than me messing about with camera ... do a
+  /log as well (nothing there yet - for later)".
+- NOW: GET /grab on port 8000 - the screen as a 24-bit BMP made row by
+  row (screen_grab_size, screen_grab_row: the Presto's read from its
+  picture, the ResTouch's drawn again strip by strip - its panel cannot
+  be read back); GET /log - "no log kept yet".
+- SEEN HERE: built for the three boards, no warnings; start_grab and
+  pump_grab run on the PC with the Presto's splash as the screen - the
+  BMP opens with the same pixels; it found the HTTP header 2 bytes over
+  its buffer (the blank line lost) - made 200, and a header that does
+  not fit refused.
+- NOT SEEN: on the boards; the ResTouch's grab at all (its drawing again
+  is not run on the PC).
+
+Delivery 23 (on top of 22): THE GRAPH'S FIRST BOOK MENDED. Files:
+spike/speedtest_c/main.c; notes/spike.md (10, 13), CLAUDE.md, version.h
+(23). No CMakeLists.txt.
+- WHY (the owner 2026-12-16 21:04): "the graph has the same values for
+  Max + Min - always = curent".
+- NOW: graph_width_ms starts at 1000 and the first sample resets the
+  graph (it was 0 until a second book: time / 0 = 0 on the RP2350, so
+  one column held everything).
+- SEEN HERE: built for the three boards, no warnings; the graph's code
+  run on the PC WITHOUT graph_reset() first, as on the board: 137
+  columns, max 2.00, min 0.40.
+- NOT SEEN: on the board.
+- LESSON: a PC check must start from the board's state at power-on,
+  not from a tidy one.
+
+Delivery 24 (on top of 23): A STOPPED BOOK SHOWN. Files:
+spike/speedtest_c/link.c, link.h, main.c; notes/spike.md (10, 13),
+CLAUDE.md, version.h (24). No CMakeLists.txt.
+- WHY (the owner 2026-12-16 21:07 - 21:08): /grab of build 22 works;
+  "No, I stopped it" - the screen kept "sending ..." after he stopped
+  the download.
+- NOW: link.c's book_ended_early - when the reader closes before the
+  end, or the connection breaks (on_err) - prints it and calls the book
+  callback as ended with have < total; main shows "stopped at N / M MB"
+  and "R MB/s for S s", with the waits and the graph.
+- SEEN HERE: built for the three boards, no warnings.
+- NOT SEEN: on the board.
+
+Delivery 25 (on top of 24): THE GRAPH'S COLOURS; A GENTLE /grab; THE
+NO-COPY TRIAL. Files: spike/speedtest_c/CMakeLists.txt (the board line
+pimoroni_presto, as the owner's commit has it - no Switch Board),
+lwipopts.h, link.c, link.h, main.c, presto_screen.c, restouch_screen.c,
+screen.h; notes/spike.md (10, 13), notes/toolchain.md, CLAUDE.md,
+version.h (25).
+- WHY (the owner 2026-12-16 21:13 - 21:24): the graph by /grab - 0.9 -
+  1.6 MB/s from the start and holes (whole seconds of nothing), the
+  first at his first grab; "yep" to colours and a gentle grab; "How
+  much data are we sending each time?"; "circular buffer?". Found
+  meanwhile: TX_SINGLE_PBUF makes every tcp_write copy - 19 did nothing.
+- NOW: graph columns coloured (magenta lwIP short of memory, red a
+  resend, blue the reader's window shut); "resent N shut N nomem N"
+  live and at the end; lwIP's statistics on for TCP and the heap only;
+  /grab keeps at most 3 packets unacknowledged; option SPEEDTEST_NO_COPY
+  (TX_SINGLE_PBUF 0), the fourth line "copy" / "no copy"; lwipopts.h's
+  wrong comment about the cyw43 driver put right.
+- SEEN HERE: built for the three boards, the Presto's also with
+  SPEEDTEST_NO_COPY=ON, -Wall -Wextra, no warnings; the graph's code run
+  on the PC from power-on with made-up resends, a shut window and a
+  memory shortage - each in its column after merging, the totals right.
+  -DCMAKE_C_FLAGS tried and dropped (it replaces the SDK's flags).
+- NOT SEEN: on the board - the colours of real holes, the no-copy build
+  at all (TX_SINGLE_PBUF 0 is untried with this driver on a board).
+
+Delivery 26 (on top of 25): NO GRAPH COLUMN LOST. Files:
+spike/speedtest_c/screen.h, presto_screen.c, restouch_screen.c;
+notes/spike.md (10, 13), CLAUDE.md, version.h (26). No CMakeLists.txt
+(25's stays).
+- WHY (the owner 2026-12-16 21:28): "some columns may get overwritten
+  due to width of graph".
+- NOW: SCREEN_GRAPH_MAX 224 (the Presto's graph width; the ResTouch's
+  448 = 2 x); column_bar() - columns sharing a pixel shown as their
+  lowest in the weightiest colour.
+- SEEN HERE: built for the three boards and the no-copy Presto, no
+  warnings; column_bar run on the PC: 224 on 224 (each itself), 224 on
+  448, 240 on 224 (the old mapping skipped index 14 - its hole now
+  shown), 10 on 224.
+- NOT SEEN: on the boards.
+
+Delivery 27 (on top of 26): /grab NOT SO GENTLE. Files:
+spike/speedtest_c/main.c; notes/spike.md (10, 13), CLAUDE.md, version.h
+(27). No CMakeLists.txt.
+- WHY (the owner 2026-12-16 21:32): "slow grab?" (after 25's 3 packets).
+- NOW: GRAB_IN_FLIGHT 8 packets (even - Windows' delayed acknowledgement
+  of every second packet held each round's third).
+- SEEN HERE: built for the three boards and the no-copy Presto, no
+  warnings.
+- NOT SEEN: on the board - how long a grab takes now.
+
+Delivery 28 (on top of 27): /log KEPT. Files: spike/speedtest_c/main.c;
+notes/spike.md (13, 14), CLAUDE.md, version.h (28). No CMakeLists.txt.
+- WHY (the owner 2026-12-16 21:40): walking to another room for each
+  timing by the router - "same for log when needed"; "Yep" to doing it
+  now.
+- NOW: a stdio driver (log_driver) beside USB's puts every printed line
+  into an 8 KB ring; GET /log on port 8000 sends its last 8 KB from a
+  whole line's start, at most GRAB_IN_FLIGHT unacknowledged.
+- SEEN HERE: built for the three boards and the no-copy Presto, no
+  warnings; the ring and /log's answer run on the PC - 160 bytes whole,
+  and after 32 KB the last 8160 bytes, whole lines, the newest last.
+- NOT SEEN: on the board.
+
+Delivery 29 (on top of 28): /reset; THE LOG KEPT OVER IT. Files:
+spike/speedtest_c/main.c; notes/spike.md (13, 14), CLAUDE.md, version.h
+(29). No CMakeLists.txt (hardware_watchdog comes with pico_stdlib).
+- WHY (the owner 2026-12-16 22:05): "a /reset endpoint would be useful
+  as well to reboot the thing when needed rather than having to go pull
+  plug + put back in".
+- NOW: GET /reset - answered, the watchdog restarts the board 0.3 s
+  later from the main loop; the log ring, its count and a mark in
+  .uninitialized_data (__uninitialized_ram) - kept over a watchdog
+  restart, emptied after a power cut; the first line says which.
+- SEEN HERE: built for the three boards and the no-copy Presto, no
+  warnings; the map: log_ring, log_written, log_magic in
+  .uninitialized_data (0x20000110 on), apart from .bss.
+- NOT SEEN: on the board - the restart, the log after it.
+
+Delivery 30 (on top of 29): THE TIME BY NTP. Files:
+spike/speedtest_c/clock.c, clock.h (new), main.c, lwipopts.h,
+CMakeLists.txt (pico_lwip_sntp, clock.c; the board line pimoroni_presto
+as before); notes/spike.md (13, 15 new), notes/handoff-fpcBookManager.md
+(new - for fpcBookManager's session to take over), CLAUDE.md, version.h
+(30).
+- WHY (the owner 2026-12-16 22:12 - 22:19): "A N[T]P lookup would be
+  useful ... it also applies to server"; "NTP can go in ASAP"; the time
+  zone set on first boot - "Phone setting it is a good plan"; "Notes
+  needed for fpc version I guess". Parental controls: "needs some
+  thought" - not built.
+- NOW: SNTP (pool.ntp.org, hourly) -> clock.c (UTC against
+  time_us_64; local by a POSIX rule, the UK's by default); /log lines
+  stamped; the screen's top line "... 22:16", kept to the minute.
+- SEEN HERE: built for the three boards and the no-copy Presto, no
+  warnings (one -Wrestrict caught: the minute's redraw copied
+  last_doing onto itself); clock.c on the PC against Python's zone
+  database, 2025 - 2028, five zones, none wrong; the log's stamps on the
+  PC before and after the clock is set.
+- NOT SEEN: on the board - NTP answering, the clock on the screen.
+
+Delivery 31 (on top of 30): THE SESSION'S HANDOVER - notes only. Files:
+notes/spike.md (10: tonight's comparison; 13), CLAUDE.md (the HANDOVER
+block at the top of "Where things stand"), version.h (31).
+- WHY (the owner 2026-12-16 22:25 - 23:33): build 28's book and its
+  /log; the memory and card tests; build 16 and build 11 (rebuilt) at
+  the same spot - the same firmware a quarter slower at night; the
+  router's 2.4 GHz set to channel 1 by hand; "Session handover time".
+- SEEN HERE: nothing to build but the version (built for the three
+  boards, no warnings).
+
+Delivery 32 (on top of 31): THE CLOCK FITTED. Files:
+spike/speedtest_c/main.c, screen.h; notes/spike.md (13, 15), CLAUDE.md,
+version.h (32). No CMakeLists.txt.
+- WHY (the owner 2026-12-16 23:37, build 30's /grab): "time slightly
+  misaligned in 30" - "23:3", its last digit cut.
+- NOW: SCREEN_FIT 29 (screen.h said 30 fit); the top line "speedtest
+  PicoPanel N" with the time at the right end of 29 (room for a 3-digit
+  build); the other lines cut at 29.
+- SEEN HERE: built for the three boards and the no-copy Presto, no
+  warnings; the top line's layout run on the PC for builds 32, 100 and
+  999, with and without the time - 29 characters each.
+- SEEN ON THE BOARD (build 30): NTP answering.
+- NOT SEEN: build 32 on the board.
+
+Last number used: 32

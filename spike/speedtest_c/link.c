@@ -170,6 +170,13 @@ static bool save_due;
 /* Told of a book's progress each second, and at its end. */
 static link_book_fn book_done;
 
+/* The book's signs (link.h); watched each time round the main loop. */
+static link_signs_t signs;
+/* A resend was going at the last look (its beginning counted once). */
+static bool was_resending;
+/* The reader's window was shut at the last look. */
+static bool was_shut;
+
 /* The pairing step going: the reader asked, its address and port. */
 static struct {
     /* A step (ask or confirm) is going. */
@@ -655,12 +662,17 @@ static void free_conn(lconn_t *c) {
 static err_t close_conn(lconn_t *c) {
     err_t r = ERR_OK;
     struct tcp_pcb *pcb = c->pcb;
+    /* a book not all acknowledged: lwIP may still hold its bytes,
+       pointing into the card's buffers that the next stream reads into -
+       aborted, not closed, so nothing more is sent from them (delivery
+       19) */
+    bool book_unsent = c->book && c->acked < (uint64_t)c->head_len + c->body_total;
     if (pcb) {
         tcp_arg(pcb, NULL);
         tcp_recv(pcb, NULL);
         tcp_sent(pcb, NULL);
         tcp_err(pcb, NULL);
-        if (tcp_close(pcb) != ERR_OK) {
+        if (book_unsent || tcp_close(pcb) != ERR_OK) {
             tcp_abort(pcb);
             r = ERR_ABRT;
         }
@@ -689,6 +701,10 @@ static err_t pump(lconn_t *c) {
         c->out = NULL;
     }
     while (!c->out && c->book && c->body_queued < c->body_total) {
+        /* room first: a buffer asked for only when lwIP can take it, so
+           "empty" counts only the WiFi truly waiting for the card */
+        if (tcp_sndbuf(c->pcb) == 0 || tcp_sndqueuelen(c->pcb) >= TCP_SND_QUEUELEN - 1)
+            break;
         if (c->avail == 0) {
             int n = card_stream_get(&c->data);
             if (n == 0)
@@ -707,13 +723,13 @@ static err_t pump(lconn_t *c) {
             n = room;
         if ((uint64_t)n > c->body_total - c->body_queued)
             n = (uint32_t)(c->body_total - c->body_queued);
-        if (tcp_write(c->pcb, c->data, (u16_t)n, TCP_WRITE_FLAG_COPY) != ERR_OK)
+        /* no copy (delivery 19): lwIP sends from the card's buffer, given
+           back to core 1 once the reader has acknowledged it (on_sent) */
+        if (tcp_write(c->pcb, c->data, (u16_t)n, 0) != ERR_OK)
             break;
         c->data += n;
         c->avail -= (int)n;
         c->body_queued += n;
-        if (c->avail == 0)
-            card_stream_release();
     }
     tcp_output(c->pcb);
     return ERR_OK;
@@ -855,6 +871,9 @@ static err_t do_book(lconn_t *c, const char *query) {
     c->out_pos = 0;
     c->book = true;
     c->told_ms = now_ms();
+    memset(&signs, 0, sizeof signs);     /* a new book's signs (delivery 25) */
+    was_resending = false;
+    was_shut = false;
     c->body_total = count;
     c->body_queued = 0;
     c->avail = 0;
@@ -918,6 +937,8 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
     (void)pcb;
     lconn_t *c = arg;
     c->acked += len;
+    if (c->book)                         /* the card's buffers the reader has */
+        card_stream_acked(c->acked > c->head_len ? c->acked - c->head_len : 0);
     if (!c->out && (!c->book || c->body_queued >= c->body_total)) {
         if (tcp_sndqueuelen(c->pcb) == 0) {   /* all acknowledged */
             if (c->book) {
@@ -938,13 +959,26 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
     return pump(c);
 }
 
+/* A book's sending ended before the reader had all of it (it stopped
+   the download, or the connection broke): said on the serial port and,
+   as its end, to the screen (delivery 24 - until then the screen kept
+   "sending ..."). */
+static void book_ended_early(lconn_t *c, const char *how) {
+    if (!c->book || c->acked >= (uint64_t)c->head_len + c->body_total)
+        return;
+    uint64_t have = c->acked > c->head_len ? c->acked - c->head_len : 0;
+    double secs = (double)absolute_time_diff_us(c->t0, get_absolute_time()) / 1e6;
+    printf("link: %s %s after %llu of %llu bytes, %.0f s\n", c->book_path, how,
+           (unsigned long long)have, (unsigned long long)c->body_total, secs);
+    if (book_done && c->body_total >= 1024u * 1024u)
+        book_done(c->book_path, (unsigned long long)have, (unsigned long long)c->body_total, secs, true);
+}
+
 /* lwIP: bytes came in - the request gathered until its empty line. */
 static err_t on_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) {
     lconn_t *c = arg;
     if (!p) {
-        if (c->book && c->body_queued < c->body_total)
-            printf("link: %s stopped by the reader after %llu bytes\n", c->book_path,
-                   (unsigned long long)c->acked);
+        book_ended_early(c, "stopped by the reader");
         return close_conn(c);
     }
     if (err != ERR_OK) {
@@ -972,6 +1006,7 @@ static void on_err(void *arg, err_t err) {
     (void)err;
     lconn_t *c = arg;
     if (c) {
+        book_ended_early(c, "broken off");
         c->pcb = NULL;
         free_conn(c);
     }
@@ -1300,6 +1335,34 @@ bool link_start(const char *version, link_book_fn on_book) {
     return true;
 }
 
+/* Copies the signs out and clears the flags since the last call (link.h). */
+void link_book_signs(link_signs_t *out) {
+    *out = signs;
+    signs.resent = false;
+    signs.window_shut = false;
+}
+
+/* Looks at a book's connection: resending (nrtx counts the timer's
+   resends of the oldest segment, TF_INFR is fast recovery, TF_RTO the
+   timer's resend going), or the reader's window under a segment. */
+static void watch_book(const lconn_t *c) {
+    const struct tcp_pcb *p = c->pcb;
+    bool resending = p->nrtx > 0 || (p->flags & (TF_INFR | TF_RTO)) != 0;
+    bool shut = p->snd_wnd < TCP_MSS;
+    if (resending) {
+        signs.resent = true;
+        if (!was_resending)
+            signs.resends++;
+    }
+    if (shut) {
+        signs.window_shut = true;
+        if (!was_shut)
+            signs.shuts++;
+    }
+    was_resending = resending;
+    was_shut = shut;
+}
+
 /* Each time round the main loop (link.h). */
 void link_poll(void) {
     if (!running)
@@ -1310,6 +1373,8 @@ void link_poll(void) {
     }
     for (int i = 0; i < CONNS_MAX; i++) {
         lconn_t *c = &conns[i];
+        if (c->pcb && c->book)
+            watch_book(c);
         if (c->pcb && c->book && !c->out && c->body_queued < c->body_total)
             pump(c);
         /* a book's progress, each second, for the screen (a block of a

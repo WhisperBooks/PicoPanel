@@ -33,7 +33,8 @@ typedef void (*link_done_fn)(bool ok, const char *text);
 
 /* A book being sent, each second, and once more at its end (done set):
    its path, the bytes the reader has, of total, in secs (delivery 16 -
-   for the screen). */
+   for the screen). At an end with have < total the reader stopped, or
+   the connection broke (delivery 24). */
 typedef void (*link_book_fn)(const char *path, unsigned long long have, unsigned long long total,
                              double secs, bool done);
 
@@ -46,6 +47,25 @@ bool link_start(const char *version, link_book_fn on_book);
 /* Called each time round the main loop: announcements, readers no longer
    heard, a book's bytes given to lwIP as core 1 reads them. */
 void link_poll(void);
+
+/* What the book's connection showed since the last call (delivery 25,
+   for the speed graph's colours), cleared by the call: a resend (lwIP's
+   retransmission timer, or fast recovery), the reader's window too small
+   for a segment (it took no more for a moment); and, since the book
+   began, how many times each began. */
+typedef struct {
+    /* A resend was going at some moment since the last call. */
+    bool resent;
+    /* The reader's window was under a segment at some moment. */
+    bool window_shut;
+    /* Resends begun since the book began. */
+    uint32_t resends;
+    /* Times the reader's window shut since the book began. */
+    uint32_t shuts;
+} link_signs_t;
+
+/* Copies the signs into out and clears the two "since the last call". */
+void link_book_signs(link_signs_t *out);
 
 /* The readers heard now, one a line ("1 SHIELD (192.168.1.40)"), into
    out (cap bytes). */

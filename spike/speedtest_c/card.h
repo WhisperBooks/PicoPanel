@@ -73,15 +73,48 @@ bool card_stream_busy(void);
 /* Core 0: the next full buffer of the stream - data points at it and
    its bytes are returned; 0 when none is ready yet (core 1 still
    reading); -1 at the end or after an error. A buffer is the caller's
-   until card_stream_release. */
+   until it is given back (card_stream_release or card_stream_acked);
+   since delivery 19 more than one may be held at once - lwIP sends
+   straight from them, not from a copy. */
 int card_stream_get(const uint8_t **data);
 
-/* Core 0: gives the buffer card_stream_get handed out back to core 1. */
+/* Core 0: gives the oldest buffer handed out back to core 1. */
 void card_stream_release(void);
+
+/* Core 0: gives back, oldest first, every buffer handed out whose bytes
+   all lie in the stream's first `bytes` - those the reader has
+   acknowledged (delivery 19: until then lwIP may still need them). */
+void card_stream_acked(uint64_t bytes);
 
 /* Core 0: stops the stream (core 1's read finished first) and closes the
    file. Harmless when none is going. */
 void card_stream_stop(void);
+
+/* What a stream's two sides waited for (delivery 17): which one holds a
+   download back. Counted from card_stream_start to the stream's end;
+   kept after it is stopped, until the next start. */
+typedef struct {
+    /* Times core 0 asked for a buffer and found none read - the WiFi
+       waiting for the card. */
+    uint32_t empty_count;
+    /* How long, in all, core 0 found it empty until a buffer came. */
+    uint64_t empty_us;
+    /* Times core 1 had a buffer to read and found the ring full (each
+       buffer read, or being sent and not yet acknowledged) - the card
+       waiting for the WiFi. */
+    uint32_t full_count;
+    /* How long, in all, until core 1 had room again. */
+    uint64_t full_us;
+    /* Reads core 1 made (one buffer each). */
+    uint32_t reads;
+    /* How long core 1 spent in them. */
+    uint64_t read_us;
+    /* The bytes they brought. */
+    uint64_t bytes;
+} card_stream_stats_t;
+
+/* Core 0: the last stream's counts, copied into out. */
+void card_stream_stats(card_stream_stats_t *out);
 
 /* THE BOOKS (delivery 15, the link's /books): every .epub on the card,
    three folders deep, listed at card_start and again by card_scan_books -

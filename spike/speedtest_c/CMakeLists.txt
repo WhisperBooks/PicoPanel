@@ -79,8 +79,17 @@ endif()
 
 # One firmware: its name, the target. Everything but the screen's code
 # is the same for every firmware made here.
+# A trial (delivery 25): lwIP's LWIP_NETIF_TX_SINGLE_PBUF off - every
+# tcp_write no longer copies, a book and the memory test sent from where
+# they lie (lwipopts.h). Off by default; on from the command line:
+#   cmake -S . -B build-nocopy ... -DSPEEDTEST_NO_COPY=ON
+option(SPEEDTEST_NO_COPY "Send without lwIP's copy (TX_SINGLE_PBUF off)" OFF)
+
 function(speedtest_firmware name)
-    add_executable(${name} main.c)
+    add_executable(${name} main.c clock.c)
+    if (SPEEDTEST_NO_COPY)
+        target_compile_definitions(${name} PRIVATE SPEEDTEST_TX_SINGLE_PBUF=0)
+    endif()
 
     target_compile_definitions(${name} PRIVATE
         WIFI_SSID=\"${WIFI_SSID}\"
@@ -99,6 +108,7 @@ function(speedtest_firmware name)
     target_link_libraries(${name}
         pico_stdlib
         pico_cyw43_arch_lwip_poll
+        pico_lwip_sntp
     )
 
     # The screen (screen.h), core 1's:
@@ -145,5 +155,5 @@ speedtest_firmware(speedtest)
 
 # Our own files with all of gcc's usual warnings (the SDK's are built as
 # the SDK builds them): a build with a warning is not delivered.
-set_source_files_properties(main.c presto_screen.c restouch_screen.c card.c link.c sha256.c PROPERTIES
+set_source_files_properties(main.c clock.c presto_screen.c restouch_screen.c card.c link.c sha256.c PROPERTIES
     COMPILE_OPTIONS "-Wall;-Wextra")

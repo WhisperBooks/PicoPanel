@@ -182,3 +182,23 @@ Ethernet if it can be, so its own WiFi is not in the timing.
   `pimoroni-pico`'s releases (v1.29.0-2: `pico_plus2-...uf2`,
   `pico2_w-...uf2`); `pimoroni-pico-rp2350` is archived.
 
+
+## Building from the command line (the owner 2026-12-16 20:16 asked)
+
+The extension's own CMake and Ninja, a folder for each board or trial
+(build-* is git-ignored; leave the extension's own build/ alone). In
+PowerShell, in spike\speedtest_c:
+
+    $cm = (Get-ChildItem "$env:USERPROFILE\.pico-sdk\cmake\*\bin\cmake.exe" | Select-Object -Last 1).FullName
+    $nj = (Get-ChildItem "$env:USERPROFILE\.pico-sdk\ninja\*\ninja.exe" | Select-Object -Last 1).FullName
+    & $cm -S . -B build-presto -G Ninja -DCMAKE_MAKE_PROGRAM="$nj" -DPICO_BOARD=pimoroni_presto
+    & $cm --build build-presto
+
+-DPICO_BOARD on the command line wins over CMakeLists.txt's board
+line. Delivery 25's trial without lwIP's copy, beside it:
+
+    & $cm -S . -B build-nocopy -G Ninja -DCMAKE_MAKE_PROGRAM="$nj" -DPICO_BOARD=pimoroni_presto -DSPEEDTEST_NO_COPY=ON
+    & $cm --build build-nocopy
+
+The .uf2 is in each folder. (Not -DCMAKE_C_FLAGS=...: it replaces the
+SDK's own compiler flags and the build fails - tried here.)

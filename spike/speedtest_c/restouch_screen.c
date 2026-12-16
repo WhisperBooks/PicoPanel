@@ -29,6 +29,7 @@
 
 #include "screen.h"
 #include "font8x8.h"
+#include "splash_restouch.h"
 
 /* The panel's width in pixels (landscape). */
 #define PANEL_W 480
@@ -99,6 +100,25 @@ static volatile screen_mode_t asked_mode;
 static char asked_lines[SCREEN_LINES][SCREEN_LINE_LEN];
 /* What core 0 asked for last: how many lines. */
 static volatile int asked_n;
+/* What core 0 asked for last: the splash instead of lines (delivery
+   17). */
+static volatile bool asked_splash;
+/* The graph set by screen_set_graph, kept on core 0 until an ask. */
+static uint8_t staged_bars[SCREEN_GRAPH_MAX];
+/* The staged bars' colours (GRAPH_PLAIN ...). */
+static uint8_t staged_kinds[SCREEN_GRAPH_MAX];
+/* How many bars are staged (0: no graph). */
+static int staged_n;
+/* The staged labels: the top (left) and the right one. */
+static char staged_labels[2][SCREEN_LABEL_LEN];
+/* What core 0 asked for last: the graph's bars. */
+static uint8_t asked_bars[SCREEN_GRAPH_MAX];
+/* What core 0 asked for last: the bars' colours. */
+static uint8_t asked_kinds[SCREEN_GRAPH_MAX];
+/* What core 0 asked for last: how many bars. */
+static volatile int asked_bars_n;
+/* What core 0 asked for last: the graph's labels. */
+static char asked_labels[2][SCREEN_LABEL_LEN];
 /* Counts core 0's asks. */
 static volatile uint32_t asked_gen;
 /* The last ask core 1 has done (mode set, picture sent). */
@@ -114,6 +134,16 @@ static screen_mode_t mode_now = SCREEN_OFF;
 static char lines_now[SCREEN_LINES][SCREEN_LINE_LEN];
 /* Core 1's own: how many lines are shown. */
 static int n_now;
+/* Core 1's own: the splash is shown, not the lines. */
+static bool splash_now;
+/* Core 1's own: the graph's bars shown. */
+static uint8_t bars_now[SCREEN_GRAPH_MAX];
+/* Core 1's own: the bars' colours. */
+static uint8_t kinds_now[SCREEN_GRAPH_MAX];
+/* Core 1's own: how many (0: no graph). */
+static int bars_n_now;
+/* Core 1's own: the graph's labels. */
+static char labels_now[2][SCREEN_LABEL_LEN];
 
 /* ---- the panel (core 1) -------------------------------------------------- */
 
@@ -237,11 +267,127 @@ static void draw_text(uint16_t *strip, int top, int x, int y, int s,
     }
 }
 
+/* The splash is made for this screen's picture (tools/make_splash.py). */
+_Static_assert(SPLASH_W == PANEL_W && SPLASH_H == PANEL_H, "the splash is not the picture's size");
+
+/* The splash's status line: its row (under the shelf, which ends at
+   row 297) and its colour (the strap-line's). */
+#define SPLASH_STATUS_Y 300
+/* The status line's colour. */
+#define SPLASH_STATUS COLOUR(214u, 222u, 234u)
+
+/* The splash's palette in the panel's pixel format (made at the top of
+   each splash). */
+static uint16_t splash_colours[SPLASH_COLOURS];
+/* Where the splash's codes are up to: the strips are drawn top to
+   bottom, each going on from the one before. */
+static const uint8_t *splash_code;
+/* Where /grab's drawing of the splash is up to (its own: core 0's). */
+static const uint8_t *grab_code;
+
+/* Draws the splash's rows of the strip whose first row is top
+   (splash_restouch.h, run-length codes from flash); *pos is where the
+   codes are up to (core 1's own, or /grab's - delivery 22). */
+static void draw_splash_strip(uint16_t *strip, int top, const uint8_t **pos) {
+    if (top == 0) {
+        for (int i = 0; i < SPLASH_COLOURS; i++)
+            splash_colours[i] = COLOUR(splash_palette[i][0], splash_palette[i][1], splash_palette[i][2]);
+        *pos = splash_codes;
+    }
+    const uint8_t *code = *pos;
+    for (int y = 0; y < STRIP_ROWS && top + y < SPLASH_H; y++) {
+        uint16_t *row = strip + (size_t)y * PANEL_W;
+        for (int x = 0; x < SPLASH_W;) {
+            int run = code[0];
+            uint16_t colour = splash_colours[code[1]];
+            code += 2;
+            for (int k = 0; k < run; k++)
+                row[x + k] = colour;
+            x += run;
+        }
+    }
+    *pos = code;
+}
+
+/* The graph's bars' colours by kind (screen.h): amber (the splash's),
+   red, blue, magenta. */
+static const uint16_t graph_colours[4] = {
+    COLOUR(255u, 190u, 40u), COLOUR(230u, 40u, 40u), COLOUR(60u, 120u, 255u), COLOUR(220u, 60u, 220u),
+};
+
+/* A graph colour's weight when columns share a pixel: a shortage of
+   memory over a resend over a shut window over nothing (delivery 26). */
+static int kind_weight(uint8_t kind) {
+    static const int weight[4] = {0, 2, 1, 3};   /* PLAIN, RESENT, SHUT, NO_MEMORY */
+    return weight[kind & 3u];
+}
+
+/* The bars that fall in pixel column c of w: the lowest of them (a hole
+   is not hidden) in the weightiest colour (delivery 26). */
+static void column_bar(int c, int w, int *height, uint8_t *kind) {
+    int i0 = (c * bars_n_now) / w, i1 = ((c + 1) * bars_n_now) / w;
+    if (i1 <= i0)
+        i1 = i0 + 1;
+    int h = 255;
+    uint8_t k = GRAPH_PLAIN;
+    for (int i = i0; i < i1 && i < bars_n_now; i++) {
+        if (bars_now[i] < h)
+            h = bars_now[i];
+        if (kind_weight(kinds_now[i]) > kind_weight(k))
+            k = kinds_now[i];
+    }
+    *height = h;
+    *kind = k;
+}
+
+/* Draws the speed graph's part in the strip whose first row is top
+   (screen_set_graph): the labels (the font 1 x - there is little room
+   under the lines here) over its ends, a bar for each column - its
+   height the bar's 0 - 255 of the graph's - and a base line. */
+static void draw_graph_strip(uint16_t *strip, int top) {
+    const int s = 2;
+    int x0 = 8 * s, x1 = PANEL_W - 8 * s;
+    int ytop = 8 * s + SCREEN_LINES * 12 * s + 4;   /* under the lines */
+    int ybase = PANEL_H - 4;
+    int ybars = ytop + 10;               /* under the labels */
+    if (ybase - ybars < 8 || bars_n_now <= 0 || top >= ybase + 2 || top + STRIP_ROWS <= ytop)
+        return;
+    draw_text(strip, top, x0, ytop, 1, labels_now[0], WHITE);
+    int rlen = (int)strlen(labels_now[1]);
+    draw_text(strip, top, x1 - rlen * 8, ytop, 1, labels_now[1], WHITE);
+    int w = x1 - x0, h = ybase - ybars;
+    for (int c = 0; c < w; c++) {
+        int v;
+        uint8_t kind;
+        column_bar(c, w, &v, &kind);
+        int bh = (v * h + 127) / 255;
+        uint16_t colour = graph_colours[kind & 3u];
+        if (bh < 3 && kind != GRAPH_PLAIN)
+            bh = 3;                      /* a hole's colour still seen */
+        for (int y = ybase - bh; y < ybase; y++)
+            if (y >= top && y < top + STRIP_ROWS)
+                strip[(size_t)(y - top) * PANEL_W + (size_t)(x0 + c)] = colour;
+    }
+    for (int y = ybase; y < ybase + 2; y++)
+        if (y >= top && y < top + STRIP_ROWS)
+            for (int x = x0; x < x1; x++)
+                strip[(size_t)(y - top) * PANEL_W + (size_t)x] = WHITE;
+}
+
 /* Draws the strip whose first picture row is top: black, the part of
    the band (when band is set; it moves with n) that falls in it, the
    lines' parts - the same picture as the Presto's at 480 wide. */
-static void draw_strip(uint16_t *strip, int top, bool band, uint32_t n) {
+static void draw_strip(uint16_t *strip, int top, bool band, uint32_t n, const uint8_t **pos) {
     const int s = 2;
+    if (splash_now && !band) {
+        draw_splash_strip(strip, top, pos);
+        if (n_now > 0) {                 /* the status, centred under the shelf */
+            int len = (int)strlen(lines_now[0]);
+            int x = (PANEL_W - len * 8 * s) / 2;
+            draw_text(strip, top, x > 0 ? x : 0, SPLASH_STATUS_Y, s, lines_now[0], SPLASH_STATUS);
+        }
+        return;
+    }
     fill_rows(strip, 0, STRIP_ROWS, BLACK);
     if (band) {
         int bh = PANEL_H / 8;
@@ -253,6 +399,8 @@ static void draw_strip(uint16_t *strip, int top, bool band, uint32_t n) {
     }
     for (int i = 0; i < n_now; i++)
         draw_text(strip, top, 8 * s, 8 * s + i * 12 * s, s, lines_now[i], WHITE);
+    if (bars_n_now > 0)
+        draw_graph_strip(strip, top);
 }
 
 /* Waits until the DMA has given the SPI the last strip. */
@@ -277,7 +425,7 @@ static void send_picture(bool band, uint32_t n) {
     channel_config_set_dreq(&c, spi_get_dreq(LCD_SPI, true));
     for (int i = 0; i < STRIPS; i++) {
         uint16_t *strip = strips[i & 1];
-        draw_strip(strip, i * STRIP_ROWS, band, n);   /* the other one is going out */
+        draw_strip(strip, i * STRIP_ROWS, band, n, &splash_code);   /* the other one is going out */
         wait_dma();
         dma_channel_configure(dma_ch, &c, &spi_get_hw(LCD_SPI)->dr, strip,
                               sizeof strips[0], true);
@@ -303,6 +451,11 @@ static void do_ask(uint32_t *n) {
     screen_mode_t mode = asked_mode;
     n_now = asked_n;
     memcpy(lines_now, asked_lines, sizeof lines_now);
+    splash_now = asked_splash;
+    bars_n_now = asked_bars_n;
+    memcpy(bars_now, asked_bars, sizeof bars_now);
+    memcpy(kinds_now, asked_kinds, sizeof kinds_now);
+    memcpy(labels_now, asked_labels, sizeof labels_now);
     if (mode != SCREEN_DRAW)
         mode = mode == SCREEN_OFF ? SCREEN_OFF : SCREEN_STILL;   /* no HALF here */
 
@@ -353,6 +506,25 @@ static void ask(screen_mode_t mode, const char lines[][SCREEN_LINE_LEN], int n) 
     }
     asked_n = n;
     asked_mode = mode;
+    asked_splash = false;
+    memcpy(asked_bars, staged_bars, sizeof asked_bars);
+    memcpy(asked_kinds, staged_kinds, sizeof asked_kinds);
+    memcpy(asked_labels, staged_labels, sizeof asked_labels);
+    asked_bars_n = staged_n;
+    __dmb();
+    asked_gen = asked_gen + 1u;
+    __sev();
+}
+
+/* Puts an ask for the splash (STILL) where core 1 takes it, with a
+   status line under the shelf (none when status is empty). */
+static void ask_splash(const char *status) {
+    memset(asked_lines, 0, sizeof asked_lines);
+    strncpy(asked_lines[0], status, SCREEN_LINE_LEN - 1);
+    asked_n = status[0] ? 1 : 0;
+    asked_mode = SCREEN_STILL;
+    asked_splash = true;
+    asked_bars_n = 0;
     __dmb();
     asked_gen = asked_gen + 1u;
     __sev();
@@ -371,8 +543,8 @@ static bool wait_done(uint32_t ms) {
 
 /* Starts the screen (screen.h): core 1 launched, its answer and first
    picture waited for. */
-bool screen_start(const char lines[][SCREEN_LINE_LEN], int n) {
-    ask(SCREEN_STILL, lines, n);         /* core 1 does it once it is up */
+bool screen_start(void) {
+    ask_splash("Starting");              /* core 1 does it once it is up */
     multicore_launch_core1(core1_main);
     uint32_t ok = 0;
     if (!multicore_fifo_pop_timeout_us(3000000, &ok) || !ok) {
@@ -386,6 +558,75 @@ bool screen_start(const char lines[][SCREEN_LINE_LEN], int n) {
         return false;
     }
     return true;
+}
+
+/* Shows the splash with a status line under it (screen.h), once the ask
+   before is done, and waits until it is drawn. */
+bool screen_splash(const char *status) {
+    if (!started)
+        return false;
+    if (!wait_done(2000))
+        return false;
+    ask_splash(status);
+    return wait_done(2000);
+}
+
+/* Stages the graph for the next ask (screen.h). */
+void screen_set_graph(const uint8_t *bars, const uint8_t *kinds, int n, const char *top_label,
+                      const char *right_label) {
+    if (n < 0 || bars == NULL)
+        n = 0;
+    if (n > SCREEN_GRAPH_MAX)
+        n = SCREEN_GRAPH_MAX;
+    if (n > 0) {
+        memcpy(staged_bars, bars, (size_t)n);
+        if (kinds)
+            memcpy(staged_kinds, kinds, (size_t)n);
+        else
+            memset(staged_kinds, GRAPH_PLAIN, (size_t)n);
+    }
+    staged_n = n;
+    snprintf(staged_labels[0], SCREEN_LABEL_LEN, "%s", top_label ? top_label : "");
+    snprintf(staged_labels[1], SCREEN_LABEL_LEN, "%s", right_label ? right_label : "");
+}
+
+/* A pixel of the panel's format (RGB565, its bytes swapped - COLOUR) as
+   red, green, blue into rgb. */
+static void pixel_rgb(uint16_t p, uint8_t *rgb) {
+    uint16_t v = (uint16_t)((p >> 8) | (p << 8));
+    uint8_t r = (uint8_t)((v >> 11) & 31u), g = (uint8_t)((v >> 5) & 63u), b = (uint8_t)(v & 31u);
+    rgb[0] = (uint8_t)(r << 3 | r >> 2);
+    rgb[1] = (uint8_t)(g << 2 | g >> 4);
+    rgb[2] = (uint8_t)(b << 3 | b >> 2);
+}
+
+/* /grab's strip: drawn again from what the panel was last asked to show
+   (it cannot be read back through the shift registers). */
+static uint16_t grab_strip[PANEL_W * STRIP_ROWS] __attribute__((aligned(4)));
+/* The first row of the strip in grab_strip (-1: none drawn yet). */
+static int grab_top = -1;
+
+/* The picture's size (screen.h). */
+void screen_grab_size(int *w, int *h) {
+    *w = PANEL_W;
+    *h = PANEL_H;
+}
+
+/* A row of the picture, drawn again strip by strip (screen.h). */
+void screen_grab_row(int y, uint8_t *rgb) {
+    if (y < 0 || y >= PANEL_H)
+        return;
+    int top = (y / STRIP_ROWS) * STRIP_ROWS;
+    if (top != grab_top || y == 0) {
+        if (top > 0 && grab_top != top - STRIP_ROWS)   /* the splash needs the strips in order */
+            for (int t = 0; t < top; t += STRIP_ROWS)
+                draw_strip(grab_strip, t, mode_now == SCREEN_DRAW, 0, &grab_code);
+        draw_strip(grab_strip, top, mode_now == SCREEN_DRAW, 0, &grab_code);
+        grab_top = top;
+    }
+    const uint16_t *row = grab_strip + (size_t)(y - top) * PANEL_W;
+    for (int x = 0; x < PANEL_W; x++)
+        pixel_rgb(row[x], rgb + 3 * x);
 }
 
 /* Leaves the mode and lines for core 1, without waiting (screen.h). */

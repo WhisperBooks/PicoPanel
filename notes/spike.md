@@ -213,8 +213,10 @@ still 1.62, 1.65, 1.73; draw 1.64, 1.65, 1.75. THE CHEAPEST BOARD IS AS
 FAST AS THE PLUS 2 W (1.73): no PSRAM and less flash cost the WiFi
 nothing; the screen nothing either. Step 2 is done on all three boards.
 
-A REAL BOOK TO THE SHIELD (10, 2026-12-16): 797 MB in 628.6 s = 1.33 MB/s,
-steady - the card's read-ahead the likely limit, not the WiFi.
+A REAL BOOK TO THE SHIELD (10, 2026-12-16): 797 MB in 628.6 s = 1.33 MB/s
+(build 15, 16 KB reads); 495.3 s = 1.61 MB/s (build 16, 32 KB reads).
+The read-ahead alone 2.42, the card alone 2.43: neither side alone is
+the limit - they overlap only in part (10).
 
 NOT YET: the Plus 2 W in MicroPython (its exact cost on one
 board); the card's speed (the Plus 2 on the ResTouch); the Pico 2 W.
@@ -550,6 +552,211 @@ screen's interrupts, and the next try is the card on core 0 between
 polls. A download now shows "sending <book>" and "N / M MB  R MB/s",
 redrawn each second without waiting; at its end the rate and the time.
 
+TIMED AGAIN (the owner 2026-12-16 18:25 - 18:57, build 16, the same
+spot by the router): the same 797 MB book in 495.3 s = 1.61 MB/s by
+the SHIELD's log (1.5 - 1.6 every 80 MB), 21 % faster than build 15.
+Then, the book done:
+
+    /64/stream   2.42, 2.42, 2.42 MB/s (27.76 s each)
+    /64/read     2.43, 2.43, 2.43 MB/s (27.67 s each)
+
+THE CARD IS NOT THE LIMIT, AND CORE 1 COSTS IT NOTHING: the read-ahead
+on core 1, the screen's interrupts beside it, reads as fast as core 0.
+The same time to 10 ms three times: the card runs at its clock's pace -
+SPI at 25 MHz carries at most 3.1 MB/s; 2.42 is 78 % of it, the rest
+the commands between reads.
+
+THE SUM DOES NOT ADD UP: card 2.42 and WiFi 1.88 - 2.00 overlapping
+fully would send at about 1.95; taking turns, at 1/(1/2.42 + 1/1.95) =
+1.08. 1.61 is between - they overlap in part. Either core 0 finds the
+ring empty at times (the WiFi waiting for the card) or the ring sits
+full while the sending goes slower than from memory (the card waiting
+for the WiFi). Delivery 17 counts both - how often and how long - and
+prints them at a book's end (serial) and on the screen:
+
+    ring: empty N times, S s (the WiFi waiting for the card); full N
+    times, S s (the card waiting for the WiFi); card reading S s, R MB/s
+    while reading
+
+MANY EMPTY SECONDS: more read-ahead (a bigger ring - in PSRAM, where
+there is room) or a faster card (SD high speed, 50 MHz). MANY FULL
+SECONDS: the sending path - the copy into lwIP's buffers
+(LWIP_NETIF_TX_SINGLE_PBUF), the window, the poll loop.
+
+COUNTED (the owner 2026-12-16 20:03, build 17, the screen): the same
+book 797 MB in 741 s = 1.13 MB/s (rssi -35; build 16's 1.61 was at -28
+- placement, likely); card reading 364 s (2.2 MB/s while reading);
+EMPTY 0.0 s, once; FULL 375.9 s, 18902 times. THE CARD WAITS FOR THE
+SENDING HALF THE TIME; the WiFi never waits for the card. A bigger
+read-ahead would change nothing.
+
+WHY THE SENDING IS SLOWER THAN FROM MEMORY: the memory test (1.88 -
+2.00) gives lwIP its pattern without TCP_WRITE_FLAG_COPY - lwIP points
+at it, and the driver's TX_SINGLE_PBUF copies it once as it goes out.
+The book was given WITH the copy flag: every byte copied into lwIP's
+48 KB heap by tcp_write, then again by TX_SINGLE_PBUF from that same
+heap - twice the copying, and a heap that runs short (tcp_write
+failing until acknowledgements free it) - which fits 18902 short
+waits. DELIVERY 19: the book sent from the card's buffers without the
+copy (the link's /book and /N/card), each buffer given back to core 1
+only once the reader has acknowledged all of it (card_stream_acked);
+more than one buffer may be held at once (the ring's 128 KB against
+TCP_SND_BUF's 23 KB); a reader that stops mid-book is aborted, not
+closed, so lwIP sends nothing more from buffers the next book reads
+into. MEMP_NUM_PBUF 32 (lwIP's default 16 - one is used per segment
+written without the copy). The pump asks for a buffer only when lwIP
+has room, so "empty" counts only the WiFi truly waiting. Checked on
+the PC: card.c's own get / release / acked run through 114 MB of
+random acknowledgements - every byte right when acknowledged, every
+buffer given back. If it works the book should come near the memory
+test's 1.9 - 2.0 at the same spot, and FULL should fall.
+
+BUILD 19 (the owner 20:38): "That looks faster (without timing)";
+20:42 "It looked faster at the start but apears to have slowed down
+now" - and asked for a graph: "Nothing fancy just speed as time
+progresses With max Y = fastest transfer rate and X = time"; 20:44
+"Max speed may increase so the Y then needs recalculating". DELIVERY
+20: THE SPEED GRAPH under the status lines, drawn during a link book
+(each second, with the progress) and kept at its end until another
+result: a column of the bytes acknowledged in each stretch of time,
+up to 240 columns (when a long book fills them, pairs are merged and
+each covers twice the time); every redraw scaled to the fastest column
+so far ("max N.NN MB/s" over its left end - so a new fastest second
+rescales the rest), the seconds over its right end; the rates printed
+on the serial port at the end ("graph, MB/s each N s: ..."). The
+Presto's 92 rows high, the ResTouch's 46 (its lines leave less room).
+A book fetched in blocks would start a new graph at each block (none
+of the readers downloads so today - the SHIELD takes the book whole).
+DELIVERY 21 (the owner 20:46, "Maybe max + min values?"): the label
+"max N.NN  min N.NN" - the slowest column with time in it.
+SEEN (the owner 21:04, build 21 or 22): "the graph has the same values
+for Max + Min - always = curent". The column width started at 0 and
+nothing reset the graph before the first book since power-on: the
+column was time / 0, which the RP2350 answers with 0, not a fault -
+every second fell in column 0 (the average so far). A second book
+would have drawn right. The PC check had called graph_reset() first,
+hiding it. DELIVERY 23: the width starts at 1000 and the first sample
+resets the graph; the PC check run again without the reset.
+SEEN (the owner 21:07 - 21:08, build 22's /grab - it works): the book
+stopped by him at 235 MB, and the screen still said "sending ..." - a
+stopped or broken download never reached the screen. DELIVERY 24: the
+link tells it (book_ended_early: the reader's close, or lwIP's error)
+- "stopped at N / M MB", "R MB/s for S s", the waits and the graph
+kept.
+
+THE GRAPH SEEN (the owner 21:13 - 21:16, build 23, /grab mid-book):
+seconds from 0.90 to 1.59 MB/s from the very start (no fast start), and
+HOLES - whole seconds with nothing acknowledged (min 0.00). The first
+at 17 s, the moment of his first /grab; others where he grabbed
+nothing.
+
+THE WHOLE BOOK (the owner 21:26, build 23, /grab at the end): 797 MB in
+698 s = 1.20 MB/s, rssi -28 (the good spot); card reading 378 s; empty
+0.0 s twice; full 318.3 s 17537 times; the graph (4 s columns by then)
+FLAT FROM START TO END, bumpy between 0.58 and 1.43 - no slowing with
+time; the one-second holes merged into dips. A steady ceiling near 1.2
+with stalls on it.
+
+BUILD 19'S "NO COPY" DID NOTHING (found 21:20): with
+LWIP_NETIF_TX_SINGLE_PBUF 1, lwIP's tcp_write sets TCP_WRITE_FLAG_COPY
+itself ("Always copy to try to create single pbufs for TX",
+tcp_out.c) - the book was copied once, before and after 19, as the
+memory test is; my "copied twice" and "a bigger window is now cheap"
+were both wrong. What IS so: every unacknowledged byte of a book (up to
+TCP_SND_BUF, 23 KB) and of a /grab (another 23 KB) sits in lwIP's 48 KB
+heap - a grab can leave a book's packets with no heap, lost, and
+resent only by lwIP's timer a second later: a hole. And the cyw43
+driver does not need TX_SINGLE_PBUF - it copies each packet into its
+own SPI buffer, pieces and all (cyw43_ll.c, pbuf_copy_partial).
+
+WHAT A SEND IS (the owner 21:22 asked): packets of 1460 bytes
+(TCP_MSS); at most 23360 bytes (16 packets, TCP_SND_BUF) out before
+an acknowledgement - so at most 23 KB / the round trip: 2.3 MB/s at
+10 ms, 1.2 at 20 ms (an Android reader delaying its acknowledgements).
+The card's ring (4 x 32 KB, a circular buffer - the owner 21:24) is
+lwIP's send buffer only when nothing copies.
+
+DELIVERY 25 - TO SEE WHICH: the graph's columns coloured by what
+happened in their time - MAGENTA lwIP short of memory (its TCP memerr or
+heap err counts rose: lwIP's statistics on, TCP and heap only), RED a
+resend (the pcb's nrtx, fast recovery or the timer's resend), BLUE the
+reader's window under a segment (it took no more), amber nothing; a
+hole drawn at least 2 rows high so its colour shows. The totals
+"resent N shut N nomem N" on the screen (live, and at the end) and the
+serial port; "empty S s  full S s" on one line. /grab GENTLE: at most
+3 packets of it unacknowledged. THE TRIAL: CMakeLists.txt's option
+SPEEDTEST_NO_COPY (off by default) - TX_SINGLE_PBUF 0, so tcp_write
+without the copy flag really points into the ring (and the memory
+test's pattern); the fourth line says "copy" or "no copy". Both built
+side by side from the command line (notes/toolchain.md has the
+commands).
+DELIVERY 26 (the owner 21:28, "some columns may get overwritten due to
+width of graph"): the Presto's graph is 224 pixels wide, not 240 - 16
+of 240 columns were never drawn (index 14 the first), a hole among
+them lost. SCREEN_GRAPH_MAX 224: one pixel a column on the Presto, two
+on the ResTouch (448); and where columns ever share a pixel, it shows
+the lowest of them in the weightiest colour (no memory, resent, shut,
+nothing). Checked on the PC: 1:1, 2:1, 240 on 224 with a hole at 14,
+10 stretched across - every hole shown.
+DELIVERY 27 (the owner 21:32, "slow grab?"): 25's gentle /grab kept 3
+packets unacknowledged - few, and odd: Windows acknowledges every
+second packet, so each round's third waited for its delayed
+acknowledgement (up to ~200 ms; about 40 rounds for 172 KB). Now 8
+packets (12 KB): even, and beside a book's 23 KB still inside lwIP's
+48 KB heap.
+
+BUILD 19 COUNTED (the owner 20:50, the screen): 797 MB in 729 s = 1.15
+MB/s, rssi -27; card reading 363 s; empty 0.0 s twice; full 364.1 s
+15379 times. THE COPY WAS NOT THE CAUSE (1.13 -> 1.15): the sending
+still runs at about 1.15 to the SHIELD, the card waiting half the time.
+Build 16 sent the same book at 1.61 (18:25, rssi -28). Open, to tell
+apart (asked of the owner 20:55): the WiFi busier in the evening (the
+memory test /64/still now, the same spot), the SHIELD's side (/64/card
+to the PC - the same path without the copy - against the book), or
+something added in 17 (build 16 flashed again, the same book). "link
+book N MB/s" and the progress line are AVERAGES over the book so far
+(the owner 20:56 asked) - the graph (20) is the speed of each stretch.
+Kept from 19 whatever the cause: lwIP no longer holds copies of what
+is unacknowledged, so the send window (TCP_SND_BUF, 23 KB) can grow at
+little cost - a slow-acknowledging reader is the classic limit of a
+small one; the next try.
+
+TONIGHT'S COMPARISON - THE FIRMWARE CLEARED, THE EVENING SUSPECTED (the
+owner 2026-12-16 22:25 - 23:30, by the router, the memory test /64/MODE
+from the PC, MB/s; build 11 rebuilt from git's build 5 and deliveries
+06 - 11 - its speedtest_sram.uf2):
+
+| Build, time | Runs | About |
+|---|---|---|
+| 28, 22:25 | still 1.33; /64/card 1.15 | - |
+| 16, 22:40 | still 1.50, 1.62, 1.37 | 1.50 |
+| 11, 23:05 | off 1.50 1.51 1.50, still 1.50 1.49 1.32, draw 1.45 1.24 1.47, half 1.45 1.44 1.36 | 1.44 |
+| 11, 23:25, 2.4 GHz fixed at channel 1 | off 1.69 1.48 1.36, still 1.66 1.48 1.48, draw 1.51 1.46 1.51, half 1.40 1.50 | 1.50 |
+| 11, ~12:00 the same day (4) | 1.80 - 2.00 | 1.9 |
+
+- THE SAME FIRMWARE, A QUARTER SLOWER AT NIGHT: builds 11 and 16 alike
+  tonight - 12 - 16 (the card's read-ahead, the link) cost nothing; the
+  drop is outside the firmware. 28's one run (1.33) is within the
+  scatter; 17 - 30 to be cleared the same way (the loop on the current
+  build, back to back).
+- THE SHIELD IS NOT THE LIMIT: card to the PC 1.15, card to the SHIELD
+  1.11 (and the SHIELD is wired - 21:47).
+- THE CARD PATH COSTS ABOUT 14 % (1.15 against 1.33 from memory, the
+  same evening): the card waits for the sending half the time, and
+  reads at 2.17 MB/s against 2.42 alone - the card's and the WiFi's
+  transfers likely compete in the chip. Later.
+- THE ROUTER (the owner 23:15 - 23:18): 2.4 GHz was "Smart" (automatic -
+  it may move); on channel 1 then, set to 1 by hand. The PC's scan
+  (23:11): on 2.4 GHz only two networks on channel 11 and a printer's
+  on 6 - none on 1. Fixing the channel changed little (1.44 -> 1.50).
+  Left: the house's own evening traffic on the router's 2.4 GHz, and
+  noise that is not WiFi.
+- THE TEST (the owner: "can't be tested until noon tomorrow"): build 11
+  at noon, the same spot, the same loop; then the current build; then
+  the no-copy build and a book. Back near 1.9 at noon: the evening.
+- LESSON: compare builds back to back in one sitting - the hour moves
+  the WiFi by a quarter.
+
 ## 11. OTP - an optional enhancement for the very end (the owner 2026-12-16 17:12)
 
 "leave OTP for the very end as an optional enhancement". The RP2350 has
@@ -571,3 +778,190 @@ The first is the likely one (the owner: "The secret for encoding the
 file is a good plan"). Writing OTP cannot be undone, so it is tried on
 the owner's three spare non-WiFi Pico 2s first, never on the Presto or
 the W boards until it is right.
+
+
+## 12. The splash (delivery 17, the owner 2026-12-16 18:51)
+
+"a startup splash screen - see the one we used for WebOS - that's OK
+if re-done for this device". ReaderWebOS's (its tools/make_icons.py,
+splash()) redrawn by tools/make_splash.py: the navy, "epubunum" cream
+and "PicoPanel" amber, "You've seen the Film, now Watch the Book", a
+shelf of books with one lit amber. The Presto's 240 x 240 (its picture,
+shown 2 x 2), the title on two lines; the ResTouch's 480 x 320, on one.
+
+IN FLASH, NOT PSRAM: a picture that never changes is copied once into
+the screen's picture at the start; flash costs no RAM (the owner 18:49
+asked whether PSRAM is used at all - it is not, in builds 12 - 17: both
+of its sections are empty; it is the place for what is made while
+running - covers out of the books, decoded pictures). Run-length codes
+of a 128-colour palette: the Presto's 35 KB, the ResTouch's 64 KB. The
+text was drawn on the PC with Inter (SIL Open Font Licence 1.1 - the
+pictures may be shipped); the board holds the pixels only. Shown from
+power-on until the WiFi is joined (or fails), then the status lines.
+
+SEEN (the owner 19:22, build 17 on the Presto): "That looked very nice
+on startup - possibly add some status - important if WiFi not found
+when known. e.g. user has router problems". DELIVERY 18: a status line
+under the shelf (the board's 8 x 8 font, the strap-line's colour,
+centred, up to 30 characters): "starting", "joining the WiFi", then
+after a failed try its reason and the try's number - "network not
+found, try 3" (not seen at all: off, out of reach, 5 GHz only), "router
+gave no address, try 2" (joined, no DHCP answer), "password refused",
+"joining failed", "no answer from WiFi". DELIVERY 19 (the owner 20:25,
+"'Connecting to WiFi' sounds better"; "They'll do" to the rest): Starting,
+Connecting to WiFi, WiFi lost - reconnecting, Network not found, Router
+gave no address, Password refused, Connection failed, No answer from
+WiFi (each failed reason then ", try N"), WiFi chip refused, WiFi chip
+did not start. It tries FOR AS LONG AS IT
+TAKES (20 s a try, 3 s between; before, five tries then it stopped
+for good), and while running a link down for 5 s brings the splash
+back with "WiFi lost - joining again". The SDK's
+cyw43_arch_wifi_connect_timeout_ms gives one timeout for "not found"
+and "no address", so the link's states are watched directly (cyw43's
+NONET, NOIP, BADAUTH, FAIL).
+
+
+## 13. WiFi set by QR code at the first start (the owner 2026-12-16 19:00 - to do)
+
+"One thing we want on start-up is setting the WiFi via QR code like we
+do with Zero". Today the network's name and password are built into the
+firmware (wifi.cmake). The Zero's way, as fpcBookManager's notes plan
+it (notes/kickstarter.md 4; no code for it found there, 2026-12-16):
+with no network known, the box makes its own hotspot (a password made
+for each box); the panel shows the hotspot and a QR code that joins it
+in one scan; the phone's captive portal lists the networks the box sees
+and takes the password. On the Pico: the CYW43's access-point mode,
+pico-examples' DHCP and DNS servers (BSD 3-clause) for the portal, a QR
+code of "WIFI:T:WPA;S:<name>;P:<password>;;" by fpcBookManager's own
+panel/uPanelQr.pas written again in C; the network kept on the card
+(sealed with the OTP key later - 11). Asked of the owner: where the
+Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
+22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
+knows its zone - the setup page sends it with the network, stored as a
+POSIX rule for clock.c (15). Proposed as delivery 33 (19 went to the
+sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover
+and the graph's colours - 10, 14), the Presto first;
+delivery 18's status line under the splash is where it will say what
+to scan.
+
+MORE THAN ONE NETWORK, AND SETUP WHEN NONE WORKS (the owner 19:24):
+"This would also be useful when taking panel to a friends house. You
+may end up with multiple WiFi options to check when connecting. There
+should also be an otion to set up the WiFi if all fail - e.g. first
+time at friends". So, assumed until he says otherwise:
+- KNOWN NETWORKS, several (8, say), each added by the setup and kept
+  (not built into the firmware any more). Where: on the card, or in
+  the last sector of flash so a board with no card keeps them too - to
+  choose; sealed with the OTP key later (11).
+- AT THE START: a scan (cyw43_wifi_scan); the known networks seen tried
+  strongest first, each with delivery 18's reasons under the splash.
+- NONE SEEN, OR ALL OF THEM FAILED: the setup offered - the hotspot and
+  its QR code on the screen, the portal on the phone; a network added
+  there is kept with the others, so the next visit joins by itself.
+  Meanwhile the known ones still looked for (the CYW43 can be a hotspot
+  and join a network at once), so a router that was only restarting is
+  joined without anyone touching it.
+- SETUP ON DEMAND too: a touch on the splash (both screens have touch)
+  - for a new network where a known one is also in reach.
+- Forgetting a network: from the portal's page.
+
+
+## 14. /grab and /log - debugging from the PC (delivery 22, the owner 2026-12-16 20:54)
+
+"Create a /grab endpoint. That way we'll get a proper image of the
+screen rather than me messing about with camera. Also will be handy
+for getting logs then we get to needing those so do a /log as well
+(nothing there yet - for later)". On the test port (8000):
+
+    curl.exe -s -o screen.bmp http://PRESTO:8000/grab    the screen, a BMP
+    curl.exe -s http://PRESTO:8000/log                   the log (none yet)
+
+/grab also opens in a browser. The picture as the board holds it: the
+Presto's 240 x 240 (shown 2 x 2 on its panel - the file is the
+picture, not the panel), the ResTouch's 480 x 320 - its panel keeps its
+picture and cannot be read back (its shift registers only write), so
+its rows are drawn again from what it was last asked to show. 24-bit
+BMP, the top row first, each row made as it is sent (172 KB for the
+Presto; no copy of the picture kept - there is no room for one). A
+picture redrawn while it is read can come half old, half new (each
+second during a book) - grab again. Checked on the PC: start_grab and
+pump_grab taken out of main.c, the Presto's splash given as the
+screen - the BMP opens, the same pixels (and caught a header 2 bytes
+too long for its buffer, fixed before delivery).
+/log answers "no log kept yet" - the place for a ring of the serial
+port's lines when they are needed.
+
+DELIVERY 28 - /log KEPT (the owner 21:40: "I have to walk into another
+room every time to stick it by the router. That's why grab was such a
+good idea (same for log when needed)"; "Yep"): every line printed goes
+to the USB serial port AND into an 8 KB ring in SRAM (a stdio driver of
+our own beside USB's - the SDK's stdio_set_driver_enabled); /log gives
+the ring's last 8 KB from the start of a whole line, the newest last,
+sent as gently as /grab. A book's end prints its waits, the seen
+totals and the graph's every column ("12.3r" = resent in that column):
+
+    curl.exe -s http://PRESTO:8000/log
+
+Lines printed while /log is sent wait for the next /log. Checked on the
+PC: before the ring wraps, all of it; after 32 KB of lines, the last
+8160 bytes - whole lines, ending with the newest.
+
+DELIVERY 29 - /reset (the owner 22:05: "a /reset endpoint would be
+useful as well to reboot the thing when needed rather than having to go
+pull plug + put back in"):
+
+    curl.exe -s http://PRESTO:8000/reset
+
+answered, then 0.3 s later the watchdog restarts the board, from the
+main loop - between card writes, never during one. THE LOG SURVIVES IT:
+the ring and its count live in .uninitialized_data (the SDK's
+__uninitialized_ram - start-up zeroes .bss, not that), checked by a
+mark; kept when the watchdog caused the restart, emptied after a power
+cut. The first line after a start says which: "---- started ----" or
+"---- restarted by the watchdog (/reset) - the lines above kept ----".
+Anyone on the network can ask /reset (the test port has no pairing -
+a spike's; not for the product).
+
+THE SHIELD IS WIRED (the owner 21:43 - 21:47) - so a book is one WiFi
+hop, as the memory test to the PC; the "two hops" explanation (21:42)
+was wrong. FOR A FAQ all the same (the owner 21:43: most users are on
+WiFi): "Downloads are fastest with the reader or the panel wired to the
+router; with both on WiFi every byte crosses the air twice."
+
+THE COLOURS SEEN (the owner 21:51 - 21:56, build 27, /grab): one book
+- one red column (resent 1), no blue, no magenta, the other dips
+AMBER: below what TCP sees (the radio's own retries and rate changes),
+or the main loop pausing - the next thing to measure. A /64 test run
+by accident beside the book: red columns, "resent 5" - two transfers
+at once lose packets for real; still no shortage of memory (nomem 0)
+and no shut window; the gentle /grab made no hole.
+
+
+## 15. The time (delivery 30, the owner 2026-12-16 22:12 - 22:19)
+
+"What are we doing about time? A N[T]P lookup would be useful ... it
+also applies to server" - "NTP can go in ASAP". Until 30 the board knew
+only its seconds since power-on.
+
+- lwIP's SNTP client (the SDK's pico_lwip_sntp): pool.ntp.org by DNS,
+  asked at once after the WiFi is joined, then every hour; the answer
+  to speedtest_time_set (main.c) - printed the first time ("time:
+  2026-12-16 22:16:05 GMT (NTP, pool.ntp.org)") and when it moved.
+- clock.c keeps UTC as an offset from the board's microsecond count
+  (never wraps); the local time from a POSIX zone rule - the UK's,
+  "GMT0BST,M3.5.0/1,M10.5.0", until one is set (the phone's, at the
+  WiFi setup - 13). Checked on the PC against Python's zone database,
+  every half hour of 2025 - 2028: London, Berlin, New York, Sydney
+  (summer time over New Year) and Kolkata (+5:30) - none wrong.
+- /log's lines begin with the local time ("22:16:05 ..."), or the
+  seconds since power-on before NTP has answered ("+12.3 ..."); the
+  screen's top line ends with "22:16", drawn again each minute while
+  nothing else draws it.
+- SEEN (the owner 23:37, build 30's /grab): NTP answered - "23:3" on
+  the top line, at 23:37 - but its last digit cut: the line was 30
+  characters and 29 fit (240 less 8 of margin, 8 a character; screen.h
+  said 30). DELIVERY 32: the time at the right end of 29 (SCREEN_FIT),
+  "speedtest PicoPanel 32  23:37"; the other lines cut at 29 too
+  ("sending <book>" had lost its 30th).
+- Not used yet for anything that acts on the time (parental controls:
+  "it needs some thought" - notes/handoff-fpcBookManager.md 3).
