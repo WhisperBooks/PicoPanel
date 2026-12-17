@@ -1,0 +1,24 @@
+SQLite 3.55.0 - the amalgamation, vendored (PicoPanel delivery 46,
+2026-12-17; notes/spike.md 19).
+
+What: sqlite3.c and sqlite3.h, exactly as in
+  https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip
+  (3076745 bytes, SHA3-256 d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214
+  as sqlite.org's download page gives it - checked when fetched)
+  SQLITE_SOURCE_ID "2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985"
+Not taken: shell.c (the command-line shell), sqlite3ext.h.
+Changed: nothing. The build options are in spike/speedtest_c/CMakeLists.txt.
+
+Licence: public domain (https://www.sqlite.org/copyright.html) - no
+notice needs to go with it.
+
+Why (the owner 2026-12-17 16:06 - 16:14): the card's book catalogue -
+"use BSON or SQLite", "SQLite may be more stable and bug-free - it's
+production quality and highly maintained after all. It also permits
+encryption should that be needed" - encryption "just in case a strongly
+valid reason is raised at some future date". For that, SQLite3 Multiple
+Ciphers (MIT; https://utelle.github.io/SQLite3MultipleCiphers) replaces
+this sqlite3.c as it is and reads plain databases.
+
+PicoPanel's own port is spike/speedtest_c/sqlport.c (SQLITE_OS_OTHER:
+its files over FatFs, its memory in PSRAM, its own stack).

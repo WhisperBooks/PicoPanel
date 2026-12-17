@@ -813,6 +813,41 @@ the router, Order of the Phoenix - the 797 MB book - to the SHIELD;
   0.0 - 0.2. Two sends copying into lwIP's one 48 KB heap (TX_SINGLE_
   PBUF, delivery 25's finding) run it dry: the no-copy build's case.
 
+NOON - THE NO-COPY BUILD, FIRST HALF (the owner 2026-12-17 11:58 -
+12:17, by the router, -29 to -34 dBm; build 37's code with
+-DSPEEDTEST_NO_COPY=ON - the screen's fourth line "no copy"):
+
+| | off | still | draw | half |
+|---|---|---|---|---|
+| No-copy loop, 12:09 - 12:17: median (best) | 1.60 (1.63) | 1.58 (1.59) | 1.56 (1.67) | 1.63 (1.72) |
+| For reference only - build 32, 10:02 | 1.67 | 1.71 | 1.66 | 1.70 |
+
+- A book (Order of the Phoenix from 21 MB - the reader's .part):
+  777 MB in 600 s = 1.36 MB/s, resent 6, nomem 0, columns mostly
+  1.25 - 1.55 - against build 32's 1.49 in still at 10:47.
+- NO SIGN OF A GAIN: the loop about 5 % under 32's, the book 9 %;
+  inside the scatter, and two hours apart - not a comparison. Build 38
+  (with the copy) in the same spot is the other half; then no-copy
+  once more if there is time.
+- No magenta - but the copy's book this morning had none either (the
+  heap ran dry only with two sends at once).
+- In the same book, 11:58:28: the reader's background preparation
+  asked a block of another book - held 5 s, then 503 (the case
+  delivery 36 does not mend); the book itself not slowed.
+- THE GRAPH'S MAX (the owner 12:10 - 12:12): "1.72 max at start ...
+  now says 1.6" - a long book's columns merge in pairs, each the
+  average of the two, so the tallest column falls as the book goes on.
+  "So the max is not the max speed but the max graph - that sounds
+  dumb". DELIVERY 38: "max" is the book's best stretch between two
+  samples (about a second, 0.5 s at least - not the last, cut short),
+  kept whole while the columns merge; the bars are drawn against it.
+  /log: "max 1.72 - the best second; columns 0.87 - 1.48". "min" is
+  still the lowest column (the owner 13:24: "Min is, arguably, less of
+  a concern as it'll nearly always be 0" - left as it is; a book's last
+  column, part-filled, is often it: 0.18 at 13:18). Checked on the PC (the graph's code with a
+  made-up 600 s book, 1.72 for one second, 1.40 else): max 1.72 with
+  4 s columns topping 1.48; the next book starts its own.
+
 ## 11. OTP - an optional enhancement for the very end (the owner 2026-12-16 17:12)
 
 "leave OTP for the very end as an optional enhancement". The RP2350 has
@@ -894,8 +929,8 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 38 (19 went to the
-sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run
+POSIX rule for clock.c (15). Proposed as delivery 47 (19 went to the
+sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
 to scan.
@@ -1179,3 +1214,395 @@ BUILD 36 ON THE PRESTO (the owner 2026-12-17 11:46 - 11:48, the desk,
   photo at 11:48:11: "Cover of this book" alone) - THE "NO DOWNLOAD
   OPTION" OF THIS MORNING: the reader's downloading list, held until
   its fetching ends. For epubunum: notes/handoff-epubunum.md 4.
+
+NOON'S NO-COPY COMPARISON, FINISHED (the owner 2026-12-17, by the
+router; the loop's medians, MB/s; the 797 MB book in still):
+
+| Build, time | off | still | draw | half | Book |
+|---|---|---|---|---|---|
+| no copy (37), 12:09 | 1.60 | 1.58 | 1.56 | 1.63 | 1.36 (resent 6) |
+| COPY (38), 12:54 - 13:18 | 1.74 | 1.92 | 1.63 | 1.76 | 1.51 (resent 20; peak 2.02) |
+| no copy (37), 13:23 - 13:42 | 1.74 | 1.83 | 1.56 | 1.60 | 1.39 (resent 8) |
+
+- NO COPY GAINS NOTHING: its two books (1.36, 1.39) lie either side of
+  the copy's 1.51 - not the hour. The copy stays (LWIP_NETIF_TX_SINGLE_
+  PBUF 1, as since delivery 01); SPEEDTEST_NO_COPY and the bigger send
+  window built on it are DROPPED (the option left in CMakeLists.txt,
+  unused). Why no copy would cost is not known - not chased.
+- Build 38's book peaked at 2.02 MB/s for a second (the new max), its
+  columns at 1.81; the card waited for the WiFi 174 s of 552. The limit
+  is the WiFi between the Presto and the router.
+
+
+## 17. Streaming first; the card watched and formatted (delivery 39, the owner 2026-12-17 13:36 - 13:44)
+
+THE DIRECTION (the owner 13:36): "Download/Upload is not the main focus
+of the PicoPanel - streaming is. To get media on the thing the
+recommended method will be to copy them to the SD. File transfer is a
+fallback method." So:
+- What to measure from now: a streamed block's time (the reader's
+  512 KB blocks - /log has each: 0.3 - 0.5 s by the router today, 0.5 -
+  1.0 s at the desk), and two block streams at once (the reader reading
+  one book while preparing another) - not a book's MB/s.
+- The card's one stream (delivery 36's hold) matters for streaming more
+  than for downloads.
+- The card comes and goes (books copied on a computer): watched, not
+  read once at power-on.
+
+"We should have the ability to detect non-Fat32 media being inserted
+and have the ability to format the card as Fat32 as this is something
+that Windows will not offer on larger cards" (the owner's point: no
+FAT32 from Windows's own format over 32 GB). CLAUDE.md's NO EXFAT rule already said the
+firmware "may offer to format it FAT32 (asked first - it erases the
+card)". The owner's test cards (13:44): two 128 GB, both exFAT; one can
+be made NTFS.
+
+DELIVERY 39:
+- THE SLOT WATCHED every 3 s (card.c's card_watch, from the main loop;
+  never while core 1 streams, a file is open or /N/card reads). The
+  Presto has no card-detect line: the driver's own test (sd_test_com -
+  "call periodically to check for presence of SD card" - quick when the
+  slot is empty: MISO pulled up, no answer), and while mounted the
+  volume's boot sector read again - a read failing, or another serial
+  number (a card swapped between two looks), is the card taken out.
+  "card: taken out", "card: put in" and the card's lines (its size, its
+  books) in /log; "card: <what>" on the screen.
+- WHAT IS ON A CARD FatFs does not mount: its first sector and the first
+  partition's named - "exFAT - not read", "NTFS - not read", "GPT - not
+  read", "Linux - not read", "blank - no file system", "FAT32 - damaged",
+  "partition type 0xNN - not read", "unreadable"; then left alone until
+  it is taken out. Checked on the PC with made-up sectors for each (the
+  exFAT one as Windows makes it: an MBR, partition type 0x07, "EXFAT   "
+  in its boot sector).
+- A CARD PUT IN LATER is mounted and its books listed - no restart; the
+  link, which needs the card (its id and pairings), starts then if
+  there was none at power-on; a card swapped or formatted gets the id
+  and pairings from memory written to it (link_card_changed) - the
+  readers stay paired.
+- /FORMAT on port 8000: a 4-digit code on the panel's screen ("FORMAT?
+  code NNNN" - never logged, as a pairing code); /format/NNNN within
+  60 s (one try) erases the card: one MBR partition, FAT32, two FATs,
+  32 KB clusters from 8 GB up (FatFs's own choice below - too few
+  clusters for FAT32 otherwise); then mounted ("card: formatted FAT32 in
+  N s"). The watchdog is off while it formats (core 0 is in FatFs's
+  f_mkfs throughout - longer than 8 s on a large card) and the WiFi is
+  not served: port 8000 answers again after. Only someone who sees the
+  panel can erase a card; the touch screen will take this over.
+
+    curl.exe http://192.168.1.120:8000/format
+    curl.exe http://192.168.1.120:8000/format/NNNN
+
+- NOT SEEN: all of it on the board - the slot test on the Presto's
+  socket, a card taken out mid-stream (core 1's read fails, the book
+  ends "early on the card", then the watch finds it gone), the format's
+  time on a 128 GB card, Windows reading the result.
+
+BUILD 39 ON THE PRESTO (the owner 2026-12-17 14:39 - 14:44, at the
+desk, -66 dBm) - a 128 GB card formatted by his Steam Deck:
+- "card: GPT - not read - it can be made FAT32 by /format (erases it)"
+  at power-on - THE NAMING SEEN ON A REAL CARD (the Deck lays its card
+  out with GPT; ext4 inside, not looked at). The link waited ("no card
+  - its id and pairings are kept there").
+- /format: the code on the screen, /format/NNNN taken (14:43:41) - then
+  "card: format failed (FatFs 1)" at 14:43:56: FR_DISK_ERR, the card
+  refused a read or a write, 15 s in. FatFs's f_mkfs writes the two
+  FATs (some 31 MB on 128 GB) in 32 KB pieces, then the boot sectors,
+  then the MBR; 15 s at the SPI's 2 - 3 MB/s is most of the FATs, so
+  likely a write near their end or after - not known, because:
+- THE DRIVER'S OWN MESSAGES WERE THROWN AWAY: built without USE_PRINTF,
+  the vendored driver hands its error messages ("Block Write not
+  accepted. Response token ...", "Timeout waiting for card", ...) to
+  put_out_error_message, whose own version (weak) does nothing.
+
+DELIVERY 40:
+- card.c gives put_out_error_message and put_out_info_message bodies:
+  the driver's messages go to the serial port and /log as "card driver:
+  ..." - for the format and for anything else the card refuses.
+- While formatting, the driver waits up to 10 s for a busy card after a
+  block (sd_timeouts.sd_command, its own 2 s otherwise - a weak global
+  of the vendored code's, set and put back; the watchdog is off then
+  anyway); a failed format is tried once more; and the first sector is
+  read after a failure ("the first partition's type is 0x.." - 0x0c
+  when FatFs got as far as the MBR).
+- Seen here: built, no warnings; the map has our put_out_error_message
+  (strong) and the driver's sd_timeouts in SRAM. Not seen on the board.
+
+THE EXFAT CARD, BUILD 39 (14:47 - 14:48): "card: exFAT - not read"
+- named right (Windows's layout: MBR, type 0x07). /format: failed after
+17 s, FatFs 1. After it the card read "partition type 0x07 - not read":
+the MBR not yet rewritten (FatFs writes it last), the old exFAT boot
+sector gone - zeroed by the FAT fill. So the format got well into the
+FATs and stopped there.
+
+BUILD 40 (14:51 - 14:52), the same card: try 1 failed after 22.8 s,
+try 2 after another 22.9 s - FatFs 1 both, and NO "card driver:" line
+(the failure took a path that only says DBG_PRINTF, compiled out). The
+type still 0x07 after. THE ARITHMETIC: 15 - 17 s with the driver's 2 s
+wait (build 39), 22.8 s with 10 s (build 40) - take the wait away and
+it is ABOUT 13 S OF WRITING EVERY TIME, then a card that does not come
+back within even 10 s: stuck, not slow.
+
+THE SUSPECT (read in the driver here): the SPI driver keeps one
+multi-block write (CMD25) open while writes run on ("postpone stopping
+transmission until it is clear that the next operation is not a
+continuation" - ongoing_mlt_blk_wrt), and f_mkfs zeroes the two FATs
+in one contiguous run - some 31 MB, one open CMD25 on a 128 GB card.
+Not proved.
+
+DELIVERY 41 - THE FORMAT'S WRITES WATCHED: while formatting,
+card.write_blocks (the driver's function pointer, in our card struct -
+the vendored code not touched) is format_write: the driver's write, then
+every 1 MB the driver's own sync, which closes the run (try 1), or after
+every write (try 2); each write timed; "card: format - N MB written,
+T s, the slowest write M ms" each 8 MB; a refused write said with the
+driver's error ("no response", "write not accepted", ...), its sector,
+how much was written and how long. If try 1 goes through, the long run
+was the cause.
+
+BUILD 41 (the owner 15:01 - 15:02, the same card): try 1 (the run
+closed every 1 MB) - 8, 16, 24 MB at 3.5, 6.9, 10.4 s, the slowest
+write 16 ms, NO WRITE REFUSED, then "failed after 22.9 s (FatFs 1)";
+try 2 (closed after every write) - "formatted FAT32 in 37.9 s" (the
+try itself about 15 s), "122070 MB, FAT32", 0 books; Windows not yet
+asked. FOUND, in the code here: after the FATs f_mkfs's create_
+partition asks the card's size (GET_SECTOR_COUNT); the driver answers
+with a CMD9 (sd_spi_sectors) WITHOUT closing an open multi-block write
+first - its reads and writes do close one - so the card does not
+answer, the size is 0, a disk error. The "13 s" of the earlier builds
+was the whole FAT fill (31 MB at about 2.3 MB/s); they failed at the
+very end, not stuck. The 10 s wait of delivery 40 only made each
+failure 8 s longer.
+
+AND THE ID (the same log): no usable card at power-on, so the link
+started on the formatted card - none there, "a new id made" (another
+BookManager to readers). Delivery 39's link_card_changed then WROTE THE
+ID IN MEMORY TO ANY CARD put in: the original card put back while
+running would have lost its id and pairings (the SHIELD unpaired).
+(Power off, swap, power on was always safe: the id is read at start.)
+
+DELIVERY 42:
+- The format closes the run after every write, always (two tries kept,
+  the writes still watched and said).
+- link_card_changed: a card with its own settings file brings its id
+  and pairings ("link: the card's own id and pairings taken - id ...,
+  N pairings"; the sessions proved to another id dropped); a card with
+  none (new, formatted) gets those in memory ("the card has no id -
+  id ... written to it").
+
+BUILD 43 ON THE PRESTO (the owner 15:24 - 15:42; the formatted card in
+at power-on): THE SWAPS WORK - the 7-book card put in while running,
+"card: put in", 7 books, "the card's own id and pairings taken - id
+b0598a59-..., 1 pairing" (the SHIELD's, back); taken out, a card that
+answered but would not start ("card driver: Timeout waiting for card",
+"Failed to initialize card", FatFs 3 - half in, or waking) and was not
+tried again until put in again; the Steam Deck card - "GPT - not read",
+/format - 8, 16, 24 MB at 4.1, 8.2, 12.5 s, "formatted FAT32 in 15.5
+s" in one try, "the card has no id - id b0598a59-... and 1 pairing
+written to it" (meant: a fresh card takes the panel's id).
+- WINDOWS (the owner 15:38 - 15:42): "Do you want to scan and fix SDXC
+  Card (F:)?" at once; "Continue without scanning" - picopanel-link.txt
+  there; fsutil dirty query: "Volume - F: is Dirty"; chkdsk F: (read
+  only) - "found no problems", 32 KB clusters, 3,905,284 of them, 1
+  hidden file and 3 files (Windows's own System Volume Information,
+  written after Continue, likely). FatFs never sets the dirty markers -
+  its f_mkfs writes FAT[1] 0xFFFFFFFF and the boot sector's byte 0x41 0
+  (both clean, read in ff.c) - and Windows marks a FAT volume dirty
+  while it is mounted and writing, clean again at Eject: so "dirty"
+  after Continue proves nothing; the prompt at insertion suggests it
+  came dirty. Not known.
+- The pairing's token was pasted into the chat (15:40) - the owner was
+  asked to pair the SHIELD again (the newest token replaces the old).
+
+DELIVERY 44:
+- At every mount the dirty markers are read (never changed) and said:
+  "card: FAT32 marked clean", or "card: marked DIRTY (FAT[1] 0x...,
+  boot sector flags 0x..) - not ejected cleanly from a computer?". The
+  test: /format, the line after it, then Windows.
+- A card that answers but will not start is tried 3 times (each 3 s,
+  set up from the start), then "it answers but will not start - take
+  it out and put it in again" and left until it is taken out.
+- On the PC: Eject the card before taking it out - Windows leaves it
+  dirty otherwise.
+
+THE PANEL'S CARD ON THE PC (the owner 15:52 - 15:59): Ejected in
+Windows; then 72 GB of books copied onto the card the panel formatted
+- "No point formatting cards if you can't write to them afterwards".
+"There will be > 64 - size alone tells you that": the panel listed 64
+books at most (CARD_BOOKS_MAX), the rest dropped without a word; and
+the link's /books answer was made in one piece of the C heap (some 40
+KB free - about 160 books).
+
+DELIVERY 45 - 1024 BOOKS:
+- The list (card.c's books, about 240 bytes a book) moved to PSRAM -
+  section .psram_uninitialised.books, set up by the SDK at start
+  (hardware_psram is linked); 1024 books, 240 KB there; SRAM 15 KB
+  lighter. Seldom read (a scan, /books, a book asked), so PSRAM's
+  slower reads do not matter. "MORE ON THE CARD than the list takes"
+  said when 1024 is passed. Without PSRAM: no books listed, said.
+- /books sent a book at a time: its length counted first (each entry
+  made and measured), then the header and the start, then the entries
+  as lwIP has room (pump_list, from pump; on_sent brings it back), then
+  the end. Checked on the PC (link.c's text code and book_entry, 250
+  books with quotes, a backslash, a tab and accents): 48153 bytes said,
+  48153 written, the JSON parses, every name as it was.
+- Not changed: books three folders deep at most; a path of 200 bytes at
+  most.
+
+TO TRY (the owner's spare cards): power on with no card (the link waits
+for one); put in the exFAT card ("card: exFAT - not read"); /format and
+the code (time it); the card in Windows (FAT32, ~119 GB free); books
+copied on, the card back in the Presto while it runs - listed, the
+SHIELD still paired. The NTFS card: "NTFS - not read".
+
+
+## 18. The card filled and checked (delivery 43, the owner 2026-12-17 15:16)
+
+"I would like to write the blank card with a max capacity file with
+some known semi-random content. It will be OK to repeat the data as
+long as the pattern would ensure that byte read was correct - an
+example of this failing would be writing 8192 bytes as if a fake card
+read a sector that didn't actually exist it could return the correct
+data - this must not be allowed. I don't have fake cards - I'm just
+laying the ground rules for the test. I'll need a simple little
+command-line Windows app to verify the written data. Pick your
+language." (An SD adapter whose lock tab stays put was found - 15:16.)
+
+THE FILES: FAT32 takes a file of 4 GB less one at most, so not one
+file - FILL0000.BIN, FILL0001.BIN, ... 2 GB each (FILL_FILE_BYTES), the
+last cut where the card is full; FILL.TXT beside them: the run's seed,
+the file size, and "complete <bytes>" at the end.
+
+EVERY 512-BYTE BLOCK ITS OWN (spike/speedtest_c/fill_pattern.h - the
+one definition, the firmware and the checker both include it):
+"PPFILL01", the seed, the block's number from the fill's start, its
+file's number, then 480 bytes of splitmix64 started from the seed and
+the block's number. A block from another place on the card (a fake
+card's wrap), an unwritten one (0x00, 0xFF), one of another run, or a
+damaged one cannot pass - each is named as such.
+
+ON THE PRESTO - /fill (port 8000): begins (a new seed, FILL.TXT) or
+resumes a fill begun before (the seed from FILL.TXT, from the last
+file's end, cut to whole blocks); one 32 KB write each time round the
+main loop - the WiFi, /log and the watchdog go on; "fill: N of M GB,
+R MB/s, about H h left" each GB in /log, "fill 12.3/119 GB 2.10MB/s" on
+the screen; f_sync each 256 MB (the sizes kept for a resume). /fill/
+stop stops it. The card is not read for books meanwhile (the link:
+503 "the card is being filled for a test"; card_stream_busy() says so
+to the rest). At about 2.3 MB/s (the format's own writes, 17), 119 GB
+is some 15 hours. Ends "fill: COMPLETE - check it on the PC".
+
+ON WINDOWS - tools/verify_fill.c, C (the owner: "Pick your language" -
+C, built here into a ready verify_fill.exe by MinGW-w64, no compiler
+needed on the PC; any C compiler builds the source):
+
+    verify_fill E:\            every block of the fill on drive E
+    verify_fill E:\ 4          the first 4 GB only
+
+It reads FILL.TXT (or the first block, when that is gone), every file
+and every block; a bad block is told with its file, place and what it
+holds instead ("holds BLOCK 4106's data (file 2) - ... A FAKE CARD
+WRAPS like this", "all 0x00 - never written", "a block of ANOTHER FILL",
+"its own header, but 1 byte(s) of it wrong"); a short file with another
+after it, or a total other than FILL.TXT's, is a fault too; the drive's
+size and free space at the end; "PASSED" (exit 0) or "FAILED: N
+fault(s)" (exit 1). SEEN HERE (Linux, the same source, files of 1 MB):
+a fill written as card.c writes it - PASSED; then a wrapped block, a
+zeroed and a 0xFF block, one bit flipped, another fill's block, no
+FILL.TXT, a short file, a missing last file, a limit, 25 bad blocks,
+not a fill card - each named as meant. NOT SEEN: the .exe on Windows;
+/fill on the Presto at all.
+
+TO TRY: the formatted 128 GB card, /fill (some 15 h; /fill/stop and
+/fill again to try the resume); the card in the PC: verify_fill
+<drive>. A quick look first: /fill, a few GB, /fill/stop, verify_fill
+<drive> 2.
+
+
+## 19. The card's books in SQLite (delivery 46, the owner 2026-12-17 16:04 - 16:20)
+
+"1024 is a bit small as well - you could put a 1Tb card in the thing
+(or bigger)" - "use BSON or SQLite". Weighed: SQLite "grows, there's no
+record removal as such. You'd need to clean it when cards changed"; an
+index file of our own, rewritten whole, was offered; then "I have a
+feeling SQlite may be more stable and bug-free - it's production
+quality and highly maintained after all. It also permits encryption
+should that be needed" - "Yes, and encryption is just in case a strongly
+valid reason is raised at some future date". Languages: "Either C or
+C++ is fine, I suspect some things will want C++ though anyway towards
+the end" (CLAUDE.md). "Will this exclude stock Pico 2W?" - no: SQLite
+needs memory, not PSRAM - 150 - 250 KB of SRAM would do there, its cache
+smaller; the catalogue is on the card either way (the W boards have no
+card or link code yet).
+
+THE ANSWERS TO "IT GROWS": each card carries its own catalogue - a card
+changed is another file, nothing to clean; FULL auto_vacuum gives
+deleted rows' pages back at each commit (checked: 1500 books gone, the
+file 372736 -> 200704 bytes, no free pages left). Encryption, when it is
+ever wanted: plain SQLite has none - SQLite3 Multiple Ciphers (MIT) is a
+drop-in for sqlite3.c and reads plain catalogues; SEE is SQLite's own,
+paid. The key would be OTP's (11).
+
+WHAT IS BUILT:
+- lib/sqlite: SQLite 3.55.0's amalgamation from sqlite.org, its
+  published SHA3-256 checked (VENDORED.txt); a static library in
+  CMakeLists.txt built for size with the SDK's flags (SQLITE_OS_OTHER,
+  no threads, no WAL, no extensions, temporary files in memory, FULL
+  auto_vacuum, 4 KB pages, exclusive locking). About 550 KB of flash.
+- sqlport.c - SQLite's ground: a VFS over FatFs ("picopanel") - every
+  FatFs call under the card's lock (card_lock: a Pico SDK mutex - core
+  1's stream reads take it too), every byte through a 4 KB buffer in
+  SRAM and FatFs's FILs in SRAM (the card's driver moves data by DMA;
+  PSRAM is behind the XIP cache); a truncate synced at once; memsys5 over
+  4 MB of PSRAM (SQLITE_CONFIG_HEAP); SQLITE'S OWN 16 KB STACK in SRAM -
+  core 0's is 2 KB in a 4 KB scratch bank beside core 1's and cannot
+  grow; sqlport_call moves the stack pointer onto it and sets the
+  M33's MSPLIM at its bottom (an overflow faults - the crash handler,
+  35 - CFSR bit 20). SQLite's reads and writes feed the watchdog (a long
+  commit is not a stopped loop). The map: sql_heap 4 MB at 0x11000000,
+  sql_stack 16 KB in SRAM, the C heap some 39 KB.
+- catalog.c - /picopanel-books.db on each card: books(id, path UNIQUE,
+  size, mtime = FAT date << 16 | time). After each mount a scan walks
+  the folders (8 deep, no recursion - a stack of DIRs; CAT_STEP entries
+  each time round the main loop, the WiFi and watchdog going on;
+  "listing books... N" on the screen) inside one transaction: a book
+  there and unchanged only marked found, a changed one updated, a new
+  one inserted; at the end the books not found deleted, committed - a
+  card pulled halfway rolls back (the journal). No integrity check at
+  open (it reads the whole file - seconds on a big card at every mount):
+  a damaged catalogue shows as SQLITE_CORRUPT / NOTADB where met, and is
+  deleted and made again - it is an index of the card, nothing more.
+- /books from the catalogue, sent a book at a time (45's way): one walk
+  counts the length, a second is sent; the scan waits while a list goes
+  out (link_listing). /book looks its path up there. The 15 s rescan of
+  /books is gone - the catalogue follows the card from its mount.
+- Paths up to 320 bytes (CARD_BOOK_PATH, was 200); the 45's PSRAM list
+  gone.
+
+CHECKED ON THE PC (the real FatFs with PicoPanel's ffconf.h, the real
+sqlport.c and catalog.c, SQLite 3.55.0 with the firmware's options, a
+256 MB card image in memory with writes that can fail - sqlpc/harness.c,
+not kept in the repository):
+1. 3001 books found; hidden, System Volume Information, 9 deep and a
+   350-byte path left out; ".EPUB" taken; the biggest file named.
+2. The same card again: 0 changes, 6 sectors written, no growth.
+3. 100 deleted, 50 added, 20 changed: exactly those counts.
+4. 1500 deleted: the file shrank (auto_vacuum 1, freelist 0).
+5. Writes failing at the 21st sector of a big change: the scan failed,
+   the journal left hot; opened again - rolled back (1451 books, as
+   before), the scan done again (51).
+6. Garbage over the catalogue's header: "file is not a database" -
+   made again, integrity_check ok.
+7. 20000 more books (20 folders): 20051 listed, 160 bytes a book in
+   the catalogue (60000 books: about 10 MB).
+Found on the way - A FAT32 FOLDER HOLDS 65536 ENTRIES; a long name takes
+several, so one folder of long-named books filled at 13106 (FatFs:
+denied). Books spread over folders (authors, series) have no such limit.
+
+THE BUILD HERE: the four firmwares, -Wall -Wextra on ours, no
+warnings (SQLite: the SDK's flags, none either); the extension's layout
+(a fake .pico-sdk, PICO_SDK_PATH unset) - the same .uf2.
+
+NOT SEEN: anything on the board - the stack switch and MSPLIM, PSRAM as
+SQLite's heap, the card's lock with a stream going, the scan's time on
+the Presto (guess: some seconds for 20000 books' first scan, less after),
+a reader's /books from it.

@@ -17,8 +17,15 @@
 #include "pico/stdlib.h"
 #include "hardware/sync.h"
 #include "ff.h"
+#include "diskio.h"
 #include "hw_config.h"
 #include "sd_card.h"
+#include "sd_timeouts.h"
+#include "pico/rand.h"
+#include "pico/mutex.h"
+#include "fill_pattern.h"
+#include "catalog.h"
+#include "sqlport.h"
 
 #include "card.h"
 
@@ -39,10 +46,11 @@
 /* The SPI speed once the card is up (it starts at 400 kHz): 25 MHz,
    150 / 6 exactly. */
 #define CARD_SPI_HZ (25u * 1000u * 1000u)
-/* How many folders deep the biggest file is looked for. */
-#define MAX_DEPTH 3
+/* How long the driver waits for a busy card while formatting, in ms
+   (its own 2 s otherwise). */
+#define FORMAT_WAIT_MS 10000u
 /* Bytes of a path on the card, its closing NUL included. */
-#define PATH_LEN 256
+#define PATH_LEN 512
 
 /* The card's SPI, as the driver wants it described. */
 static spi_t card_spi = {
@@ -100,10 +108,38 @@ static uint64_t released_bytes;
 static volatile bool streaming;
 /* Core 1 is in the middle of a read (core 0 waits for it to clear). */
 static volatile bool core1_reading;
-/* The books listed (card.h). */
-static card_book_t books[CARD_BOOKS_MAX];
-/* How many of them. */
-static int book_count;
+/* What is in the slot (delivery 39): the card watched, swapped, formatted. */
+typedef enum {
+    /* Nothing answers. */
+    SLOT_EMPTY,
+    /* A card with FAT32 (or FAT16/12), mounted. */
+    SLOT_MOUNTED,
+    /* A card, but nothing here reads it (exFAT, NTFS, blank, ...): left
+       alone until it is taken out (or formatted). */
+    SLOT_UNUSABLE
+} slot_t;
+/* The slot now. */
+static slot_t slot = SLOT_EMPTY;
+/* The slot in words, for the screen and /log (card_state). */
+static char slot_text[48] = "no card";
+/* The mounted volume's serial number (its boot sector), to tell a card
+   swapped between two looks. */
+static uint32_t volume_serial;
+/* Tries to start a card that answers but will not set up (half in, or
+   still waking - the owner 15:31: "Timeout waiting for card"); then left
+   until it is taken out. */
+static int start_tries;
+/* Times tried before giving up on such a card. */
+#define START_TRIES_MAX 3
+/* A sector, read to see what is on a card (core 0's). */
+static uint8_t sector[512] __attribute__((aligned(4)));
+/* The card is being filled (card_fill_start, delivery 43). */
+static bool filling;
+/* THE CARD'S LOCK (delivery 46): core 0's FatFs calls (SQLite's,
+   catalog.c's walk) and core 1's stream reads share the card - FatFs is
+   not reentrant and keeps one window for the volume. A Pico SDK mutex:
+   both cores. */
+auto_init_mutex(card_mx);
 
 /* Bytes core 1 still has to read for the stream. */
 static volatile uint64_t stream_left;
@@ -119,6 +155,20 @@ static uint64_t empty_since;
    waiting). */
 static volatile uint64_t full_since;
 
+/* THE DRIVER'S MESSAGES (delivery 40, the owner 2026-12-17 14:44: a
+   format failed with FatFs's bare "1", a disk error, and nothing else):
+   without USE_PRINTF the vendored driver hands its error and info
+   messages to these, whose own versions (weak, my_debug.c) drop them -
+   here they go to the serial port and the log. */
+void put_out_error_message(const char *s) {
+    printf("card driver: %s", s);
+}
+
+/* The driver's info messages, as its errors. */
+void put_out_info_message(const char *s) {
+    printf("card driver: %s", s);
+}
+
 /* The driver's: how many cards there are - one. */
 size_t sd_get_num(void) {
     return 1;
@@ -129,102 +179,365 @@ sd_card_t *sd_get_by_num(size_t num) {
     return num == 0 ? &card : NULL;
 }
 
-/* True for names not to look in or time: hidden ones, and Windows's
-   "System Volume Information". */
-static bool skip_name(const char *name) {
-    return name[0] == '.' || strcmp(name, "System Volume Information") == 0;
+/* Little-endian 32 bits at p. */
+static uint32_t le32(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-/* True for a name that ends in .epub (any case). */
-static bool is_epub(const char *name) {
-    size_t n = strlen(name);
-    if (n < 5)
+/* True when the 8 bytes at p are the file system name n (8 characters,
+   padded with spaces, as boot sectors keep it). */
+static bool fs_name(const uint8_t *p, const char *n) {
+    return memcmp(p, n, 8) == 0;
+}
+
+/* A boot sector's file system in words into out (cap bytes); false when
+   it is none that this knows. */
+static bool name_boot_sector(const uint8_t *b, char *out, size_t cap) {
+    if (fs_name(b + 3, "EXFAT   "))
+        snprintf(out, cap, "exFAT - not read");
+    else if (fs_name(b + 3, "NTFS    "))
+        snprintf(out, cap, "NTFS - not read");
+    else if (fs_name(b + 0x52, "FAT32   "))
+        snprintf(out, cap, "FAT32 - damaged");
+    else
         return false;
-    const char *e = name + n - 5;
-    return e[0] == '.' && (e[1] | 0x20) == 'e' && (e[2] | 0x20) == 'p' &&
-           (e[3] | 0x20) == 'u' && (e[4] | 0x20) == 'b';
+    return true;
 }
 
-/* Looks through the folder at path (len bytes of it used) and the
-   folders in it, depth levels down at most, for the biggest file. */
-static void scan(char *path, size_t len, int depth) {
-    DIR dir;
-    FILINFO info;
-    if (f_opendir(&dir, path) != FR_OK)
+/* WHAT IS ON A CARD that FatFs did not mount (delivery 39, the owner
+   2026-12-17 13:36: "detect non-Fat32 media being inserted"): its first
+   sector, and the first partition's, read and named into slot_text -
+   exFAT, NTFS, GPT, Linux, blank, or the partition's type number. */
+static void name_card(void) {
+    if (disk_read(0, sector, 0, 1) != RES_OK) {
+        snprintf(slot_text, sizeof slot_text, "unreadable");
         return;
-    while (f_readdir(&dir, &info) == FR_OK && info.fname[0]) {
-        if (skip_name(info.fname))
-            continue;
-        size_t name_len = strlen(info.fname);
-        if (len + 1 + name_len + 1 > PATH_LEN)
-            continue;                    /* too deep a path: left out */
-        path[len] = '/';
-        memcpy(path + len + 1, info.fname, name_len + 1);
-        if (info.fattrib & AM_DIR) {
-            if (depth > 0)
-                scan(path, len + 1 + name_len, depth - 1);
-        } else {
-            if ((uint64_t)info.fsize > best_size) {
-                best_size = (uint64_t)info.fsize;
-                memcpy(best_path, path, len + 1 + name_len + 1);
-            }
-            if (is_epub(info.fname) && book_count < CARD_BOOKS_MAX &&
-                len + 1 + name_len + 1 <= CARD_BOOK_PATH) {
-                card_book_t *b = &books[book_count++];
-                memcpy(b->path, path, len + 1 + name_len + 1);
-                b->size = (uint64_t)info.fsize;
-                snprintf(b->modified, sizeof b->modified, "%04u-%02u-%02uT%02u:%02u:%02u.000Z",
-                         1980u + (info.fdate >> 9), (info.fdate >> 5) & 15u, info.fdate & 31u,
-                         (unsigned)info.ftime >> 11, (info.ftime >> 5) & 63u, (info.ftime & 31u) * 2u);
-            }
-        }
-        path[len] = '\0';
     }
-    f_closedir(&dir);
+    bool blank = true;
+    for (size_t i = 0; i < sizeof sector && blank; i++)
+        blank = sector[i] == 0;
+    if (blank) {
+        snprintf(slot_text, sizeof slot_text, "blank - no file system");
+        return;
+    }
+    if (sector[510] != 0x55 || sector[511] != 0xAA) {
+        snprintf(slot_text, sizeof slot_text, "no file system known");
+        return;
+    }
+    if (name_boot_sector(sector, slot_text, sizeof slot_text))
+        return;                          /* a file system with no partition table */
+    uint8_t type = sector[0x1BE + 4];    /* the first partition */
+    uint32_t start = le32(sector + 0x1BE + 8);
+    if (type == 0xEE) {
+        snprintf(slot_text, sizeof slot_text, "GPT - not read");
+        return;
+    }
+    if (type == 0x83) {
+        snprintf(slot_text, sizeof slot_text, "Linux - not read");
+        return;
+    }
+    if (type != 0 && start != 0 && disk_read(0, sector, start, 1) == RES_OK &&
+        name_boot_sector(sector, slot_text, sizeof slot_text))
+        return;
+    snprintf(slot_text, sizeof slot_text, "partition type 0x%02x - not read", type);
 }
 
-/* Mounts the card and finds the file to time (card.h). */
-bool card_start(void) {
+/* Mounts what is in the slot: lists its books and finds the file to
+   time, or names what is there. Returns true when mounted. */
+static bool mount_card(void) {
     FRESULT r = f_mount(&fs, "0:", 1);
     if (r == FR_NOT_READY || r == FR_DISK_ERR) {
+        slot = SLOT_EMPTY;
+        snprintf(slot_text, sizeof slot_text, "no card");
         printf("card: none found (FatFs %d)\n", r);
         return false;
     }
-    if (r == FR_NO_FILESYSTEM) {
-        printf("card: no FAT32 on it - exFAT is not read (CLAUDE.md): "
-               "make it FAT32 (Rufus, notes/toolchain.md 7)\n");
-        return false;
-    }
     if (r != FR_OK) {
-        printf("card: not mounted (FatFs %d)\n", r);
+        f_mount(NULL, "0:", 0);
+        slot = SLOT_UNUSABLE;
+        if (r == FR_NO_FILESYSTEM)
+            name_card();
+        else
+            snprintf(slot_text, sizeof slot_text, "not mounted (FatFs %d)", r);
+        printf("card: %s - it can be made FAT32 by /format (erases it)\n", slot_text);
         return false;
     }
     mounted_ok = true;
+    slot = SLOT_MOUNTED;
     const char *kind = fs.fs_type == FS_FAT32 ? "FAT32"
                      : fs.fs_type == FS_FAT16 ? "FAT16"
                      : fs.fs_type == FS_FAT12 ? "FAT12" : "?";
+    snprintf(slot_text, sizeof slot_text, "%s", kind);
+    volume_serial = 0;
+    uint8_t nt_flags = 0;
+    if (disk_read(0, sector, fs.volbase, 1) == RES_OK) {
+        volume_serial = le32(sector + (fs.fs_type == FS_FAT32 ? 0x43 : 0x27));
+        nt_flags = sector[fs.fs_type == FS_FAT32 ? 0x41 : 0x25];
+    }
     uint64_t bytes = (uint64_t)card.state.sectors * 512u;
     printf("card: %s, %lu MB, %s, SPI at %u MHz\n",
            card.state.card_type == SDCARD_V2HC ? "SDHC/SDXC" : "SD", (unsigned long)(bytes >> 20),
            kind, CARD_SPI_HZ / 1000000u);
-
-    char path[PATH_LEN] = "";
-    best_size = 0;
-    book_count = 0;
-    scan(path, 0, MAX_DEPTH);
-    printf("card: %d book%s (.epub) listed for the link\n", book_count, book_count == 1 ? "" : "s");
-    if (best_size == 0) {
-        printf("card: no file on it to time\n");
-        return false;
+    /* THE DIRTY MARKERS (delivery 44, the owner 2026-12-17 15:42: a card
+       formatted here, put in Windows - "scan and fix?", fsutil: dirty):
+       FAT32 keeps two - FAT[1]'s bit 27 (1: shut down clean) and bit 26
+       (1: no disk error), and the boot sector's byte 0x41 bit 0 (Windows
+       NT's: 1 dirty). Read and said, never changed - so a card's state
+       as the panel leaves it, and as a computer left it, is in /log. */
+    if (fs.fs_type == FS_FAT32 && disk_read(0, sector, fs.fatbase, 1) == RES_OK) {
+        uint32_t fat1 = le32(sector + 4);
+        bool clean = (fat1 & 0x08000000u) && (fat1 & 0x04000000u) && !(nt_flags & 1u);
+        if (clean)
+            printf("card: FAT32 marked clean\n");
+        else
+            printf("card: marked DIRTY (FAT[1] 0x%08lx, boot sector flags 0x%02x) - not ejected cleanly from a "
+                   "computer?\n", (unsigned long)fat1, nt_flags);
     }
-    found = true;
-    printf("card: the biggest file, timed: %s (%lu KB)\n", best_path,
-           (unsigned long)(best_size >> 10));
+
+    /* the books: the card's catalogue opened and its scan begun - the
+       main loop walks it (delivery 46, catalog.c); the file to time is
+       the biggest the scan sees */
+    found = false;
+    best_size = 0;
+    catalog_open();
     return true;
 }
 
-/* A file to time was found (card.h). */
+/* Lets go of the card (taken out, swapped, or to be formatted). */
+static void unmount_card(void) {
+    catalog_close();                     /* before FatFs lets go */
+    card_close();
+    f_mount(NULL, "0:", 0);
+    mounted_ok = false;
+    found = false;
+    best_size = 0;
+}
+
+/* Mounts the card and opens its catalogue (card.h). */
+bool card_start(void) {
+    sqlport_start();                     /* the catalogue's SQLite (delivery 46) */
+    mount_card();
+    return mounted_ok;
+}
+
+/* Takes the card's lock (card.h). */
+void card_lock(void) {
+    mutex_enter_blocking(&card_mx);
+}
+
+/* Gives the card's lock back (card.h). */
+void card_unlock(void) {
+    mutex_exit(&card_mx);
+}
+
+/* What is in the slot, in words (card.h). */
+const char *card_state(void) {
+    return slot_text;
+}
+
+/* A card is in the slot, usable or not (card.h). */
+bool card_in_slot(void) {
+    return slot != SLOT_EMPTY;
+}
+
+/* THE SLOT WATCHED (delivery 39): the Presto has no card-detect line,
+   so the card is asked - the driver's own test (sd_test_com: quick when
+   the slot is empty, its MISO pulled up), and when mounted its volume's
+   boot sector read again (a card swapped between two looks has another
+   serial). Never while core 1 streams or a file is open (card.h). */
+int card_watch(void) {
+    if (streaming || file_open)
+        return 0;
+    if (slot == SLOT_MOUNTED) {
+        if (disk_read(0, sector, fs.volbase, 1) == RES_OK &&
+            le32(sector + (fs.fs_type == FS_FAT32 ? 0x43 : 0x27)) == volume_serial)
+            return 0;                    /* the same card, still there */
+        printf("card: taken out (or another put in)\n");
+        unmount_card();
+        slot = SLOT_EMPTY;
+        snprintf(slot_text, sizeof slot_text, "no card");
+        card.state.m_Status |= STA_NOINIT;   /* the next card set up from the start */
+        if (card.sd_test_com && card.sd_test_com(&card))
+            mount_card();                /* another card there already */
+        return 1;
+    }
+    bool there = card.sd_test_com && card.sd_test_com(&card);
+    if (slot == SLOT_UNUSABLE) {
+        if (there)
+            return 0;                    /* the same unusable card: left alone */
+        printf("card: taken out\n");
+        slot = SLOT_EMPTY;
+        snprintf(slot_text, sizeof slot_text, "no card");
+        return 1;
+    }
+    if (!there) {
+        start_tries = 0;                 /* nothing there: the next card tried afresh */
+        return 0;                        /* still empty */
+    }
+    if (start_tries >= START_TRIES_MAX)
+        return 0;                        /* a card that will not start: left until taken out */
+    if (start_tries == 0)
+        printf("card: put in\n");
+    card.state.m_Status |= STA_NOINIT;   /* set up from the start each try */
+    mount_card();
+    if (slot == SLOT_EMPTY) {            /* it answered but would not start */
+        start_tries++;
+        if (start_tries >= START_TRIES_MAX)
+            printf("card: it answers but will not start (%d tries) - take it out and put it in again\n",
+                   START_TRIES_MAX);
+        return 0;
+    }
+    start_tries = 0;
+    return 1;
+}
+
+/* THE FORMAT'S WRITES WATCHED (delivery 41, the owner 2026-12-17
+   14:53: build 40's format failed twice, 22.8 s each, the driver saying
+   nothing - about 13 s of writing on every card, then a card that does
+   not come back within even 10 s). The driver keeps one multi-block
+   write open while the writes run on (ongoing_mlt_blk_wrt), and f_mkfs
+   zeroes both FATs in one run - some 31 MB in one open CMD25 on 128 GB.
+   While formatting, card.write_blocks (the driver's own function
+   pointer, in our card struct) is this: the driver's write, then after
+   every format_sync_sectors the driver's sync, which closes the run; each
+   write timed, the progress said each 8 MB, and a refused write said
+   with the driver's error, where and when.
+   FOUND (the owner 15:03, build 41): every write went through - the
+   FATs were all written in some 13 s - and the format failed at its
+   last step: f_mkfs's create_partition asks the card's size
+   (GET_SECTOR_COUNT), which the driver answers with a CMD9 (sd_spi_
+   sectors) WITHOUT closing an open multi-block write first (its reads
+   and writes do close it); the card does not answer, the size is 0, a
+   disk error. With the run closed after every write (build 41's try
+   2) it formatted. So delivery 42: closed after every write, always. */
+
+/* The driver's block write, while format_write stands in its place. */
+static block_dev_err_t (*driver_write)(sd_card_t *sd_card_p, const uint8_t *buffer, uint32_t sector,
+                                       uint32_t count);
+/* Sectors written by this format try. */
+static uint32_t format_written;
+/* Sectors since the run was last closed. */
+static uint32_t format_run;
+/* The run closed after this many sectors (0: never - the driver's way). */
+static uint32_t format_sync_sectors;
+/* The try's start, in us. */
+static uint64_t format_t0;
+/* The slowest write of the try, in us. */
+static uint32_t format_slowest_us;
+
+/* The driver's error in words. */
+static const char *driver_error(block_dev_err_t e) {
+    switch (e) {
+    case SD_BLOCK_DEVICE_ERROR_NO_RESPONSE: return "no response";
+    case SD_BLOCK_DEVICE_ERROR_WRITE: return "write not accepted";
+    case SD_BLOCK_DEVICE_ERROR_CRC: return "CRC";
+    case SD_BLOCK_DEVICE_ERROR_NO_INIT: return "not set up";
+    case SD_BLOCK_DEVICE_ERROR_NO_DEVICE: return "no device";
+    case SD_BLOCK_DEVICE_ERROR_WRITE_PROTECTED: return "write protected";
+    case SD_BLOCK_DEVICE_ERROR_UNUSABLE: return "unusable";
+    case SD_BLOCK_DEVICE_ERROR_PARAMETER: return "parameter";
+    case SD_BLOCK_DEVICE_ERROR_ERASE: return "erase";
+    default: return "other";
+    }
+}
+
+/* card.write_blocks while formatting (above). */
+static block_dev_err_t format_write(sd_card_t *sd_card_p, const uint8_t *buffer, uint32_t sector,
+                                    uint32_t count) {
+    uint64_t t = time_us_64();
+    block_dev_err_t e = driver_write(sd_card_p, buffer, sector, count);
+    uint32_t us = (uint32_t)(time_us_64() - t);
+    double secs = (double)(time_us_64() - format_t0) / 1e6;
+    if (e != SD_BLOCK_DEVICE_ERROR_NONE) {
+        printf("card: format - %lu sector(s) at %lu refused: driver error %d (%s), %lu ms; "
+               "%.1f MB written in %.1f s, the slowest write before %lu ms\n",
+               (unsigned long)count, (unsigned long)sector, (int)e, driver_error(e), (unsigned long)(us / 1000u),
+               (double)format_written / 2048.0, secs, (unsigned long)(format_slowest_us / 1000u));
+        return e;
+    }
+    if (us > format_slowest_us)
+        format_slowest_us = us;
+    uint32_t before = format_written;
+    format_written += count;
+    format_run += count;
+    if (format_written / 16384u != before / 16384u)   /* each 8 MB */
+        printf("card: format - %.0f MB written, %.1f s, the slowest write %lu ms\n",
+               (double)format_written / 2048.0, secs, (unsigned long)(format_slowest_us / 1000u));
+    if (format_sync_sectors && format_run >= format_sync_sectors) {
+        format_run = 0;
+        e = sd_card_p->sync(sd_card_p);  /* the open multi-block write closed */
+        if (e != SD_BLOCK_DEVICE_ERROR_NONE)
+            printf("card: format - closing the run at %lu refused: driver error %d (%s)\n",
+                   (unsigned long)sector, (int)e, driver_error(e));
+    }
+    return e;
+}
+
+/* THE CARD MADE FAT32 (delivery 39; CLAUDE.md: no exFAT, ever - an
+   exFAT card "may be formatted FAT32 (asked first - it erases the
+   card)"). One partition over the whole card, FAT32, 32 KB clusters (a
+   book is a big file), two FATs as Windows makes them; then mounted.
+   Core 0, blocking - on a 128 GB card some 30 MB of FAT written; the
+   caller keeps the watchdog off meanwhile. Erases everything on the
+   card. */
+bool card_format(void) {
+    if (streaming)
+        return false;
+    unmount_card();
+    card.state.m_Status |= STA_NOINIT;   /* set up from the start */
+    if (disk_initialize(0) & STA_NOINIT) {
+        slot = SLOT_EMPTY;
+        snprintf(slot_text, sizeof slot_text, "no card");
+        printf("card: format - no card answers\n");
+        return false;
+    }
+    /* 32 KB clusters from 8 GB up; below, FatFs's own choice (a small
+       card with 32 KB clusters has too few for FAT32) */
+    MKFS_PARM opt = {FM_FAT32, 2, 0, 0, card.state.sectors >= 16777216u ? 32768u : 0u};
+    /* a card busy longer than the driver's 2 s after a block (delivery
+       40: 128 GB cards tidying up after another file system may be) - the
+       watchdog is off here, so the wait may be long */
+    uint32_t wait_was = sd_timeouts.sd_command;
+    sd_timeouts.sd_command = FORMAT_WAIT_MS;
+    uint64_t t0 = time_us_64();
+    FRESULT r = FR_DISK_ERR;
+    driver_write = card.write_blocks;    /* the format's writes watched (above) */
+    card.write_blocks = format_write;
+    for (int attempt = 1; attempt <= 2 && r != FR_OK; attempt++) {
+        /* every write's run closed (delivery 42: the driver asks the
+           card's size with no open write closed first - above) */
+        format_sync_sectors = 1u;
+        format_written = format_run = format_slowest_us = 0;
+        format_t0 = time_us_64();
+        printf("card: format try %d\n", attempt);
+        r = f_mkfs("0:", &opt, chunk, sizeof chunk);   /* chunk: core 0's, free */
+        if (r == FR_OK)
+            card.sync(&card);            /* the last run closed */
+        if (r != FR_OK) {
+            printf("card: format try %d failed after %.1f s (FatFs %d%s)\n", attempt,
+                   (double)(time_us_64() - t0) / 1e6, r, r == FR_DISK_ERR ? ": the card refused a read or write" : "");
+            card.state.m_Status |= STA_NOINIT;   /* set up again for the next try */
+            disk_initialize(0);
+        }
+    }
+    card.write_blocks = driver_write;
+    sd_timeouts.sd_command = wait_was;
+    if (r != FR_OK) {
+        if (disk_read(0, sector, 0, 1) == RES_OK)   /* what it left: its first sector */
+            printf("card: after the failed format the first partition's type is 0x%02x (0x0c: FatFs's)\n",
+                   sector[0x1BE + 4]);
+        mount_card();
+        return false;
+    }
+    printf("card: formatted FAT32 in %.1f s\n", (double)(time_us_64() - t0) / 1e6);
+    return mount_card();
+}
+
+/* A file to time was found (card.h): the biggest the catalogue's last
+   scan saw. */
 bool card_ready(void) {
+    if (!found && mounted_ok && catalog_largest(best_path, sizeof best_path, &best_size))
+        found = best_size > 0;
     return found;
 }
 
@@ -240,7 +553,7 @@ uint64_t card_file_size(void) {
 
 /* Opens the file from its start (card.h). */
 bool card_open(void) {
-    if (!found)
+    if (!card_ready())
         return false;
     if (file_open)
         card_close();
@@ -385,7 +698,9 @@ bool card_core1_step(void) {
     UINT want = stream_left < CARD_SLOT_BYTES ? (UINT)stream_left : CARD_SLOT_BYTES;
     UINT got = 0;
     uint64_t t0 = time_us_64();
+    card_lock();                         /* core 0's SQLite shares the card (delivery 46) */
     FRESULT r = want ? f_read(&file, slots[slot], want, &got) : FR_OK;
+    card_unlock();
     stats.read_us = stats.read_us + (time_us_64() - t0);
     if (r != FR_OK || got == 0) {
         stream_done = true;              /* the end, or a failed read */
@@ -412,36 +727,7 @@ void card_stream_stats(card_stream_stats_t *out) {
 
 /* True while a stream is going (card.h). */
 bool card_stream_busy(void) {
-    return streaming;
-}
-
-/* Lists the books again (card.h). */
-void card_scan_books(void) {
-    if (!mounted_ok || streaming || file_open)
-        return;
-    char path[PATH_LEN] = "";
-    book_count = 0;
-    best_size = 0;
-    scan(path, 0, MAX_DEPTH);
-    found = best_size > 0;
-}
-
-/* How many books (card.h). */
-int card_book_count(void) {
-    return book_count;
-}
-
-/* Book i (card.h). */
-const card_book_t *card_book(int i) {
-    return (i >= 0 && i < book_count) ? &books[i] : NULL;
-}
-
-/* The book at path, or -1 (card.h). */
-int card_find_book(const char *path) {
-    for (int i = 0; i < book_count; i++)
-        if (strcmp(books[i].path, path) == 0)
-            return i;
-    return -1;
+    return streaming || filling;         /* the fill holds the card too (delivery 43) */
 }
 
 /* Reads a text file (card.h). */
@@ -473,3 +759,215 @@ bool card_mounted(void) {
     return mounted_ok;
 }
 
+/* THE CARD FILLED (delivery 43, the owner 2026-12-17 15:16: "write the
+   blank card with a max capacity file with some known semi-random
+   content ... a fake card [returning] a sector that didn't actually
+   exist ... must not be allowed"; checked on Windows by tools/
+   verify_fill). FAT32 takes a file of 4 GB less one at most, so the
+   fill is FILL0000.BIN, FILL0001.BIN, ... of FILL_FILE_BYTES each, the
+   last cut where the card is full, and FILL.TXT with the run's seed;
+   every 512-byte block its own (fill_pattern.h). Core 0, a chunk (32
+   KB) each time round the main loop - the WiFi, /log and the watchdog
+   go on. Stopped, it resumes from where its files end. */
+
+/* The fill's file open. */
+static FIL fill_file;
+/* fill_file is open. */
+static bool fill_open;
+/* The run's seed. */
+static uint64_t fill_seed;
+/* The file being written (FILLnnnn.BIN). */
+static uint32_t fill_index;
+/* Bytes in it so far. */
+static uint64_t fill_pos;
+/* Bytes of the whole fill when this start began (a resumed fill's
+   earlier part), and when the last progress line was said. */
+static uint64_t fill_from, fill_said;
+/* Bytes since the last f_sync. */
+static uint64_t fill_unsynced;
+/* When this start began, in us. */
+static uint64_t fill_t0;
+/* The data area's bytes - the most a fill can be. */
+static uint64_t fill_room;
+
+/* Bytes written between two f_syncs (the files' sizes kept on the card). */
+#define FILL_SYNC_BYTES (256ull * 1024u * 1024u)
+/* A progress line each this many bytes. */
+#define FILL_SAY_BYTES (1024ull * 1024u * 1024u)
+/* Fill files looked for at most. */
+#define FILL_FILES_MAX 1000u
+
+/* The fill's bytes so far, all files. */
+static uint64_t fill_total(void) {
+    return (uint64_t)fill_index * FILL_FILE_BYTES + fill_pos;
+}
+
+/* File n's name into out. */
+static void fill_name(uint32_t n, char *out, size_t cap) {
+    snprintf(out, cap, "/FILL%04lu.BIN", (unsigned long)n);
+}
+
+/* The fill in words for the screen (card.h). */
+void card_fill_progress(char *line, size_t cap) {
+    double secs = (double)(time_us_64() - fill_t0) / 1e6;
+    double rate = secs > 0 ? (double)(fill_total() - fill_from) / secs / 1e6 : 0;
+    snprintf(line, cap, "fill %.1f/%.0f GB %.2fMB/s", (double)fill_total() / 1e9, (double)fill_room / 1e9, rate);
+}
+
+/* Starts or resumes the fill (card.h). */
+int card_fill_start(char *msg, size_t cap) {
+    static char text[256];
+    if (filling) {
+        snprintf(msg, cap, "the fill is going - /log for its progress, /fill/stop to stop it");
+        return -1;
+    }
+    if (!mounted_ok || streaming || file_open) {
+        snprintf(msg, cap, "no FAT32 card mounted, or the card is in use");
+        return -1;
+    }
+    fill_room = (uint64_t)(fs.n_fatent - 2u) * fs.csize * 512u;
+    fill_index = 0;
+    fill_pos = 0;
+    if (card_read_text("/" FILL_MANIFEST, text, sizeof text)) {   /* a fill begun before */
+        const char *s = strstr(text, "seed ");
+        if (!s || sscanf(s + 5, "%16llx", (unsigned long long *)&fill_seed) != 1) {
+            snprintf(msg, cap, FILL_MANIFEST " has no seed - delete FILL* to begin again");
+            return -1;
+        }
+        if (strstr(text, "complete")) {
+            snprintf(msg, cap, "the card is full of the fill already - check it on the PC (verify_fill); "
+                               "delete FILL* to fill again");
+            return -1;
+        }
+        char name[24];
+        FILINFO info;
+        for (uint32_t n = 0; n < FILL_FILES_MAX; n++) {   /* the last file there */
+            fill_name(n, name, sizeof name);
+            if (f_stat(name, &info) != FR_OK)
+                break;
+            fill_index = n;
+            fill_pos = (uint64_t)info.fsize / FILL_BLOCK * FILL_BLOCK;   /* a cut block dropped */
+        }
+        if (fill_pos >= FILL_FILE_BYTES) {
+            fill_index++;
+            fill_pos = 0;
+        }
+        printf("fill: resumed - seed %016llx, from file %lu at %llu bytes\n", (unsigned long long)fill_seed,
+               (unsigned long)fill_index, (unsigned long long)fill_pos);
+    } else {
+        fill_seed = get_rand_64();
+        snprintf(text, sizeof text, "PicoPanel card fill 1 (notes/spike.md 18)\nseed %016llx\nfile_bytes %llu\n"
+                                    "block %u\n", (unsigned long long)fill_seed, (unsigned long long)FILL_FILE_BYTES,
+                 FILL_BLOCK);
+        if (!card_write_text("/" FILL_MANIFEST, text)) {
+            snprintf(msg, cap, FILL_MANIFEST " could not be written");
+            return -1;
+        }
+        printf("fill: begun - seed %016llx, %llu MB of room\n", (unsigned long long)fill_seed,
+               (unsigned long long)(fill_room >> 20));
+    }
+    char name[24];
+    fill_name(fill_index, name, sizeof name);
+    FRESULT r = f_open(&fill_file, name, FA_WRITE | FA_OPEN_ALWAYS);
+    if (r == FR_OK && (f_lseek(&fill_file, (FSIZE_t)fill_pos) != FR_OK || f_truncate(&fill_file) != FR_OK))
+        r = FR_DISK_ERR;
+    if (r != FR_OK) {
+        snprintf(msg, cap, "%s could not be opened (FatFs %d)", name, r);
+        return -1;
+    }
+    fill_open = true;
+    filling = true;
+    fill_from = fill_said = fill_total();
+    fill_unsynced = 0;
+    fill_t0 = time_us_64();
+    snprintf(msg, cap, "filling the card from %.1f GB of about %.0f - about 2 MB/s; /log for progress, /fill/stop to stop",
+             (double)fill_total() / 1e9, (double)fill_room / 1e9);
+    return 0;
+}
+
+/* Ends the fill: the file closed, and FILL.TXT told when complete. */
+static void fill_end(const char *why, bool complete) {
+    if (fill_open)
+        f_close(&fill_file);
+    fill_open = false;
+    filling = false;
+    double secs = (double)(time_us_64() - fill_t0) / 1e6;
+    printf("fill: %s at %llu bytes (%.1f GB, file %lu) - %.0f s this time, %.2f MB/s\n", why,
+           (unsigned long long)fill_total(), (double)fill_total() / 1e9, (unsigned long)fill_index, secs,
+           secs > 0 ? (double)(fill_total() - fill_from) / secs / 1e6 : 0.0);
+    if (complete) {
+        FIL f;
+        UINT put = 0;
+        char line[64];
+        int n = snprintf(line, sizeof line, "complete %llu\n", (unsigned long long)fill_total());
+        if (f_open(&f, "/" FILL_MANIFEST, FA_WRITE | FA_OPEN_APPEND) == FR_OK) {
+            f_write(&f, line, (UINT)n, &put);
+            f_close(&f);
+        }
+        printf("fill: COMPLETE - check it on the PC: verify_fill <the card's drive>\n");
+    }
+}
+
+/* Stops the fill (card.h). */
+void card_fill_stop(void) {
+    if (filling)
+        fill_end("stopped - /fill resumes", false);
+}
+
+/* The fill going (card.h). */
+bool card_filling(void) {
+    return filling;
+}
+
+/* One chunk of the fill (card.h). */
+int card_fill_step(void) {
+    if (!filling)
+        return 0;
+    if (!fill_open) {                    /* the next file */
+        char name[24];
+        fill_name(fill_index, name, sizeof name);
+        FRESULT r = f_open(&fill_file, name, FA_WRITE | FA_CREATE_ALWAYS);
+        if (r != FR_OK) {
+            fill_end(r == FR_DENIED ? "ended - the card is full" : "STOPPED - a file could not be made", r == FR_DENIED);
+            return 1;
+        }
+        fill_open = true;
+    }
+    uint64_t left = FILL_FILE_BYTES - fill_pos;
+    UINT want = left < CARD_CHUNK ? (UINT)left : (UINT)CARD_CHUNK;
+    uint64_t block = fill_total() / FILL_BLOCK;
+    for (UINT i = 0; i < want; i += FILL_BLOCK)
+        fill_block(chunk + i, fill_seed, block + i / FILL_BLOCK, fill_index);
+    UINT put = 0;
+    FRESULT r = f_write(&fill_file, chunk, want, &put);
+    if (r != FR_OK) {
+        printf("fill: a write failed (FatFs %d)\n", r);
+        fill_end("STOPPED - the card refused a write", false);
+        return -1;
+    }
+    fill_pos += put;
+    fill_unsynced += put;
+    if (put < want) {                    /* no room left: the card is full */
+        fill_end("ended - the card is full", true);
+        return 1;
+    }
+    if (fill_pos >= FILL_FILE_BYTES) {   /* this file done: the next one */
+        f_close(&fill_file);
+        fill_open = false;
+        fill_index++;
+        fill_pos = 0;
+        fill_unsynced = 0;
+    } else if (fill_unsynced >= FILL_SYNC_BYTES) {
+        f_sync(&fill_file);              /* the size kept on the card, for a resume */
+        fill_unsynced = 0;
+    }
+    if (fill_total() - fill_said >= FILL_SAY_BYTES) {
+        fill_said = fill_total();
+        double secs = (double)(time_us_64() - fill_t0) / 1e6;
+        double rate = secs > 0 ? (double)(fill_total() - fill_from) / secs : 0;
+        double left_s = rate > 0 && fill_room > fill_total() ? (double)(fill_room - fill_total()) / rate : 0;
+        printf("fill: %.1f of %.1f GB, %.2f MB/s, about %.1f h left\n", (double)fill_total() / 1e9,
+               (double)fill_room / 1e9, rate / 1e6, left_s / 3600.0);
+    }
+    return 0;
+}

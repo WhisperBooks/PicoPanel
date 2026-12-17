@@ -94,8 +94,11 @@
 #define CARD 0
 #endif
 #if CARD
+#include "pico/rand.h"
 #include "card.h"
+#include "catalog.h"
 #include "link.h"
+#include "sqlport.h"
 #endif
 
 /* The port listened on. */
@@ -232,6 +235,16 @@ static uint32_t graph_width_ms = 1000;
 static uint64_t graph_have;
 /* Its seconds since the book began at the last sample. */
 static double graph_secs;
+/* THE BOOK'S PEAK (delivery 38, the owner 2026-12-17 12:12: "So the
+   max is not the max speed but the max graph - that sounds dumb... It
+   still hit 1.72"): the best stretch between two samples (about a
+   second each) of PEAK_MIN_MS or more, in MB/s - kept whole while the
+   columns merge (a merged column is the average of the two), shown as
+   the graph's "max" and the scale its bars are drawn to. */
+static double graph_peak;
+/* A stretch shorter than this (the last one, cut by the book's end)
+   does not count for the peak, in ms. */
+#define PEAK_MIN_MS 500u
 
 /* lwIP's out-of-memory counts together (TCP's and the heap's), and their
    value when the book began. */
@@ -275,6 +288,7 @@ static void graph_reset(void) {
     graph_width_ms = 1000;
     graph_have = 0;
     graph_secs = 0;
+    graph_peak = 0;
     book_no_memory = no_memory_count();
     graph_no_memory = UINT32_MAX;
 }
@@ -290,6 +304,11 @@ static void graph_add(uint64_t have, double secs, uint8_t seen) {
     uint64_t bytes = have - graph_have;
     uint32_t ms = (uint32_t)((secs - graph_secs) * 1000.0);
     uint32_t start_ms = (uint32_t)(graph_secs * 1000.0);
+    if (ms >= PEAK_MIN_MS) {             /* the book's peak (delivery 38) */
+        double r = (double)bytes / (double)ms / 1000.0;   /* MB/s */
+        if (r > graph_peak)
+            graph_peak = r;
+    }
     graph_have = have;
     graph_secs = secs;
     int col = (int)(start_ms / graph_width_ms);
@@ -331,20 +350,21 @@ static void graph_show(bool to_serial) {
     }
     if (low < 0)
         low = 0;
+    double scale = graph_peak > top ? graph_peak : top;   /* the bars against the peak */
     for (int i = 0; i < graph_n; i++) {
-        bars[i] = top > 0 ? (uint8_t)(rates[i] / top * 255.0 + 0.5) : 0;
+        bars[i] = scale > 0 ? (uint8_t)(rates[i] / scale * 255.0 + 0.5) : 0;
         kinds[i] = (graph_seen[i] & GRAPH_SEEN_NO_MEMORY) ? GRAPH_NO_MEMORY
                    : (graph_seen[i] & GRAPH_SEEN_RESENT) ? GRAPH_RESENT
                    : (graph_seen[i] & GRAPH_SEEN_SHUT)   ? GRAPH_SHUT
                                                          : GRAPH_PLAIN;
     }
     char top_label[SCREEN_LABEL_LEN], right_label[SCREEN_LABEL_LEN];
-    snprintf(top_label, sizeof top_label, "max %.2f  min %.2f", top, low);
+    snprintf(top_label, sizeof top_label, "max %.2f  min %.2f", scale, low);
     snprintf(right_label, sizeof right_label, "%.0f s", graph_secs);
     screen_set_graph(bars, kinds, graph_n, top_label, right_label);
     if (to_serial) {
-        printf("graph, MB/s each %.0f s (max %.2f, min %.2f; m: short of memory, r: resent, "
-               "s: window shut):", graph_width_ms / 1000.0, top, low);
+        printf("graph, MB/s each %.0f s (max %.2f - the best second; columns %.2f - %.2f; m: short of "
+               "memory, r: resent, s: window shut):", graph_width_ms / 1000.0, scale, low, top);
         for (int i = 0; i < graph_n; i++)
             printf(" %.2f%s%s%s", rates[i], (graph_seen[i] & GRAPH_SEEN_NO_MEMORY) ? "m" : "",
                    (graph_seen[i] & GRAPH_SEEN_RESENT) ? "r" : "", (graph_seen[i] & GRAPH_SEEN_SHUT) ? "s" : "");
@@ -888,11 +908,13 @@ static volatile uint32_t __uninitialized_ram(core0_at);
 #define CORE0_AT_PUMP 6u
 /* This port's connection given up (delivery 35). */
 #define CORE0_AT_GIVE_UP 7u
+/* The card's slot looked at, or the card formatted (delivery 39). */
+#define CORE0_AT_CARD 8u
 
 /* Names of the CORE0_AT_ values, for the restart's line. */
 static const char *const core0_at_names[] = {
     "starting", "lwIP (the answers)", "the clock", "the WiFi check", "a card read",
-    "the link's round", "/N/card's pump", "giving up a connection"};
+    "the link's round", "/N/card's pump", "giving up a connection", "the card's slot"};
 /* Names of the CORE1_AT_ values (screen.h). */
 static const char *const core1_at_names[] = {"starting", "an ask (mode, text)", "reading the card",
                                              "drawing", "waiting"};
@@ -1331,6 +1353,127 @@ static bool pairing_request(err_t *result) {
     }
     return false;
 }
+
+/* THE CARD WATCHED AND FORMATTED (delivery 39, the owner 2026-12-17
+   13:36: books are put on the card on a computer, so it comes and goes;
+   "detect non-Fat32 media being inserted and have the ability to format
+   the card as Fat32 as this is something that Windows will not offer on
+   larger cards"). */
+
+/* The slot looked at this often, in ms. */
+#define CARD_WATCH_MS 3000u
+/* A /format code is good for this long, in ms. */
+#define FORMAT_CODE_MS 60000u
+/* The link is running (link_start answered; it needs a card - started
+   when one comes, if none was there at power-on). */
+static bool link_on;
+/* When the slot was last looked at, in ms. */
+static uint32_t card_watched_ms;
+/* The code /format put on the screen (4 digits; "" when none) - never
+   printed or logged (CLAUDE.md: secrets, as a pairing code). */
+static char format_code[8];
+/* When it was shown, in ms. */
+static uint32_t format_code_ms;
+/* A format is asked for (by /format/NNNN), done by the main loop. */
+static bool format_due;
+/* When it begins (time for the answer to go). */
+static absolute_time_t format_at;
+/* When the fill's progress was last put on the screen, in ms. */
+static uint32_t fill_shown_ms;
+
+/* Starts the link (it needs the card: its id and pairings are there). */
+static void start_link(void) {
+    char version[24];
+    snprintf(version, sizeof version, "PicoPanel %d.%d.%d", PICOPANEL_MAJOR, PICOPANEL_MINOR,
+             PICOPANEL_BUILD);
+    link_on = link_start(version, book_done);
+    if (link_on)
+        printf("pairing from the PC: /readers, /pair/N, /code/NNNNNN on port %d\n", PORT);
+}
+
+/* The slot changed (card_watch, a format): said on the screen, and the
+   link started or its id and pairings written to the new card. */
+static void card_changed(void) {
+    char text[SCREEN_LINE_LEN];          /* the line's room; the log has it whole */
+    snprintf(text, sizeof text, "card: %.*s", (int)(SCREEN_LINE_LEN - 7), card_state());
+    show_status(text);
+    if (!card_mounted())
+        return;
+    if (!link_on)
+        start_link();
+    else
+        link_card_changed();
+}
+
+/* /format: a code on the panel's screen; /format/NNNN with it erases the
+   card and makes it FAT32 - only someone who sees the panel can. */
+static err_t answer_format(void) {
+    const char *r = conn.req + 11;       /* after "GET /format" */
+    if (*r != '/') {
+        if (!card_in_slot())
+            return refuse("no card in the slot");
+        snprintf(format_code, sizeof format_code, "%04lu", (unsigned long)(get_rand_32() % 10000u));
+        format_code_ms = to_ms_since_boot(get_absolute_time());
+        char text[SCREEN_LINE_LEN];
+        snprintf(text, sizeof text, "FORMAT? code %s", format_code);
+        show_status(text);
+        printf("format: asked - its code is on the panel's screen (%s now)\n", card_state());
+        return answer_text("200 OK", "the code is on the panel's screen - /format/NNNN within 60 s "
+                                     "ERASES THE CARD and makes it FAT32");
+    }
+    char code[8];
+    size_t n = 0;
+    for (const char *p = r + 1; *p >= '0' && *p <= '9' && n < sizeof code - 1; p++)
+        code[n++] = *p;
+    code[n] = '\0';
+    bool fresh = format_code[0] &&
+                 to_ms_since_boot(get_absolute_time()) - format_code_ms < FORMAT_CODE_MS;
+    bool same = fresh && strcmp(code, format_code) == 0;
+    format_code[0] = '\0';              /* one try */
+    if (!same) {
+        show_status("waiting");
+        printf("format: refused - the code was wrong or old\n");
+        return answer_text("403 Forbidden", "wrong or old code - ask /format again");
+    }
+    if (card_stream_busy() || reading.active)
+        return refuse("the card is busy - try again after");
+    printf("format: confirmed - the card is erased and made FAT32\n");
+    format_due = true;
+    format_at = make_timeout_time_ms(300);
+    return answer_text("200 OK", "formatting the card FAT32 - everything on it is erased; the board "
+                                 "does not answer while it formats (a minute or so for 128 GB) - /log after");
+}
+
+/* /fill: the card filled to the brim with blocks each its own, checked
+   on Windows by tools/verify_fill (delivery 43; card.h); /fill/stop
+   stops it (/fill resumes). */
+static err_t answer_fill(void) {
+    static char msg[200];                /* static: core 0's stack is 2 KB */
+    if (strncmp(conn.req + 9, "/stop", 5) == 0) {
+        if (!card_filling())
+            return answer_text("200 OK", "no fill is going");
+        card_fill_stop();
+        show_status("fill stopped - /fill resumes");
+        return answer_text("200 OK", "the fill stopped - /fill resumes it");
+    }
+    if (card_fill_start(msg, sizeof msg) != 0) {
+        printf("fill: refused - %s\n", msg);
+        return answer_text("409 Conflict", msg);
+    }
+    return answer_text("200 OK", msg);
+}
+
+/* The format, from the main loop: the screen says so, the watchdog is
+   off (it takes longer than WATCH_MS), the WiFi is not served meanwhile. */
+static void do_format(void) {
+    format_due = false;
+    show_status("FORMATTING the card...");
+    watchdog_disable();
+    bool ok = card_format();
+    watch_start();
+    card_changed();
+    show_status(ok ? "card formatted FAT32" : "card format FAILED - /log");
+}
 #endif
 
 /* The request is in: the screen set as asked, then the header goes out,
@@ -1353,6 +1496,10 @@ static err_t start_answer(void) {
 #endif
     }
 #if CARD
+    if (strncmp(conn.req, "GET /format", 11) == 0 && strchr(" /?\r\n", conn.req[11]))
+        return answer_format();
+    if (strncmp(conn.req, "GET /fill", 9) == 0 && strchr(" /?\r\n", conn.req[9]))
+        return answer_fill();
     err_t pr;
     if (pairing_request(&pr))
         return pr;
@@ -1751,6 +1898,9 @@ int main(void) {
 #endif
 
     watch_start();                       /* from here a stop restarts the board (delivery 35) */
+#if CARD
+    sqlport_set_tick(watch_feed);        /* SQLite's long writes feed it (delivery 46) */
+#endif
     if (cyw43_arch_init_with_country(CYW43_COUNTRY_UK) != 0) {
         splash_status("WiFi chip did not start");
         printf("the WiFi chip did not start - restarting in %u s\n", WATCH_MS / 1000u);
@@ -1776,13 +1926,10 @@ int main(void) {
     listener = tcp_listen_with_backlog(listener, 1);
     tcp_accept(listener, on_accept);
 #if CARD
-    {
-        char version[24];
-        snprintf(version, sizeof version, "PicoPanel %d.%d.%d", PICOPANEL_MAJOR, PICOPANEL_MINOR,
-                 PICOPANEL_BUILD);
-        if (link_start(version, book_done))
-            printf("pairing from the PC: /readers, /pair/N, /code/NNNNNN on port %d\n", PORT);
-    }
+    start_link();                        /* without a card: when one comes (delivery 39) */
+    if (!card_mounted())
+        printf("card: %s - it is looked for every %u s; /format makes one FAT32\n", card_state(),
+               CARD_WATCH_MS / 1000u);
 #endif
     show_status("waiting");
 
@@ -1851,6 +1998,48 @@ int main(void) {
             finish_conn(true);
         }
 #if CARD
+        /* /format/NNNN: the card erased and made FAT32 (delivery 39) */
+        if (format_due && time_reached(format_at)) {
+            core0_at = CORE0_AT_CARD;
+            do_format();
+        }
+        /* the fill: a chunk each time round, the screen told each 2 s */
+        if (card_filling()) {
+            core0_at = CORE0_AT_CARD;
+            if (card_fill_step() != 0) {
+                show_status("fill ended - /log");
+            } else if (now - fill_shown_ms >= 2000u) {
+                fill_shown_ms = now;
+                char line[SCREEN_LINE_LEN];
+                card_fill_progress(line, sizeof line);
+                post_status(line);
+            }
+        }
+        /* the catalogue's scan after a mount (delivery 46): a few entries
+           each time round, the screen told each 2 s; it waits while a
+           list goes to a reader or a format is due */
+        if (catalog_scanning() && !link_listing() && !format_due) {
+            core0_at = CORE0_AT_CARD;
+            int r = catalog_step();
+            if (r != 0) {
+                char line[SCREEN_LINE_LEN];
+                snprintf(line, sizeof line, r > 0 ? "books: %d" : "books: scan FAILED - /log", catalog_count());
+                show_status(line);
+            } else if (now - fill_shown_ms >= 2000u) {
+                fill_shown_ms = now;
+                char line[SCREEN_LINE_LEN];
+                snprintf(line, sizeof line, "listing books... %lu", (unsigned long)catalog_looked());
+                post_status(line);
+            }
+        }
+        /* the slot looked at - never while the card is in use */
+        if (now - card_watched_ms >= CARD_WATCH_MS && !card_stream_busy() && !reading.active &&
+            !(conn.pcb && conn.source == SRC_CARD)) {
+            card_watched_ms = now;
+            core0_at = CORE0_AT_CARD;
+            if (card_watch())
+                card_changed();
+        }
         core0_at = CORE0_AT_READ;
         read_step();
         core0_at = CORE0_AT_LINK;

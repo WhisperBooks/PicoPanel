@@ -31,6 +31,45 @@ bool card_start(void);
 /* True once card_start has mounted the card (FAT32). */
 bool card_mounted(void);
 
+/* What is in the slot, in words (delivery 39): "FAT32", "no card",
+   "exFAT - not read", "NTFS - not read", "blank - no file system", ... */
+const char *card_state(void);
+
+/* True when a card is in the slot, usable or not. */
+bool card_in_slot(void);
+
+/* Looks at the slot (delivery 39 - the Presto has no card-detect line):
+   a card taken out, swapped, or put in - mounted and its books listed,
+   or named when it cannot be read. Core 0, every few seconds, never while
+   a stream or a file is open. Returns 1 when the slot changed, else 0. */
+int card_watch(void);
+
+/* Formats the card FAT32 (one partition, 32 KB clusters) and mounts it -
+   ERASES EVERYTHING ON IT. Core 0, blocking (tens of seconds on a large
+   card): the watchdog off meanwhile. False when it failed. */
+bool card_format(void);
+
+/* THE CARD FILLED to the brim with blocks each its own (delivery 43;
+   fill_pattern.h; notes/spike.md 18): FILL0000.BIN ... and FILL.TXT,
+   checked on Windows by tools/verify_fill. A fill begun before is
+   resumed. 0 when started; -1 and why in msg when not. */
+int card_fill_start(char *msg, size_t cap);
+
+/* One chunk (32 KB) of the fill - core 0, each time round the main loop.
+   0 going (or none), 1 ended (the card full, or no file could be made),
+   -1 stopped by a refused write. */
+int card_fill_step(void);
+
+/* Stops the fill (/fill resumes it). */
+void card_fill_stop(void);
+
+/* The fill is going - the card is not read for books meanwhile
+   (card_stream_busy says so). */
+bool card_filling(void);
+
+/* The fill's progress for the screen ("fill 12.3/119 GB 2.10MB/s"). */
+void card_fill_progress(char *line, size_t cap);
+
 /* True once card_start has found a file to time. */
 bool card_ready(void);
 
@@ -117,13 +156,13 @@ typedef struct {
 void card_stream_stats(card_stream_stats_t *out);
 
 /* THE BOOKS (delivery 15, the link's /books): every .epub on the card,
-   three folders deep, listed at card_start and again by card_scan_books -
-   kept here, because FatFs cannot be asked by core 0 while core 1 reads. */
+   eight folders deep - since delivery 46 in the card's own SQLite
+   catalogue (catalog.h), brought up to date after each mount; only a book
+   in it is ever served. */
 
-/* The most books listed. */
-#define CARD_BOOKS_MAX 64
-/* Bytes of a book's path on the card, its closing NUL included. */
-#define CARD_BOOK_PATH 200
+/* Bytes of a book's path on the card, its closing NUL included (200
+   until delivery 46). */
+#define CARD_BOOK_PATH 320
 
 /* A book on the card. */
 typedef struct {
@@ -136,19 +175,13 @@ typedef struct {
     char modified[25];
 } card_book_t;
 
-/* Lists the card's books again (core 0; not while a stream is going -
-   then it does nothing). */
-void card_scan_books(void);
+/* Takes the card's lock - FatFs shared by core 0 (SQLite, the catalogue's
+   walk) and core 1 (a stream's reads); delivery 46. Held only around a
+   FatFs call or two. */
+void card_lock(void);
 
-/* How many books are listed. */
-int card_book_count(void);
-
-/* Book i of the list (0 - card_book_count() - 1). */
-const card_book_t *card_book(int i);
-
-/* The index of the book whose path is path, or -1: only a listed book
-   is ever served. */
-int card_find_book(const char *path);
+/* Gives the card's lock back. */
+void card_unlock(void);
 
 /* Reads the text file at path (up to cap - 1 bytes) into buf, closed
    with a NUL. Returns false when there is none. Core 0, no stream going. */

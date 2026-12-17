@@ -18,6 +18,7 @@
 #include "lwip/udp.h"
 
 #include "card.h"
+#include "catalog.h"
 #include "sha256.h"
 #include "link.h"
 
@@ -153,6 +154,20 @@ typedef struct {
     uint32_t told_ms;
     /* When bytes last came in or were acknowledged, in ms (STALL_MS). */
     uint32_t moved_ms;
+    /* /books's list going out a book at a time (delivery 45): the next
+       book's number, and how many there were when it began; -1 when no
+       list is going. */
+    int list_next;
+    /* The books when the list began. */
+    int list_count;
+    /* The catalogue's walk for the list (catalog_list_open); NULL when
+       none. */
+    void *list_it;
+    /* A piece of the list made but not yet taken by lwIP (malloc'd);
+       NULL when none. */
+    char *list_held;
+    /* Its bytes. */
+    size_t list_held_len;
     /* A /book held for the card's stream (BOOK_HOLD_MS): its query,
        malloc'd; NULL when none is held. */
     char *held_query;
@@ -672,6 +687,8 @@ static void free_conn(lconn_t *c) {
         card_stream_stop();
     free(c->out);
     free(c->held_query);
+    free(c->list_held);
+    catalog_list_close(c->list_it);
     memset(c, 0, sizeof *c);
 }
 
@@ -705,6 +722,9 @@ static err_t close_conn(lconn_t *c) {
     return end_conn(c, false);
 }
 
+/* Gives lwIP as much of a /books list as it takes (below). */
+static err_t pump_list(lconn_t *c);
+
 /* Gives lwIP what it takes of the answer: its text, then the book from
    the card's stream as core 1 reads it. Returns ERR_ABRT when the
    connection was aborted. */
@@ -724,6 +744,8 @@ static err_t pump(lconn_t *c) {
         free(c->out);
         c->out = NULL;
     }
+    if (!c->out && c->list_next >= 0 && pump_list(c) == ERR_ABRT)
+        return ERR_ABRT;
     while (!c->out && c->book && c->body_queued < c->body_total) {
         /* room first: a buffer asked for only when lwIP can take it, so
            "empty" counts only the WiFi truly waiting for the card */
@@ -847,40 +869,130 @@ static err_t do_info(lconn_t *c, const char *query) {
 }
 
 /* GET /books (5): the card's books, as bookmanagerd lists them. */
+/* The /books list's end, after the last book. */
+#define LIST_END "],\"offers\":[]}"
+
+/* Book k's entry of the /books list into x (with the comma before it
+   when it is not the first). */
+static void book_entry(text_t *x, const card_book_t *k, bool first) {
+    const char *name = strrchr(k->path, '/');
+    text_add(x, first ? "{\"path\":" : ",{\"path\":", first ? 8 : 9);
+    text_json(x, k->path);
+    text_add(x, ",\"name\":", 8);
+    text_json(x, name ? name + 1 : k->path);
+    text_printf(x, ",\"folder\":\"Books\",\"size\":%llu,\"modified\":\"%s\","
+                   "\"downloadable\":\"always\",\"streamable\":true}",
+                (unsigned long long)k->size, k->modified);
+}
+
+/* A book of the catalogue's, read for a list (static: core 0's stack is
+   2 KB; core 0 only, one at a time). */
+static card_book_t list_book;
+
+/* GET /books (5): the card's books, from its catalogue (catalog.h,
+   delivery 46) - SENT A BOOK AT A TIME (delivery 45): one walk through
+   the catalogue counts the length, then the header and "{"books":[" go
+   out and pump gives lwIP the entries of a second walk as there is
+   room, then the end. The catalogue's scan waits while a list is going
+   (link_listing), so both walks agree. */
 static err_t do_books(lconn_t *c) {
-    static uint32_t scanned_ms;
-    if (now_ms() - scanned_ms > 15000u && !card_stream_busy()) {   /* the link's 15 s */
-        card_scan_books();
-        scanned_ms = now_ms();
+    void *it = catalog_list_open();
+    size_t body = 10 + strlen(LIST_END);   /* {"books":[ and the end */
+    int count = 0;
+    while (it && catalog_list_next(it, &list_book)) {
+        text_t e = {0};
+        book_entry(&e, &list_book, count == 0);
+        if (e.failed) {
+            free(e.t);
+            catalog_list_close(it);
+            return close_conn(c);
+        }
+        body += e.len;
+        count++;
+        free(e.t);
     }
-    text_t b = {0};
-    text_add(&b, "{\"books\":[", 10);
-    for (int i = 0; i < card_book_count(); i++) {
-        const card_book_t *k = card_book(i);
-        const char *name = strrchr(k->path, '/');
-        text_add(&b, i ? ",{\"path\":" : "{\"path\":", i ? 9 : 8);
-        text_json(&b, k->path);
-        text_add(&b, ",\"name\":", 8);
-        text_json(&b, name ? name + 1 : k->path);
-        text_printf(&b, ",\"folder\":\"Books\",\"size\":%llu,\"modified\":\"%s\","
-                        "\"downloadable\":\"always\",\"streamable\":true}",
-                    (unsigned long long)k->size, k->modified);
+    catalog_list_close(it);
+    text_t x = {0};
+    text_printf(&x, "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: %u\r\n"
+                    "Connection: close\r\n\r\n{\"books\":[", (unsigned)body);
+    if (x.failed) {
+        free(x.t);
+        return close_conn(c);
     }
-    text_add(&b, "],\"offers\":[]}", 14);
-    err_t r = answer(c, 200, "OK", "application/json; charset=utf-8", &b);
-    free(b.t);
-    return r;
+    c->list_it = count ? catalog_list_open() : NULL;
+    if (count && !c->list_it) {
+        free(x.t);
+        return close_conn(c);
+    }
+    c->answered = true;
+    c->out = x.t;
+    c->out_len = x.len;
+    c->out_pos = 0;
+    c->list_next = 0;
+    c->list_count = count;
+    return pump(c);
+}
+
+/* Gives lwIP as much of a /books list as it takes (do_books): the next
+   entries, then the end. An entry read but not taken (no room) is kept
+   in list_held for the next call. Returns ERR_ABRT when the connection
+   was aborted. */
+static err_t pump_list(lconn_t *c) {
+    while (c->list_next >= 0) {
+        if (!c->list_held) {             /* the next piece made */
+            text_t e = {0};
+            if (c->list_next < c->list_count) {
+                if (!catalog_list_next(c->list_it, &list_book)) {   /* the catalogue changed under the list */
+                    free(e.t);
+                    return end_conn(c, true);
+                }
+                book_entry(&e, &list_book, c->list_next == 0);
+            } else {
+                text_add(&e, LIST_END, strlen(LIST_END));
+            }
+            if (e.failed) {
+                free(e.t);
+                return end_conn(c, true);
+            }
+            c->list_held = e.t;
+            c->list_held_len = e.len;
+        }
+        if (tcp_sndbuf(c->pcb) < c->list_held_len || tcp_sndqueuelen(c->pcb) >= TCP_SND_QUEUELEN - 1 ||
+            tcp_write(c->pcb, c->list_held, (u16_t)c->list_held_len, TCP_WRITE_FLAG_COPY) != ERR_OK)
+            break;                       /* no room now: on_sent comes back */
+        free(c->list_held);
+        c->list_held = NULL;
+        if (c->list_next < c->list_count) {
+            c->list_next++;
+        } else {
+            c->list_next = -1;           /* the end sent */
+            catalog_list_close(c->list_it);
+            c->list_it = NULL;
+        }
+    }
+    return ERR_OK;
+}
+
+/* A list is going to a reader (link.h). */
+bool link_listing(void) {
+    for (int i = 0; i < CONNS_MAX; i++)
+        if (conns[i].pcb && conns[i].list_it)
+            return true;
+    return false;
 }
 
 /* GET /book?path=P&offset=N[&length=L] (5): the book from N to its end,
    or exactly min(L, 16 MiB, size - N) bytes - from the card, read ahead
    by core 1. */
 static err_t do_book(lconn_t *c, const char *query) {
-    char path[CARD_BOOK_PATH + 8], num[24];
+    static char path[CARD_BOOK_PATH + 8];    /* static: core 0's stack is 2 KB */
+    static card_book_t found;                /* the book, from the catalogue (delivery 46) */
+    char num[24];
     query_value(query, "path", path, sizeof path);
-    int i = card_find_book(path);
-    if (i < 0)
+    if (!catalog_find(path, &found))
         return answer_error(c, 404, "Not Found", "no such book");
+    if (card_filling())
+        return answer_error(c, 503, "Service Unavailable", "the card is being filled for a test - try again after");
     if (card_stream_busy()) {
         /* held for the stream (delivery 36): link_poll sends it when the
            stream is free, or refuses it after BOOK_HOLD_MS; what holds
@@ -907,7 +1019,7 @@ static err_t do_book(lconn_t *c, const char *query) {
         c->answered = true;              /* more bytes of the request are not looked at */
         return ERR_OK;
     }
-    const card_book_t *k = card_book(i);
+    const card_book_t *k = &found;
     query_value(query, "offset", num, sizeof num);
     uint64_t offset = strtoull(num, NULL, 10);
     if (offset > k->size)
@@ -948,7 +1060,8 @@ static err_t do_book(lconn_t *c, const char *query) {
     c->avail = 0;
     c->acked = 0;
     c->t0 = get_absolute_time();
-    snprintf(c->book_path, sizeof c->book_path, "%s", k->path);
+    memcpy(c->book_path, k->path, sizeof c->book_path);   /* both CARD_BOOK_PATH, NUL-ended */
+    c->book_path[sizeof c->book_path - 1] = '\0';
     printf("link: sending %s from %llu, %llu bytes\n", k->path, (unsigned long long)offset,
            (unsigned long long)count);
     return pump(c);
@@ -1009,7 +1122,7 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
     c->moved_ms = now_ms();
     if (c->book)                         /* the card's buffers the reader has */
         card_stream_acked(c->acked > c->head_len ? c->acked - c->head_len : 0);
-    if (!c->out && (!c->book || c->body_queued >= c->body_total)) {
+    if (!c->out && c->list_next < 0 && (!c->book || c->body_queued >= c->body_total)) {
         if (tcp_sndqueuelen(c->pcb) == 0) {   /* all acknowledged */
             if (c->book) {
                 double secs = (double)absolute_time_diff_us(c->t0, get_absolute_time()) / 1e6;
@@ -1094,6 +1207,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
             memset(c, 0, sizeof *c);
             c->pcb = pcb;
             c->moved_ms = now_ms();
+            c->list_next = -1;           /* no /books list going */
             tcp_arg(pcb, c);
             tcp_recv(pcb, on_recv);
             tcp_sent(pcb, on_sent);
@@ -1378,8 +1492,7 @@ bool link_start(const char *version, link_book_fn on_book) {
         printf("link: no card - its id and pairings are kept there: the link not started\n");
         return false;
     }
-    if (card_book_count() == 0)
-        printf("link: no books on the card - the link starts, with none to list\n");
+
     snprintf(my_version, sizeof my_version, "%s", version);
     book_done = on_book;
     load_settings();
@@ -1402,7 +1515,7 @@ bool link_start(const char *version, link_book_fn on_book) {
     announce();
     announced_ms = now_ms();
     printf("link: BookManager \"%s\" (link 2), id %s, %d book%s, %d pairing%s; HTTP %d, UDP %d\n", LINK_NAME,
-           my_id, card_book_count(), card_book_count() == 1 ? "" : "s", pair_count, pair_count == 1 ? "" : "s",
+           my_id, catalog_count(), catalog_count() == 1 ? "" : "s", pair_count, pair_count == 1 ? "" : "s",
            LINK_HTTP_PORT, LINK_UDP_PORT);
     return true;
 }
@@ -1433,6 +1546,29 @@ static void watch_book(const lconn_t *c) {
     }
     was_resending = resending;
     was_shut = shut;
+}
+
+/* The card was put in, swapped or formatted (link.h). A card with its
+   own settings file brings its id and pairings - taken (delivery 42:
+   written over before, a card put back while running lost them); a card
+   with none (new, formatted) gets the id and pairings in memory. */
+void link_card_changed(void) {
+    if (!running)
+        return;
+    char probe[8];
+    if (card_read_text(SETTINGS_PATH, probe, sizeof probe)) {
+        char was[ID_LEN];
+        snprintf(was, sizeof was, "%s", my_id);
+        load_settings();
+        if (strcmp(was, my_id) != 0)
+            memset(sessions, 0, sizeof sessions);   /* proved to the other id */
+        printf("link: the card's own id and pairings taken - id %s, %d pairing%s\n", my_id, pair_count,
+               pair_count == 1 ? "" : "s");
+    } else {
+        save_due = true;
+        printf("link: the card has no id - id %s and %d pairing%s written to it\n", my_id, pair_count,
+               pair_count == 1 ? "" : "s");
+    }
 }
 
 /* Each time round the main loop (link.h). */

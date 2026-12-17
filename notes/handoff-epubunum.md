@@ -46,6 +46,14 @@ now (its delivery 36) holds such a request up to 5 s for its stream,
 so this one would go; a retry on the reader's side still helps every
 BookManager that is briefly busy.
 
+## 0. The owner's direction (2026-12-17 13:36)
+
+"Download/Upload is not the main focus of the PicoPanel - streaming
+is. To get media on the thing the recommended method will be to copy
+them to the SD. File transfer is a fallback method." What matters most
+between the reader and PicoPanel is streaming: block reads, and the
+reader's background preparation alongside its reading.
+
 ## 4. A Cancel takes a minute to end
 
 2026-12-17 (the SHIELD's debug log, reader 0.0.808): "Cancel pressed"

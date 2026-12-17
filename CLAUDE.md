@@ -22,12 +22,16 @@ the product exists yet.
 - LANGUAGES (the owner 2026-12-15 14:09): C/C++ on Raspberry Pi's Pico
   SDK for the firmware; MicroPython for throwaway measurements only
   (spike/*.py) - never product code in Python. The spike's C is C11.
-  The product's language (C or C++17 written plainly, for Pimoroni's C++
-  drivers) is decided when it begins - ask.
+  DECIDED (the owner 2026-12-17 16:09): "Either C or C++ is fine, I
+  suspect some things will want C++ though anyway towards the end" -
+  C11 goes on; C++17 written plainly where something wants it, without
+  asking again.
 - The Pico SDK is the floor: 2.3.1 is what was built here. Libraries
   only from the SDK (cyw43-driver, lwIP, mbedTLS, TinyUSB, btstack) or
   named in notes with why (a PIO SDIO driver, Pimoroni's Presto drivers)
-  - nothing else brought in silently. In the spike so far: Pimoroni's
+  - nothing else brought in silently. SQLite 3.55.0 (lib/sqlite,
+  VENDORED.txt; public domain) since delivery 46 - the card's catalogue
+  (the owner 2026-12-17 16:12 - 16:14; notes/spike.md 19). In the spike so far: Pimoroni's
   ST7701 driver written again in C (presto_screen.c, MIT - their notice
   kept in it and in presto_st7701.pio), Daniel Hepper's font8x8
   (public domain) - notes/spike.md 7; and the ResTouch's setup values
@@ -58,6 +62,11 @@ the product exists yet.
   printed, never in an answer other than the one that hands it over. The
   WiFi password of a spike build is compiled in from wifi.cmake (git
   ignores it) - never in a tracked file, never printed.
+- STREAMING FIRST (the owner 2026-12-17 13:36): "Download/Upload is
+  not the main focus of the PicoPanel - streaming is. To get media on
+  the thing the recommended method will be to copy them to the SD.
+  File transfer is a fallback method." Measure blocks and two streams,
+  not a book's MB/s (notes/spike.md 17).
 - NO EXFAT, EVER (the owner 2026-12-15 14:36; Microsoft: "a license is
   required in order to implement exFAT and use it in a product or
   device", open source or not - only the Linux kernel's own driver is
@@ -153,6 +162,53 @@ asked while the stream is busy waits up to 5 s, then 503. ON THE
 PRESTO 11:47 (delivery 37's notes): a held block sent after 4593 ms,
 the Cancel seen in a second - the panel right; the reader took 60 s to
 end its Cancel, its Download hidden meanwhile (handoff-epubunum.md 4).
+2026-12-17 12:20 (delivery 38): the graph's "max" the book's best
+second, not the tallest merged column; noon's no-copy run in spike.md
+10 (loop medians 1.56 - 1.63, book 1.36 - no sign of a gain; the copy's
+half not yet run). The owner out (the shopping); on his return, NEXT 2.
+2026-12-17 13:42 NO-COPY SETTLED: no gain (books 1.36, 1.39 either side
+of the copy's 1.51) - dropped with the bigger window (spike.md 10).
+2026-12-17 ~14:10 (delivery 39): STREAMING FIRST - the card watched
+every 3 s (taken out, put in, swapped; what it is named when not
+FAT32), the link started when a card comes, /format + an on-screen
+code makes a card FAT32 (spike.md 17). 14:44 ON THE PRESTO: a Steam
+Deck card named "GPT - not read"; /format failed after 15 s, FatFs 1 (a
+disk error) - the driver's own messages thrown away.
+2026-12-17 14:55 (delivery 40): the driver's messages into /log ("card
+driver: ..."), a 10 s wait for a busy card while formatting, one retry.
+Not yet on a board.
+14:53 BUILD 40: the same, 22.8 s a try, no driver line - about 13 s of
+writing every time, then the card stuck (spike.md 17). Suspect: the
+driver's one open multi-block write over f_mkfs's 31 MB of FATs.
+2026-12-17 15:05 (delivery 41): the format's writes watched -
+card.write_blocks wrapped, the run closed every 1 MB (try 2: every
+write), progress each 8 MB, a refused write said in full. 15:03 BUILD
+41: try 2 FORMATTED (37.9 s, 122070 MB FAT32); try 1 refused nothing -
+the driver's CMD9 (the card's size, asked by f_mkfs at the end) with a
+write still open. And a card put in while running got the id in memory
+written over its own.
+2026-12-17 15:15 (delivery 42): every format write closed; a card's
+own id and pairings taken when it has them (spike.md 17).
+2026-12-17 15:25 (delivery 43): /fill - the card filled to the brim,
+every block its own (fill_pattern.h); tools/verify_fill.c (C, sent
+built as verify_fill.exe) checks it on Windows (spike.md 18). Not yet
+on a board or on Windows.
+15:24 - 15:42 BUILD 43: swaps work (the card's own id taken - the
+SHIELD back); the Deck card formatted in 15.5 s; Windows asked to scan
+and fix it - fsutil "Dirty", chkdsk "no problems" (spike.md 17). The
+pairing token was pasted into the chat - re-pair asked.
+2026-12-17 15:50 (delivery 44): the dirty markers said at every mount;
+a card that will not start tried 3 times. Not yet on a board.
+15:52 - 15:59: the panel's card ejected and 72 GB of books copied on in
+Windows - more than 64. 2026-12-17 16:10 (delivery 45): 1024 books,
+the list in PSRAM, /books sent a book at a time (spike.md 17). Not yet
+on a board.
+2026-12-17 16:40 (delivery 46 - SWITCH BOARD: CMakeLists.txt changed):
+THE SQLITE CATALOGUE - /picopanel-books.db on each card, scanned after
+a mount (8 deep, a few entries a time), /books and /book from it;
+SQLite on its own 16 KB stack, its heap in PSRAM, its files over FatFs
+under a lock both cores take (spike.md 19). Checked on the PC with the
+real FatFs on a card image. Not yet on a board.
 Still to see on a board:
 - The Presto serves epubunum books from its card over link 2 (paired with
   the SHIELD - pairings on the card), shows a splash with a status line
@@ -207,12 +263,35 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    Cancel and an at-once retry - the 503's lines.
 2. The no-copy build (-DSPEEDTEST_NO_COPY=ON, its own folder): the loop
    and a book, /grab and /log at the end - ROUND THE CURRENT BUILD (32,
-   no-copy, 32), as the morning showed. If it holds, the send window
+   no-copy, 32), as the morning showed. HALF DONE 12:17 (no-copy first:
+   loop 1.56 - 1.63, book 1.36); NEXT: build 38 (the copy) the same -
+   the loop, /1/still, the book - then no-copy's loop again. If 38
+   comes out the same, the copy costs nothing: the no-copy line and the
+   bigger window dropped. DONE 13:42 - DROPPED.
+2b. Delivery 39 on the Presto with the spare cards (spike.md 17's TO
+   TRY): exFAT named, /format timed, Windows reads it, a card put back
+   while running, the NTFS card named. 14:44: GPT named; the format
+   FAILED (FatFs 1) - delivery 40 to say why; 14:53 still silent -
+   delivery 41 watches the writes; 15:03 FORMATTED (try 2) - delivery
+   42 makes that the way. Then: Windows reads the card; the original
+   card put back while running keeps its id (the SHIELD still paired).
+2c. The fill (spike.md 18): /fill on the formatted card (about 15 h),
+   verify_fill on the PC; a quick look first (a few GB, /fill/stop,
+   verify_fill <drive> 2).
+2d. Build 44: /format, "card: FAT32 marked clean" or DIRTY, then
+   Windows (Eject before taking a card out of the PC); the SHIELD
+   paired again (its token was pasted into the chat 15:40).
+2d2. Build 45 with the 72 GB card: "FAT32 marked clean" (Ejected),
+   "N books listed" (all of them), the SHIELD's library lists them all,
+   a book streamed.
+2e. Offered, waiting for "now or after the fill": a progress BAR on the
+   screen for the format (and the fill) - the owner 15:35 "we'll need
+   a progress indicator for format - a bar filling up type thing". If it holds, the send window
    (TCP_SND_BUF, 23 KB) can grow towards the card's 128 KB ring.
    After a loop: /1/still, then /grab (spike.md 14).
 3. Then, offered and waiting: the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13 - delivery 38); the signal meter (bars by
+   phone (notes/spike.md 13 - delivery 47); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -892,4 +971,180 @@ handoff-epubunum.md (4 new), CLAUDE.md, version.h (37).
   later, its Download hidden for that minute.
 - SEEN HERE: nothing to build but the version (the code is 36's).
 
-Last number used: 37
+Delivery 38 (on top of 37): THE GRAPH'S TRUE MAX; NOON'S NO-COPY RUN.
+Files: spike/speedtest_c/main.c; notes/spike.md (10: the no-copy run
+and the max; 13: the WiFi setup renumbered 39), CLAUDE.md, version.h
+(38). No CMakeLists.txt.
+- WHY (the owner 2026-12-17 12:10 - 12:19): "it still hit 1.72" - the
+  graph's max fell to 1.6 as the columns merged; the no-copy build's
+  loop and book; "What's next cos we've got our weekly shopping
+  delivery very soon".
+- NOW: graph_peak - the best stretch between two samples of 0.5 s or
+  more, reset with the graph - is the graph's "max" on the screen and in
+  /log ("max 1.72 - the best second; columns low - high"), and the
+  scale its bars are drawn to.
+- SEEN HERE: built for pimoroni_presto, pimoroni_pico_plus2_w_rp2350,
+  pico2_w and the no-copy Presto, -Wall -Wextra, no warnings; the
+  graph's code run on the PC with a made-up book (spike.md 10).
+- NOT SEEN: on a board.
+
+Delivery 39 (on top of 38): STREAMING FIRST; THE CARD WATCHED AND
+FORMATTED; NO-COPY SETTLED. Files: spike/speedtest_c/card.c, card.h,
+main.c, link.c, link.h; notes/spike.md (10: no-copy finished; 13: the
+WiFi setup renumbered 40; 17 new), notes/handoff-epubunum.md (0 new),
+README.md, CLAUDE.md (the STREAMING FIRST rule), version.h (39). No
+CMakeLists.txt.
+- WHY (the owner 2026-12-17 13:36 - 13:44): "streaming is" the main
+  focus, the card the way books get on; "detect non-Fat32 media being
+  inserted and have the ability to format the card as Fat32"; two
+  spare 128 GB exFAT cards to test with. 13:44: no-copy's second loop
+  and book.
+- NOW: card.c - the slot's state (empty, mounted, unusable) and its
+  words (card_state); card_watch (the driver's sd_test_com; the volume's
+  serial read again while mounted); name_card (the first sector and the
+  first partition's boot sector named); card_format (f_mkfs FAT32, two
+  FATs, 32 KB clusters from 8 GB; then mounted); card_start now mounts
+  through mount_card. main.c - the slot looked at every 3 s when the
+  card is idle (CORE0_AT_CARD); start_link when a card comes if none was
+  there at power-on; card_changed (the screen's line; the link started
+  or link_card_changed); /format and /format/NNNN (the code on the
+  screen only, 60 s, one try); do_format with the watchdog off. link.c
+  - link_card_changed (the id and pairings written to the new card).
+- SEEN HERE: built for pimoroni_presto, pimoroni_pico_plus2_w_rp2350,
+  pico2_w and the no-copy Presto, -Wall -Wextra, no warnings; name_card
+  run on the PC with made-up sectors (exFAT with and without an MBR,
+  NTFS, GPT, Linux, blank, a damaged FAT32, a bare partition type) -
+  each named as meant.
+- NOT SEEN: on a board - the slot's test on the Presto, a card taken out
+  or put in, the format and its time, Windows reading the card after.
+
+Delivery 40 (on top of 39): THE FORMAT'S FAILURE MADE TO SPEAK. Files:
+spike/speedtest_c/card.c; notes/spike.md (13: the WiFi setup
+renumbered 41; 17), CLAUDE.md, version.h (40). No CMakeLists.txt.
+- WHY (the owner 2026-12-17 14:44, /log): a Steam Deck card (GPT) named
+  right; /format/NNNN - "card: format failed (FatFs 1)" 15 s in, nothing
+  more: the vendored driver's messages go to a weak do-nothing
+  put_out_error_message without USE_PRINTF.
+- NOW: card.c - put_out_error_message and put_out_info_message print
+  ("card driver: ..."); card_format sets sd_timeouts.sd_command to 10 s
+  for the format (put back after), tries f_mkfs twice, and reads the
+  first sector after a failure.
+- SEEN HERE: built for pimoroni_presto, pimoroni_pico_plus2_w_rp2350,
+  pico2_w and the no-copy Presto, -Wall -Wextra, no warnings; the map:
+  our put_out_error_message (T), sd_timeouts (V, SRAM).
+- NOT SEEN: on a board.
+
+Delivery 41 (on top of 40): THE FORMAT'S WRITES WATCHED. Files:
+spike/speedtest_c/card.c; notes/spike.md (13: the WiFi setup
+renumbered 42; 17), CLAUDE.md, version.h (41). No CMakeLists.txt.
+- WHY (the owner 2026-12-17 14:48 - 14:53): build 39 on the exFAT card -
+  named right, the format failed at 17 s; build 40 - 22.8 s a try, no
+  "card driver:" line at all.
+- NOW: card.c - format_write stands in card.write_blocks during
+  card_format: the driver's write, its sync every FORMAT_SYNC_SECTORS
+  (1 MB) on try 1 and after every write on try 2, each write timed,
+  progress each 8 MB, a refusal said with the driver's error code.
+- SEEN HERE: built for pimoroni_presto, pimoroni_pico_plus2_w_rp2350,
+  pico2_w and the no-copy Presto, -Wall -Wextra, no warnings.
+- NOT SEEN: on a board.
+
+Delivery 42 (on top of 41): THE FORMAT MENDED; A CARD'S OWN ID. Files:
+spike/speedtest_c/card.c, link.c, link.h; notes/spike.md (13: the
+WiFi setup renumbered 43; 17), CLAUDE.md, version.h (42). No
+CMakeLists.txt.
+- WHY (the owner 2026-12-17 15:03, build 41's log): try 1 failed with
+  no write refused, try 2 formatted - the driver's sd_spi_sectors sends
+  CMD9 with an open multi-block write (read in its code); the log also
+  showed a new id made on the formatted card - and 39's link_card_
+  changed would have written it over a card put back.
+- NOW: card.c - format_sync_sectors 1 on both tries. link.c -
+  link_card_changed loads a card's own settings when it has a file
+  (sessions cleared when the id changes), else writes ours.
+- SEEN HERE: built for pimoroni_presto, pimoroni_pico_plus2_w_rp2350,
+  pico2_w and the no-copy Presto, -Wall -Wextra, no warnings.
+- NOT SEEN: on a board.
+
+Delivery 43 (on top of 42): THE CARD FILLED AND CHECKED. Files:
+spike/speedtest_c/fill_pattern.h (new), card.c, card.h, main.c, link.c;
+tools/verify_fill.c (new); notes/spike.md (13: the WiFi setup
+renumbered 44; 18 new), README.md, .gitignore (*.exe), CLAUDE.md,
+version.h (43). No
+CMakeLists.txt. verify_fill.exe sent beside the zip, not in the
+repository (built from tools/verify_fill.c).
+- WHY (the owner 2026-12-17 15:16): the card written to capacity with
+  content no fake card could return by mistake, and "a simple little
+  command-line Windows app to verify" it - "Pick your language".
+- NOW: fill_pattern.h - a block from the seed and its number. card.c -
+  card_fill_start (new or resumed from FILL.TXT and the last file),
+  card_fill_step (32 KB a time; 2 GB files; f_sync each 256 MB; the
+  card full: FILL.TXT "complete"), card_fill_stop, card_filling,
+  card_fill_progress; card_stream_busy() true while filling. main.c -
+  /fill, /fill/stop; a step each time round the main loop, the screen
+  each 2 s. link.c - a book asked while filling: 503. tools/
+  verify_fill.c - every block compared, each fault named, exit 0 / 1 /
+  2.
+- SEEN HERE: the firmware built for pimoroni_presto, pimoroni_pico_
+  plus2_w_rp2350, pico2_w and the no-copy Presto, -Wall -Wextra, no
+  warnings; verify_fill built for Windows (MinGW-w64, -Wall -Wextra, no
+  warnings) and on Linux, and run against a test fill written the way
+  card.c writes (spike.md 18) - every fault named.
+- NOT SEEN: /fill on the Presto; verify_fill.exe on Windows.
+
+Delivery 44 (on top of 43): THE DIRTY MARKERS; A CARD THAT WILL NOT
+START. Files: spike/speedtest_c/card.c; notes/spike.md (13: the WiFi
+setup renumbered 45; 17), CLAUDE.md, version.h (44). No CMakeLists.txt.
+- WHY (the owner 2026-12-17 15:31 - 15:42): a card that answered but
+  timed out starting, not tried again; a card formatted here, Windows:
+  "scan and fix?", fsutil "Dirty", chkdsk "no problems"; "we need a
+  mount/unmount".
+- NOW: card.c's mount_card reads FAT[1] (bits 27 and 26) and the boot
+  sector's byte 0x41 and says clean or DIRTY - reads only; card_watch
+  tries a card that answers but will not start 3 times (START_TRIES_
+  MAX), then leaves it until it is taken out.
+- SEEN HERE: built for pimoroni_presto, pimoroni_pico_plus2_w_rp2350,
+  pico2_w and the no-copy Presto, -Wall -Wextra, no warnings.
+- NOT SEEN: on a board.
+
+Delivery 45 (on top of 44): 1024 BOOKS. Files: spike/speedtest_c/card.c,
+card.h, link.c; notes/spike.md (13: the WiFi setup renumbered 46; 17),
+CLAUDE.md, version.h (45). No CMakeLists.txt.
+- WHY (the owner 2026-12-17 15:56 - 15:59): 72 GB of books copied onto
+  the card - "There will be > 64".
+- NOW: card.h CARD_BOOKS_MAX 1024; card.c's books in PSRAM (.psram_
+  uninitialised.books; psram_is_available checked; books_cut said);
+  link.c - /books counted, then sent a book at a time (list_next,
+  list_count, pump_list; on_sent does not close while a list is going).
+- SEEN HERE: built for pimoroni_presto, pimoroni_pico_plus2_w_rp2350,
+  pico2_w and the no-copy Presto, -Wall -Wextra, no warnings; the map:
+  books 240 KB at 0x11000000 (PSRAM), .bss 15 KB smaller; the list's
+  pieces checked on the PC (spike.md 17).
+- NOT SEEN: on a board - the PSRAM list, /books to the SHIELD.
+
+Delivery 46 (on top of 45): THE CARD'S BOOKS IN SQLITE. SWITCH BOARD
+AGAIN (CMakeLists.txt changed: the sqlite3 library, catalog.c,
+sqlport.c; the board line pimoroni_presto as before). Files:
+lib/sqlite/ (new: sqlite3.c, sqlite3.h, VENDORED.txt); spike/
+speedtest_c/sqlport.c, sqlport.h, catalog.c, catalog.h (new),
+CMakeLists.txt, card.c, card.h, link.c, link.h, main.c, clock.c,
+clock.h; notes/spike.md (13: the WiFi setup renumbered 47; 19 new),
+README.md, CLAUDE.md, version.h (46).
+- WHY (the owner 2026-12-17 16:04 - 16:20): 1024 books too few for a
+  1 TB card; "use BSON or SQLite"; SQLite chosen ("production quality
+  and highly maintained ... permits encryption"); C or C++ both fine.
+- NOW: sqlport.c - the VFS over FatFs (card_lock, SRAM bounce buffer and
+  FILs, truncate synced), memsys5 in 4 MB of PSRAM, sqlport_call's own
+  16 KB stack with MSPLIM, the watchdog fed at each read and write;
+  catalog.c - the catalogue, its scan (CAT_DEPTH 8, CAT_STEP 32 a
+  step), rebuilt when damaged; card.c - card_lock/unlock (an SDK mutex;
+  core 1's f_read under it), the PSRAM list and scan() gone, mount opens
+  the catalogue, the timed file its biggest; link.c - /books from the
+  catalogue in two walks, /book by catalog_find, link_listing; main.c -
+  the scan stepped (not while listing or formatting), its progress on
+  the screen; clock.c - clock_utc_us.
+- SEEN HERE: built for pimoroni_presto, pimoroni_pico_plus2_w_rp2350,
+  pico2_w and the no-copy Presto, no warnings; the extension's layout -
+  the same .uf2; the map (spike.md 19); the PC check, 7 parts, all
+  passed (spike.md 19).
+- NOT SEEN: on a board.
+
+Last number used: 46

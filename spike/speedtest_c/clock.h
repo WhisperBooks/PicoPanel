@@ -92,6 +92,10 @@ void clock_set(uint64_t utc_us, uint64_t boot_us);
 /* True once clock_set has been called. */
 bool clock_known(void);
 
+/* UTC in microseconds since 1970 at boot_us (time_us_64()); 0 when the
+   clock is not set (delivery 46: SQLite's file layer asks it). */
+uint64_t clock_utc_us(uint64_t boot_us);
+
 /* Sets the zone from a POSIX rule (false, and the UK's kept, when it
    cannot be read). */
 bool clock_set_zone(const char *rule);

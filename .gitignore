@@ -22,3 +22,6 @@ desktop.ini
 .vscode/
 .idea/
 __pycache__/
+
+# verify_fill.exe, built from tools/verify_fill.c (delivery 43)
+*.exe

@@ -48,6 +48,16 @@ bool link_start(const char *version, link_book_fn on_book);
    heard, a book's bytes given to lwIP as core 1 reads them. */
 void link_poll(void);
 
+/* The card was put in, swapped or formatted (delivery 39): a card with
+   its own id and pairings brings them (delivery 42); one with none
+   (new, formatted) gets those in memory - a formatted card keeps the
+   BookManager the readers paired with. */
+void link_card_changed(void);
+
+/* True while a /books list is going to a reader (delivery 46): the
+   catalogue's scan waits, so the list's two walks agree. */
+bool link_listing(void);
+
 /* What the book's connection showed since the last call (delivery 25,
    for the speed graph's colours), cleared by the call: a resend (lwIP's
    retransmission timer, or fast recovery), the reader's window too small

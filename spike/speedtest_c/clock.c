@@ -194,6 +194,11 @@ bool clock_known(void) {
     return known;
 }
 
+/* UTC in microseconds at boot_us (clock.h). */
+uint64_t clock_utc_us(uint64_t boot_us) {
+    return known ? utc_at_boot_us + boot_us : 0;
+}
+
 /* Sets the zone (clock.h). */
 bool clock_set_zone(const char *rule) {
     zone_read = true;

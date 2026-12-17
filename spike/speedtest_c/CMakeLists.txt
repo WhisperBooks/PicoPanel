@@ -75,6 +75,23 @@ endif()
 if (PICO_BOARD STREQUAL "pimoroni_presto")
     add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../lib/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico/src
                      ${CMAKE_BINARY_DIR}/sdcard)
+
+    # SQLite 3.55.0, vendored in lib/sqlite (VENDORED.txt) - the card's book
+    # catalogue (delivery 46, catalog.c). No OS of its own (sqlport.c gives
+    # it FatFs, PSRAM and a stack); one user on core 0, no threads; no WAL
+    # (it needs shared memory), no extensions; temporary files in memory;
+    # FULL auto_vacuum (deleted rows' pages given back - the owner's
+    # "it grows"); built for size, the SDK's flags only (vendored code is
+    # not held to -Wall -Wextra).
+    add_library(sqlite3 STATIC ${CMAKE_CURRENT_LIST_DIR}/../../lib/sqlite/sqlite3.c)
+    target_include_directories(sqlite3 PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../../lib/sqlite)
+    target_compile_definitions(sqlite3 PUBLIC
+        SQLITE_OS_OTHER=1 SQLITE_THREADSAFE=0 SQLITE_ENABLE_MEMSYS5
+        SQLITE_OMIT_LOAD_EXTENSION SQLITE_OMIT_WAL SQLITE_DEFAULT_MEMSTATUS=0
+        SQLITE_TEMP_STORE=3 SQLITE_OMIT_DEPRECATED SQLITE_DQS=0 SQLITE_OMIT_SHARED_CACHE
+        SQLITE_MAX_MMAP_SIZE=0 SQLITE_DEFAULT_AUTOVACUUM=1 SQLITE_OMIT_JSON
+        SQLITE_DEFAULT_PAGE_SIZE=4096 SQLITE_DEFAULT_LOCKING_MODE=1)
+    target_compile_options(sqlite3 PRIVATE -Os)
 endif()
 
 # One firmware: its name, the target. Everything but the screen's code
@@ -120,7 +137,7 @@ function(speedtest_firmware name)
     # - the ResTouch 3.5's (delivery 09) for the W boards that sit on it:
     #   an ILI9488 on SPI1, fed by DMA.
     if (PICO_BOARD STREQUAL "pimoroni_presto")
-        target_sources(${name} PRIVATE presto_screen.c card.c link.c sha256.c)
+        target_sources(${name} PRIVATE presto_screen.c card.c link.c sha256.c catalog.c sqlport.c)
         pico_generate_pio_header(${name} ${CMAKE_CURRENT_LIST_DIR}/presto_st7701.pio)
         target_compile_definitions(${name} PRIVATE SCREEN_PRESTO=1 PRESTO_LWIP_SRAM=1 CARD=1)
         target_link_libraries(${name}
@@ -132,6 +149,7 @@ function(speedtest_firmware name)
             hardware_psram
             no-OS-FatFS-SD-SDIO-SPI-RPi-Pico
             pico_rand
+            sqlite3
         )
     elseif (PICO_BOARD STREQUAL "pimoroni_pico_plus2_w_rp2350" OR PICO_BOARD STREQUAL "pico2_w")
         target_sources(${name} PRIVATE restouch_screen.c)
@@ -155,5 +173,5 @@ speedtest_firmware(speedtest)
 
 # Our own files with all of gcc's usual warnings (the SDK's are built as
 # the SDK builds them): a build with a warning is not delivered.
-set_source_files_properties(main.c clock.c presto_screen.c restouch_screen.c card.c link.c sha256.c PROPERTIES
+set_source_files_properties(main.c clock.c presto_screen.c restouch_screen.c card.c link.c sha256.c catalog.c sqlport.c PROPERTIES
     COMPILE_OPTIONS "-Wall;-Wextra")
