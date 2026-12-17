@@ -929,8 +929,8 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 47 (19 went to the
-sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue
+POSIX rule for clock.c (15). Proposed as delivery 48 (19 went to the
+sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
 to scan.
@@ -1559,7 +1559,8 @@ WHAT IS BUILT:
   M33's MSPLIM at its bottom (an overflow faults - the crash handler,
   35 - CFSR bit 20). SQLite's reads and writes feed the watchdog (a long
   commit is not a stopped loop). The map: sql_heap 4 MB at 0x11000000,
-  sql_stack 16 KB in SRAM, the C heap some 39 KB.
+  sql_stack 16 KB in SRAM, the C heap 30 KB free (measured on 46's own
+  build at 47 - "some 39 KB" here before was wrong).
 - catalog.c - /picopanel-books.db on each card: books(id, path UNIQUE,
   size, mtime = FAT date << 16 | time). After each mount a scan walks
   the folders (8 deep, no recursion - a stack of DIRs; CAT_STEP entries
@@ -1602,7 +1603,134 @@ THE BUILD HERE: the four firmwares, -Wall -Wextra on ours, no
 warnings (SQLite: the SDK's flags, none either); the extension's layout
 (a fake .pico-sdk, PICO_SDK_PATH unset) - the same .uf2.
 
-NOT SEEN: anything on the board - the stack switch and MSPLIM, PSRAM as
-SQLite's heap, the card's lock with a stream going, the scan's time on
-the Presto (guess: some seconds for 20000 books' first scan, less after),
-a reader's /books from it.
+ON THE PRESTO (2026-12-17 16:42 - 17:03; builds 45 and 46, the 72 GB
+card of 115 books):
+- 45: the card put in while running seen in a second, the card's own id
+  and pairing taken, "FAT32 marked clean" after Windows' copy (so this
+  time nothing set the dirty flag), 115 books listed (past 64). The
+  reader read the books in ranges - near each one's end (the zip's
+  index), then from 0 and around 1 - 2 MB, Wool a run of blocks - at
+  0.17 - 1.09 MB/s a 512 KB block, the first slowest; no error, no
+  give-up. What made the slow blocks is not known.
+- 46: "sqlite: 3.55.0 started"; the first open of a new catalogue took
+  10.3 s on that card (mount +6.6, open +16.9 - the WiFi waited); after
+  a /reset it opened in the mount's own tenth of a second, and on a
+  freshly formatted card in 0.1 s. Likely FatFs looking for a free
+  cluster from where Windows' "next free" hint pointed, through the FAT
+  of 72 GB of books (some 9 MB) - fits, not proved. First scan: 115 new
+  of 155 entries; again: 0 new, 115 as they were; the link started with
+  115 books from the catalogue before the scan ran. The scan's "N s" was
+  wrong - its clock started at the open, before the WiFi's join, so it
+  counted the join (4.4, 6.5, 18.3 s; the scans themselves under a
+  second) - mended in 47.
+- Then /format (15.5 s) and /fill begun 17:04:56: 122040 MB of room,
+  2.17 MB/s, about 16.3 h - due about 09:30 2026-12-18; verify_fill
+  after.
+NOT SEEN: the stack switch under load, the card's lock with a stream
+and a scan at once, a reader's /books of 115 (asked).
+
+## 20. The ResTouch's card; the catalogue's memory (delivery 47, the owner 2026-12-17 16:58 - 17:12)
+
+"As I understand it ResTouch needs some more work to bring it in line
+with 45 - SD Card?" - and, the Presto on its 16-hour fill, "next".
+
+THE SLOT'S WIRING (Waveshare's wiki and schematic, Kevin Boone's notes):
+the card's lines go through six 3-way pads, H1 - H6 - each either to
+its SDIO pin (CLK GPIO 5, CMD 18, D0 - D3 19 - 22) or to the LCD's SPI
+(SCLK 10, MOSI 11, MISO 12), SD_CS/D3 on 22 either way. They are
+pads or 0-ohm parts set at the factory, not jumpers (the owner: "What
+jumpers?" - I had called them jumpers from Boone's passing word).
+Waveshare's own demo reads the card by SPI, so SPI it is. SDIO is not
+a choice: its clock (5) is far from the data pins, and the vendored
+driver wants it beside them. If the card will not start on the
+ResTouch, the pads are where to look.
+
+THE BUS SHARED: the card and the LCD on SPI1. The card's driver takes
+its spi_t's mutex around every command or block and leaves its clock
+(25 MHz) set; the LCD now sends each strip of 32 lines on its own -
+the same mutex taken (card_bus_take), its own clock (37.5 MHz) set,
+the panel's window set to the strip's rows, the strip by DMA, the panel
+deselected, the receive FIFO emptied, the card's clock put back
+(card_bus_give). So the card may move a block between two strips: a
+strip is some 6.5 ms of bus; a whole picture about 70 ms. The panel's
+set-up runs under the mutex too (the card's driver resets the SPI at
+its start, inside the mutex). Lock order: the card's lock (card_lock)
+may wrap the bus; the bus never wraps the card's lock. Core 1 on the
+ResTouch now reads the card ahead for a stream (card_core1_step), as
+the Presto's does.
+
+MEMORY: the W boards had none of this; adding it overflowed SRAM (the
+Plus 2 W by 4 KB, the Pico 2 W by 131 KB). So:
+- The memory test's repeated pattern (CHUNK) 8 KB on every board (the
+  Presto's since 11; it was 64 KB on the W boards) - lwIP takes it a
+  segment at a time; that the size changes nothing is the old note's,
+  not re-timed on the W boards.
+- The Plus 2 W: SQLite's 4 MB in PSRAM as the Presto's; 54 KB of C
+  heap left.
+- The Pico 2 W (no PSRAM): the ring 3 slots of 32 KB (CARD_SLOTS - 4
+  elsewhere); SQLite 40 KB of SRAM plus 24 KB of page slots; 14 KB of C
+  heap left - THE TIGHTEST; the link's texts and FatFs's long-name
+  buffers come from it. Not seen on the board.
+
+THE CATALOGUE'S MEMORY - FOUND ON THE PC (the real code, the Pico 2
+W's sizes): 64 KB of SQLite memory failed at the open. memsys5 rounds
+a 4 KB page and its header up to 8 KB, and SQLite's first ask is 20
+pages at once (87 KB). Then the scan: SQLite keeps 10 pages at least
+for each database, and 46's temporary "found" table lived in memory -
+some 14 bytes a book SQLite could not put on the card: the Pico 2 W's
+sizes ran out at about 540 books. Now:
+- FOUND IS A BITMAP (every board): a bit for each book's id (65536 ids,
+  8 KB, on the Pico 2 W; 1048576, 128 KB in PSRAM, elsewhere); the
+  books not found deleted by SQL's found(id), which reads it. No
+  temporary table. An id past the bitmap (ids are not reused below the
+  highest, so a card whose books come and go climbs) makes the
+  catalogue again, ids from 1.
+- The Pico 2 W: lookaside off; SQLite's pages in a pool of slots their
+  exact size (SQLITE_CONFIG_PAGECACHE); 1 KB pages for a catalogue it
+  makes. One made with bigger pages (the Presto's 4 KB) is made again
+  there - a rescan; the Presto and the Plus 2 W read 1 KB catalogues as
+  they are.
+- The page cache: a quarter of SQLite's memory, at most 1 MB (it was 1
+  MB on every board).
+
+ALSO IN 47:
+- The scan's time from its first step (46's counted the WiFi's join).
+- A scan that cannot be kept for a reason other than damage (the card
+  full - 13, out of memory, a card error) is rolled back and THE
+  CATALOGUE KEPT OPEN: the books as they were still listed and served.
+  In 46 it was closed - the reader would have had no list until the
+  next mount (my "the old list is kept" at 17:01 was true of the file,
+  not of what the reader saw).
+- An open that fails for a reason other than damage leaves the file as
+  it is (46 deleted and made it again on any failure).
+- No catalogue, no books: the count 0 (46 showed the last card's).
+- The screen after a failed scan: "books: N - scan FAILED, /log".
+
+CHECKED ON THE PC (sqlpc/, not kept in the repository; the real FatFs,
+sqlport.c, catalog.c, SQLite 3.55.0 as built):
+- 46's seven checks again, all passed (the found bitmap in place of
+  the table; 3001 books; an unchanged scan 6 sectors; auto_vacuum;
+  rolled back after a pulled card; a damaged one made again; 20051
+  books, 160 bytes a book).
+- A card made full to the last cluster: an unchanged scan fine; 600
+  new books cannot be kept (13: full) - the catalogue still open, the
+  reader's list still 20, an old book still found, no journal left,
+  integrity_check ok; room made - all 620 taken; no catalogue on a full
+  card - none made, count 0.
+- The Pico 2 W's sizes: 100, 1000, 3000, 10000, 20000, 40000 books -
+  first scan, again, 10 % changed, all ok; SQLite's memory at most 25
+  KB of its 40.
+- A 4 KB-page catalogue (made by the Presto's build) opened by the
+  Pico 2 W's: made again, 1 KB pages, all books; the Pico 2 W's opened
+  by the Presto's: 0 new, still 1 KB, not made again.
+- Ids past a small bitmap (256, books coming and going): made again
+  twice in 12 rounds, the right books after each.
+
+THE BUILD HERE: the four firmwares, -Wall -Wextra on ours, no
+warnings; the extension's layout - the same .uf2 as the Presto's. The
+Presto's free C heap the same as 46's (30 KB).
+
+NOT SEEN: anything on the ResTouch - the card on the shared bus at all
+(the pads), the LCD's strips with the card between, a stream's speed
+from it, the Pico 2 W's 14 KB of C heap in use, SQLite's stack and pool
+on those boards.

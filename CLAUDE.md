@@ -142,8 +142,11 @@ one).
 
 ## Where things stand
 
-HANDOVER (2026-12-16 23:33, the owner: "Session handover time") - read
-this first; the delivery log below has each step's why.
+HANDOVER: notes/handover.md (2026-12-17, after delivery 47) - read it
+first; it says where everything stands. Below, the running record; the
+delivery log has each step's why.
+
+(The handover of 2026-12-16 23:33 follows.)
 
 THE STATE AT 23:42 (delivery 33 the last - this handover put right;
 build 32 on the Presto, seen at 23:41 - its clock fits, NTP works).
@@ -208,7 +211,19 @@ THE SQLITE CATALOGUE - /picopanel-books.db on each card, scanned after
 a mount (8 deep, a few entries a time), /books and /book from it;
 SQLite on its own 16 KB stack, its heap in PSRAM, its files over FatFs
 under a lock both cores take (spike.md 19). Checked on the PC with the
-real FatFs on a card image. Not yet on a board.
+real FatFs on a card image.
+16:42 - 17:03 BUILDS 45 AND 46 ON THE PRESTO (spike.md 19): the card
+put in while running, 115 books, streamed to the SHIELD; SQLite
+started, the catalogue made and scanned again; the first open 10.3 s
+(once - FatFs's free-cluster search, likely). Then /format and /fill
+begun 17:04:56 - about 16.3 h, due about 09:30 2026-12-18.
+2026-12-17 17:40 (delivery 47 - SWITCH BOARD: CMakeLists.txt changed):
+THE RESTOUCH'S CARD - the card on the LCD's SPI1 (shared, strip by
+strip), the card, link, catalogue, format and fill built for the Plus 2
+W and the Pico 2 W; the catalogue's found set a bitmap (the Pico 2 W ran
+out of memory at 540 books on the PC), 1 KB pages on the Pico 2 W; a
+scan that cannot be kept keeps the old list served (spike.md 20).
+Checked on the PC. Not yet on a board.
 Still to see on a board:
 - The Presto serves epubunum books from its card over link 2 (paired with
   the SHIELD - pairings on the card), shows a splash with a status line
@@ -277,13 +292,21 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    card put back while running keeps its id (the SHIELD still paired).
 2c. The fill (spike.md 18): /fill on the formatted card (about 15 h),
    verify_fill on the PC; a quick look first (a few GB, /fill/stop,
-   verify_fill <drive> 2).
+   verify_fill <drive> 2). RUNNING since 17:04:56 2026-12-17 (the 128 GB
+   card, 2.17 MB/s), due about 09:30 2026-12-18.
 2d. Build 44: /format, "card: FAT32 marked clean" or DIRTY, then
    Windows (Eject before taking a card out of the PC); the SHIELD
    paired again (its token was pasted into the chat 15:40).
 2d2. Build 45 with the 72 GB card: "FAT32 marked clean" (Ejected),
    "N books listed" (all of them), the SHIELD's library lists them all,
-   a book streamed.
+   a book streamed. DONE 16:42 (115 books, clean, streamed); whether the
+   SHIELD listed all 115 - asked, not answered.
+2d3. Delivery 47 on the ResTouch (Plus 2 W first, then the Pico 2 W):
+   its build script pico-build-restouch.ps1 (sent beside the zip, kept
+   beside his Presto script); a card in: "card: ... SPI at 25 MHz", the catalogue,
+   the link's books, a book streamed, /64/card; the screen still right
+   between card reads (/64/draw while /64/card). If the card will not
+   start: a photo of the pads by the slot (spike.md 20).
 2e. Offered, waiting for "now or after the fill": a progress BAR on the
    screen for the format (and the fill) - the owner 15:35 "we'll need
    a progress indicator for format - a bar filling up type thing". If it holds, the send window
@@ -291,15 +314,15 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    After a loop: /1/still, then /grab (spike.md 14).
 3. Then, offered and waiting: the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13 - delivery 47); the signal meter (bars by
+   phone (notes/spike.md 13 - delivery 48); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
 4. Not now: parental controls ("needs some thought" -
    notes/handoff-fpcBookManager.md 3); OTP at the very end (11);
    audiobooks without sync - his question at 20:32, two ways set out
-   (EPUB-wrapped vs .m4b served), his choice not given yet; the card
-   and link on the W boards; a touch keypad; /slice.
+   (EPUB-wrapped vs .m4b served), his choice not given yet; a touch
+   keypad; /slice.
 - notes/handoff-fpcBookManager.md is for him to take to fpcBookManager's
   session (time, the zone from the phone, parental controls, a FAQ line);
   notes/handoff-epubunum.md to epubunum's (the reader's hidden download
@@ -1147,4 +1170,38 @@ README.md, CLAUDE.md, version.h (46).
   passed (spike.md 19).
 - NOT SEEN: on a board.
 
-Last number used: 46
+Delivery 47 (on top of 46): THE RESTOUCH'S CARD; THE CATALOGUE'S
+MEMORY. SWITCH BOARD AGAIN (CMakeLists.txt changed: the card, link and
+SQLite for the W boards; the board line pimoroni_presto as before).
+Files: spike/speedtest_c/CMakeLists.txt, card.c, card.h, catalog.c,
+main.c, restouch_screen.c, sqlport.c, sqlport.h; notes/handover.md
+(new), notes/spike.md (13: the WiFi setup renumbered 48; 19: the
+boards' results, the C heap's figure put right; 20 new),
+notes/toolchain.md, README.md, CLAUDE.md, version.h (47). Beside the
+zip: pico-build-restouch.ps1 (the owner's build script for the
+ResTouch boards - not in the repository: it names his own folders).
+Not run here (no PowerShell).
+- WHY (the owner 2026-12-17 16:58 - 17:12): "ResTouch needs some more
+  work to bring it in line with 45 - SD Card?"; then "next", the Presto
+  on its fill.
+- NOW: card.c - the ResTouch's card on SPI1 (10, 11, 12, CS 22);
+  card_bus_init/take/give share the driver's spi_t mutex and keep the
+  card's clock; restouch_screen.c - each strip sent on its own under
+  the bus (its window, its clock), core 1 reads the card ahead; main.c
+  - card_bus_init before the screen, CHUNK 8 KB everywhere, the failed
+  scan's screen line; card.h - CARD_SLOTS per board (3 on the Pico 2
+  W); sqlport.c - SQL_PSRAM 0 on the Pico 2 W: 40 KB pool in SRAM,
+  lookaside off, a page-slot pool, 1 KB pages (sqlport_page_max),
+  memory statistics on, the cache a quarter of the pool
+  (sqlport_cache_kb); catalog.c - the found bitmap and SQL found(),
+  the page size checked at the open, the scan's clock from its first
+  step, a failed scan rolled back with the catalogue kept, an open
+  failure not damage leaves the file, the count 0 when closed.
+- SEEN HERE: built for pimoroni_presto, pimoroni_pico_plus2_w_rp2350,
+  pico2_w and the no-copy Presto, -Wall -Wextra, no warnings; the
+  extension's layout - the same .uf2; SRAM left: Presto 30 KB (as 46),
+  Plus 2 W 54 KB, Pico 2 W 14 KB; the PC checks of spike.md 20, all
+  passed.
+- NOT SEEN: anything on the ResTouch.
+
+Last number used: 47

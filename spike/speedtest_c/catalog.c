@@ -18,6 +18,13 @@
    book already there is only marked found (written when its size or
    time changed), a new one inserted; at the end the books not found are
    deleted and it is committed - a card pulled halfway rolls back.
+   FOUND IS A BITMAP (delivery 47), a bit for each book's id, not the
+   temporary table of 46: that table lived in memory, some 14 bytes a
+   book that SQLite cannot put on the card - the Pico 2 W ran out at
+   540 books (the PC check). The books not found go by SQL's found(id),
+   which reads the bitmap. An id past the bitmap's end (CAT_IDS - ids
+   are never reused below the highest, so a card whose books come and
+   go often climbs) makes the catalogue again, its ids from 1.
    Every FatFs call under card_lock (core 1 may be streaming); every
    call into SQLite on its own stack (sqlport_call). */
 
@@ -41,6 +48,16 @@
 #define CAT_PATH 512
 /* Folder entries looked at each step. */
 #define CAT_STEP 32
+#ifndef CAT_IDS
+#if SQL_PSRAM
+/* Books' ids the found bitmap covers: 1048576 (128 KB, in PSRAM). */
+#define CAT_IDS (1u << 20)
+#else
+/* Books' ids the found bitmap covers: 65536 (8 KB, the Pico 2 W's
+   SRAM). */
+#define CAT_IDS (1u << 16)
+#endif
+#endif
 
 /* The catalogue; NULL when closed. */
 static sqlite3 *db;
@@ -50,8 +67,12 @@ static sqlite3_stmt *st_find;
 static sqlite3_stmt *st_update;
 /* Prepared: a new book. */
 static sqlite3_stmt *st_insert;
-/* Prepared: a book found by this scan. */
-static sqlite3_stmt *st_found;
+/* The books found by this scan: a bit for each id (above). */
+#if SQL_PSRAM && defined(__arm__)
+static uint8_t found_bits[CAT_IDS / 8] __attribute__((section(".psram_uninitialised.catalog")));
+#else
+static uint8_t found_bits[CAT_IDS / 8];
+#endif
 /* Books in the catalogue (after the last scan, or at the open). */
 static int book_total;
 
@@ -89,7 +110,7 @@ static int run(const char *sql) {
 /* The statements finalized and the catalogue closed. */
 static int close_on_stack(void *arg) {
     (void)arg;
-    sqlite3_stmt **all[] = {&st_find, &st_update, &st_insert, &st_found};
+    sqlite3_stmt **all[] = {&st_find, &st_update, &st_insert};
     for (unsigned i = 0; i < sizeof all / sizeof all[0]; i++) {
         sqlite3_finalize(*all[i]);
         *all[i] = NULL;
@@ -97,6 +118,7 @@ static int close_on_stack(void *arg) {
     if (db)
         sqlite3_close_v2(db);
     db = NULL;
+    book_total = 0;                      /* no catalogue, no books (delivery 47) */
     return 0;
 }
 
@@ -112,6 +134,14 @@ static int count_on_stack(void *arg) {
     return 0;
 }
 
+/* SQL's found(id): 1 when the scan has marked the book (the bitmap). */
+static void found_fn(sqlite3_context *ctx, int argc, sqlite3_value **argv) {
+    (void)argc;
+    sqlite3_int64 id = sqlite3_value_int64(argv[0]);
+    int yes = id > 0 && (uint64_t)id < CAT_IDS && (found_bits[id >> 3] >> (id & 7)) & 1u;
+    sqlite3_result_int(ctx, yes);
+}
+
 /* The catalogue opened (made when new), its tables and statements made
    and the scan's transaction begun. SQLITE_OK or the error. */
 static int open_on_stack(void *arg) {
@@ -119,7 +149,32 @@ static int open_on_stack(void *arg) {
     int r = sqlite3_open_v2(CAT_FILE, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, "picopanel");
     if (r != SQLITE_OK)
         return r;
-    if ((r = run("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA cache_size=-1024;"
+    /* the page size: the board's biggest for a new catalogue (1 KB on the
+       Pico 2 W, else SQLite's 4 KB - delivery 47); one made with bigger
+       pages than this board's memory takes is made again (as damaged) */
+    int max = sqlport_page_max();
+    if (max < 4096) {
+        char ps[40];
+        snprintf(ps, sizeof ps, "PRAGMA page_size=%d;", max);
+        if ((r = run(ps)) != SQLITE_OK)
+            return r;
+    }
+    if ((r = run("SELECT count(*) FROM sqlite_schema;")) != SQLITE_OK)   /* its first page read */
+        return r;
+    sqlite3_stmt *s = NULL;
+    int page = 0;
+    if (sqlite3_prepare_v2(db, "PRAGMA page_size", -1, &s, NULL) == SQLITE_OK && sqlite3_step(s) == SQLITE_ROW)
+        page = sqlite3_column_int(s, 0);
+    sqlite3_finalize(s);
+    if (page > max) {
+        printf("catalog: its pages are %d bytes - this board takes %d at most\n", page, max);
+        return SQLITE_NOTADB;
+    }
+    char cache[40];                      /* the page cache: the board's (sqlport.c) */
+    snprintf(cache, sizeof cache, "PRAGMA cache_size=-%d;", sqlport_cache_kb());
+    if ((r = run(cache)) != SQLITE_OK)
+        return r;
+    if ((r = run("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;"
                  "PRAGMA temp_store=MEMORY;"
                  "CREATE TABLE IF NOT EXISTS books(id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE,"
                  " size INTEGER NOT NULL, mtime INTEGER NOT NULL);")) != SQLITE_OK)
@@ -131,10 +186,11 @@ static int open_on_stack(void *arg) {
     /* no integrity check here - it reads the whole file (seconds on a big
        card, at every mount); damage shows as SQLITE_CORRUPT or NOTADB
        where it is met, and the catalogue is made again (catalog_step) */
-    count_on_stack(NULL);
-    if ((r = run("BEGIN; CREATE TEMP TABLE IF NOT EXISTS found(id INTEGER PRIMARY KEY); DELETE FROM found;")))
+    if ((r = sqlite3_create_function(db, "found", 1, SQLITE_UTF8 | SQLITE_DIRECTONLY, NULL, found_fn, NULL, NULL)))
         return r;
-    return sqlite3_prepare_v2(db, "INSERT OR IGNORE INTO found(id) VALUES(?1)", -1, &st_found, NULL);
+    count_on_stack(NULL);
+    memset(found_bits, 0, sizeof found_bits);
+    return run("BEGIN;");
 }
 
 /* A book seen by the scan: path, size, mtime (catalog_step). */
@@ -183,16 +239,18 @@ static int seen_on_stack(void *arg) {
         return r;
     }
     sqlite3_reset(st_find);
-    sqlite3_reset(st_found);
-    sqlite3_bind_int64(st_found, 1, id);
-    r = sqlite3_step(st_found);
-    return r == SQLITE_DONE ? SQLITE_OK : r;
+    if (id <= 0 || (uint64_t)id >= CAT_IDS) {   /* past the bitmap: made again, its ids from 1 */
+        printf("catalog: a book's id is %lld - past the %u this board marks\n", (long long)id, (unsigned)CAT_IDS);
+        return SQLITE_NOTADB;
+    }
+    found_bits[id >> 3] |= (uint8_t)(1u << (id & 7));
+    return SQLITE_OK;
 }
 
 /* The scan's end: the books not found deleted, committed, counted. */
 static int finish_on_stack(void *arg) {
     int *removed = arg;
-    int r = run("DELETE FROM books WHERE id NOT IN (SELECT id FROM found);");
+    int r = run("DELETE FROM books WHERE NOT found(id);");
     *removed = r == SQLITE_OK ? sqlite3_changes(db) : 0;
     if (r == SQLITE_OK)
         r = run("COMMIT;");
@@ -285,12 +343,24 @@ static void delete_files(void) {
     card_unlock();
 }
 
+/* The scan dropped but the catalogue kept open (delivery 47): its
+   changes rolled back, the books as they were still listed and served -
+   a card full to the last cluster cannot take a new book's row, and
+   should not lose the old ones for it. */
+static void scan_drop(void);
+
 /* The walk's folders closed. */
 static void walk_end(void) {
     card_lock();
     while (level >= 0)
         f_closedir(&dirs[level--]);
     card_unlock();
+}
+
+/* The scan dropped, the catalogue kept (above). */
+static void scan_drop(void) {
+    walk_end();
+    sqlport_call(rollback_on_stack, NULL);
 }
 
 /* Closes the catalogue (catalog.h). */
@@ -309,6 +379,11 @@ bool catalog_open(void) {
     if (!sqlport_ready())
         return false;
     int r = sqlport_call(open_on_stack, NULL);
+    if (r != SQLITE_OK && !damaged(r)) {  /* out of memory, the card failing, full: left as it is (delivery 47) */
+        printf("catalog: %s could not be opened (%d: %s)\n", CAT_FILE, r, sqlite3_errstr(r));
+        sqlport_call(close_on_stack, NULL);
+        return false;
+    }
     if (r != SQLITE_OK) {                /* damaged, or not ours: made again */
         printf("catalog: %s could not be used (%d: %s) - made again\n", CAT_FILE, r, sqlite3_errstr(r));
         sqlport_call(close_on_stack, NULL);
@@ -334,7 +409,7 @@ bool catalog_open(void) {
         return false;
     }
     level = 0;
-    scan_t0 = time_us_64();
+    scan_t0 = 0;                         /* set at the first step: the WiFi's join not counted (delivery 47) */
     printf("catalog: %s open, %d book%s - looking at the card for changes\n", CAT_FILE, book_total,
            book_total == 1 ? "" : "s");
     return true;
@@ -380,6 +455,8 @@ static bool is_epub(const char *name) {
 int catalog_step(void) {
     if (level < 0)
         return 0;
+    if (scan_t0 == 0)
+        scan_t0 = time_us_64();
     for (int n = 0; n < CAT_STEP && level >= 0; n++) {
         card_lock();
         FRESULT fr = f_readdir(&dirs[level], &info);
@@ -427,11 +504,13 @@ int catalog_step(void) {
                 int r = sqlport_call(seen_on_stack, &b);
                 if (r != SQLITE_OK) {
                     printf("catalog: %s could not be kept (%d: %s) - the scan dropped\n", path, r, sqlite3_errstr(r));
-                    catalog_close();
                     if (damaged(r)) {    /* a damaged catalogue: made again, the scan begun again */
+                        catalog_close();
                         delete_files();
                         return catalog_open() ? 0 : -1;
                     }
+                    scan_drop();         /* the books as they were still served */
+                    printf("catalog: %d book%s still listed as they were\n", book_total, book_total == 1 ? "" : "s");
                     return -1;
                 }
             }
@@ -444,11 +523,13 @@ int catalog_step(void) {
     int r = sqlport_call(finish_on_stack, &removed);
     if (r != SQLITE_OK) {
         printf("catalog: the scan could not be kept (%d: %s)\n", r, sqlite3_errstr(r));
-        catalog_close();
         if (damaged(r)) {
+            catalog_close();
             delete_files();
             return catalog_open() ? 0 : -1;
         }
+        sqlport_call(rollback_on_stack, NULL);   /* the walk is over already */
+        printf("catalog: %d book%s still listed as they were\n", book_total, book_total == 1 ? "" : "s");
         return -1;
     }
     printf("catalog: %d book%s - %lu new, %lu changed, %lu as they were, %d gone; %lu entries looked at in %.1f s\n",

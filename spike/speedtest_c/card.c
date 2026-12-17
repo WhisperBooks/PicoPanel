@@ -8,6 +8,9 @@
    it (spike.md 9). At 25 MHz - an SD card's top speed in SPI mode -
    about 3 MB/s is the most the wire carries.
 
+   THE RESTOUCH'S CARD (delivery 47): on the LCD's SPI1 - below, at
+   CARD_SPI.
+
    The driver asks the program for its cards (sd_get_num, sd_get_by_num -
    its hw_config.h): here, one. */
 
@@ -16,6 +19,7 @@
 
 #include "pico/stdlib.h"
 #include "hardware/sync.h"
+#include "hardware/spi.h"
 #include "ff.h"
 #include "diskio.h"
 #include "hw_config.h"
@@ -33,6 +37,25 @@
 #error "exFAT must be off (CLAUDE.md): spike/speedtest_c/ffconf.h was not the ffconf.h found"
 #endif
 
+#if SCREEN_RESTOUCH
+/* THE RESTOUCH 3.5'S CARD (delivery 47): Waveshare's slot is wired by
+   six 3-way pads (H1 - H6 on their schematic) to SDIO or to the LCD's
+   SPI; their own demo reads the card by SPI, so SPI1 it is - shared
+   with the LCD (restouch_screen.c takes it by card_bus_take for each
+   strip it sends). GPIO 10 clock, 11 data out, 12 data in, 22 chip
+   select (SD_CS/D3). SDIO is no choice here: its clock is GPIO 5, and
+   the vendored driver wants it beside the data pins (19 - 22). */
+/* The SPI the card is on. */
+#define CARD_SPI spi1
+/* The SPI clock. */
+#define PIN_SCK 10
+/* The SPI data out (to the card). */
+#define PIN_MOSI 11
+/* The SPI data in (from the card). */
+#define PIN_MISO 12
+/* The card's chip select. */
+#define PIN_CS 22
+#else
 /* The SPI the card is on. */
 #define CARD_SPI spi0
 /* The SPI clock. */
@@ -43,6 +66,7 @@
 #define PIN_MISO PRESTO_SD_MISO_PIN
 /* The card's chip select. */
 #define PIN_CS PRESTO_SD_CS_PIN
+#endif
 /* The SPI speed once the card is up (it starts at 400 kHz): 25 MHz,
    150 / 6 exactly. */
 #define CARD_SPI_HZ (25u * 1000u * 1000u)
@@ -167,6 +191,40 @@ void put_out_error_message(const char *s) {
 /* The driver's info messages, as its errors. */
 void put_out_info_message(const char *s) {
     printf("card driver: %s", s);
+}
+
+/* THE BUS SHARED (delivery 47): the driver takes card_spi's mutex around
+   each thing it does on the bus, and leaves its clock set; the
+   ResTouch's LCD takes the same mutex for each strip, with its own clock
+   and the card's put back after (card_bus_take / card_bus_give). */
+/* The card's clock, kept while the bus is lent: SSPCPSR. */
+static uint32_t bus_cpsr;
+/* The card's clock, kept while the bus is lent: SSPCR0 (SCR and the
+   format). */
+static uint32_t bus_cr0;
+
+/* The bus's mutex made (card.h). */
+void card_bus_init(void) {
+    if (!mutex_is_initialized(&card_spi.mutex))
+        mutex_init(&card_spi.mutex);
+}
+
+/* The bus taken, the card's clock kept (card.h). */
+void card_bus_take(void) {
+    mutex_enter_blocking(&card_spi.mutex);
+    bus_cpsr = spi_get_hw(CARD_SPI)->cpsr;
+    bus_cr0 = spi_get_hw(CARD_SPI)->cr0;
+}
+
+/* The card's clock put back, the bus given back (card.h). */
+void card_bus_give(void) {
+    spi_hw_t *hw = spi_get_hw(CARD_SPI);
+    uint32_t enabled = hw->cr1 & SPI_SSPCR1_SSE_BITS;
+    hw_clear_bits(&hw->cr1, SPI_SSPCR1_SSE_BITS);
+    hw->cpsr = bus_cpsr;
+    hw->cr0 = bus_cr0;
+    hw_set_bits(&hw->cr1, enabled);
+    mutex_exit(&card_spi.mutex);
 }
 
 /* The driver's: how many cards there are - one. */

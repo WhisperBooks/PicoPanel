@@ -211,3 +211,10 @@ script of the build sets them itself - its first two lines the $cm and
 $nj lines above, then the configure and build. Run as
 `. C:\utils\pico-build-presto.ps1` (a dot and a space first) to keep
 $cm and $nj in the window afterwards.
+
+THE RESTOUCH BOARDS' SCRIPT (delivery 47, sent beside the zip, not in
+the repository - it names the owner's folders): pico-build-restouch.ps1,
+kept beside pico-build-presto.ps1 - the same lines, the board as its
+one argument: none (or plus2w) the Plus 2 W into build-plus2w, pico2w
+the Pico 2 W into build-pico2w; it stops at a failed step and prints
+the .uf2's path. Not run here (no PowerShell in the cloud workspace).

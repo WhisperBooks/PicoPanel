@@ -69,10 +69,12 @@ if (WIFI_SSID STREQUAL "your-ssid" OR WIFI_PASSWORD STREQUAL "your-password")
                         "put the network's name and password in it")
 endif()
 
-# The SD card, the Presto's (delivery 12): Carl Kugler's driver and
-# ChaN's FatFs, vendored in lib/ (VENDORED.txt says what and why);
-# ffconf.h here, found first, keeps exFAT out.
-if (PICO_BOARD STREQUAL "pimoroni_presto")
+# The SD card, the Presto's (delivery 12) and the ResTouch's (delivery
+# 47): Carl Kugler's driver and ChaN's FatFs, vendored in lib/
+# (VENDORED.txt says what and why); ffconf.h here, found first, keeps
+# exFAT out.
+if (PICO_BOARD STREQUAL "pimoroni_presto" OR PICO_BOARD STREQUAL "pimoroni_pico_plus2_w_rp2350"
+    OR PICO_BOARD STREQUAL "pico2_w")
     add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../lib/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico/src
                      ${CMAKE_BINARY_DIR}/sdcard)
 
@@ -135,7 +137,10 @@ function(speedtest_firmware name)
     #   the speed, spike.md 7); its SD card (card.c); and epubunum's
     #   link, a BookManager to the SHIELD (link.c, sha256.c - delivery 15);
     # - the ResTouch 3.5's (delivery 09) for the W boards that sit on it:
-    #   an ILI9488 on SPI1, fed by DMA.
+    #   an ILI9488 on SPI1, fed by DMA; its card on the same SPI1
+    #   (delivery 47), so the card, the link and the catalogue too -
+    #   SQLite's memory in PSRAM on the Plus 2 W, in SRAM on the Pico 2 W
+    #   (SQL_PSRAM, sqlport.c).
     if (PICO_BOARD STREQUAL "pimoroni_presto")
         target_sources(${name} PRIVATE presto_screen.c card.c link.c sha256.c catalog.c sqlport.c)
         pico_generate_pio_header(${name} ${CMAKE_CURRENT_LIST_DIR}/presto_st7701.pio)
@@ -152,13 +157,22 @@ function(speedtest_firmware name)
             sqlite3
         )
     elseif (PICO_BOARD STREQUAL "pimoroni_pico_plus2_w_rp2350" OR PICO_BOARD STREQUAL "pico2_w")
-        target_sources(${name} PRIVATE restouch_screen.c)
-        target_compile_definitions(${name} PRIVATE SCREEN_RESTOUCH=1)
+        target_sources(${name} PRIVATE restouch_screen.c card.c link.c sha256.c catalog.c sqlport.c)
+        target_compile_definitions(${name} PRIVATE SCREEN_RESTOUCH=1 CARD=1)
         target_link_libraries(${name}
             pico_multicore
             hardware_dma
             hardware_spi
+            no-OS-FatFS-SD-SDIO-SPI-RPi-Pico
+            pico_rand
+            sqlite3
         )
+        if (PICO_BOARD STREQUAL "pimoroni_pico_plus2_w_rp2350")
+            target_link_libraries(${name} hardware_psram)
+        else()
+            # no PSRAM: SQLite's memory in SRAM, the ring a slot shorter
+            target_compile_definitions(${name} PRIVATE SQL_PSRAM=0 CARD_SLOTS=3)
+        endif()
     endif()
 
     # The board's prints go to USB serial.

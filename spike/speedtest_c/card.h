@@ -90,8 +90,11 @@ int card_read(const uint8_t **data);
 /* Closes the file. */
 void card_close(void);
 
-/* Buffers in the stream's ring. */
+#ifndef CARD_SLOTS
+/* Buffers in the stream's ring: 4 (3 on the Pico 2 W, which has no
+   PSRAM and less SRAM to spare - CMakeLists.txt, delivery 47). */
 #define CARD_SLOTS 4
+#endif
 /* Bytes of each (one f_read each): 32 KB since delivery 16 - at 16 KB a
    real book went at 1.33 MB/s, the card's command time paid twice as
    often (spike.md 10). */
@@ -191,9 +194,26 @@ bool card_read_text(const char *path, char *buf, size_t cap);
    Returns false when it could not. Core 0, no stream going. */
 bool card_write_text(const char *path, const char *text);
 
+/* THE CARD'S SPI SHARED (delivery 47 - the ResTouch's: SPI1 with its
+   LCD). card_bus_init makes the bus's mutex - before the screen starts
+   (main.c). card_bus_take waits for the bus (the card's driver holds it
+   for each command or block it moves) and keeps the card's clock; the
+   taker may then set its own clock and select its own chip, and must
+   leave its chip deselected and the receive FIFO empty before
+   card_bus_give, which puts the card's clock back. Not to be nested, and
+   the card's lock (card_lock) never taken while the bus is held - the
+   driver takes the bus inside that lock. */
+void card_bus_init(void);
+
+/* Takes the card's SPI (above). */
+void card_bus_take(void);
+
+/* Gives the card's SPI back, its clock as the card had it (above). */
+void card_bus_give(void);
+
 /* Core 1: reads the stream's next buffer when there is room in the ring.
    Returns true when it read (call again soon), false when it had nothing
-   to do. Called from core 1's loop (presto_screen.c). */
+   to do. Called from core 1's loop (presto_screen.c, restouch_screen.c). */
 bool card_core1_step(void);
 
 #endif

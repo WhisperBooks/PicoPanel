@@ -89,7 +89,8 @@
 #include "hardware/psram.h"
 #endif
 
-/* 1 when the build reads the SD card (the Presto's, CMakeLists.txt). */
+/* 1 when the build reads the SD card (every board's since delivery 47,
+   CMakeLists.txt). */
 #ifndef CARD
 #define CARD 0
 #endif
@@ -106,15 +107,12 @@
 /* A connection (this port's, the link's) with nothing come in or
    acknowledged for this long is given up, in ms (delivery 35). */
 #define STALL_MS 30000u
-/* The bytes sent repeat every CHUNK bytes: 8 KB on the Presto (its SRAM
-   was the picture's when lwIP was compared there, delivery 11 - kept
-   so the figures still compare), 64 KB elsewhere. lwIP points at them, a segment
-   (1460 bytes) at a time, so the size does not change the speed. */
-#if SCREEN_PRESTO
+/* The bytes sent repeat every CHUNK bytes: 8 KB (the Presto's since
+   delivery 11, every board's since delivery 47 - the W boards' 64 KB
+   did not fit beside the card's ring, the link and SQLite). lwIP
+   points at them, a segment (1460 bytes) at a time, so the size does
+   not change the speed. */
 #define CHUNK (8 * 1024)
-#else
-#define CHUNK (64 * 1024)
-#endif
 /* The most that may be asked for, in MB. */
 #define MAX_MB 2048
 /* What is sent when the address names no number, in MB. */
@@ -1870,6 +1868,9 @@ int main(void) {
         return 1;
     }
 #endif
+#if CARD
+    card_bus_init();                     /* the ResTouch's LCD shares the card's SPI (delivery 47) */
+#endif
 #if SCREEN
     /* The screen first: on the Presto its PIO block is taken before the
        WiFi's driver picks one. */
@@ -2023,7 +2024,7 @@ int main(void) {
             int r = catalog_step();
             if (r != 0) {
                 char line[SCREEN_LINE_LEN];
-                snprintf(line, sizeof line, r > 0 ? "books: %d" : "books: scan FAILED - /log", catalog_count());
+                snprintf(line, sizeof line, r > 0 ? "books: %d" : "books: %d - scan FAILED, /log", catalog_count());
                 show_status(line);
             } else if (now - fill_shown_ms >= 2000u) {
                 fill_shown_ms = now;

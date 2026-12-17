@@ -12,7 +12,8 @@
      right; no locks (one user: SQLite's exclusive mode); temporary
      files in memory (SQLITE_TEMP_STORE 3);
    - ITS MEMORY: memsys5 over SQL_HEAP_BYTES of PSRAM (SQLITE_CONFIG_HEAP)
-     - nothing from the C heap's small SRAM;
+     - nothing from the C heap's small SRAM; on the Pico 2 W, with no
+     PSRAM, a smaller pool in SRAM (SQL_PSRAM 0, delivery 47);
    - ITS OWN STACK: core 0's is 2 KB in a 4 KB scratch bank beside core
      1's and cannot grow; SQLite's deepest frames are some 750 bytes and
      it recurses, so every call into it goes through sqlport_call, which
@@ -33,8 +34,38 @@
 #include "clock.h"
 #include "sqlport.h"
 
+#ifndef SQL_HEAP_BYTES
+#if SQL_PSRAM
 /* SQLite's memory, in PSRAM. */
 #define SQL_HEAP_BYTES (4u * 1024u * 1024u)
+#else
+/* SQLite's memory, in SRAM: what the Pico 2 W can spare (delivery 47;
+   notes/spike.md 19 says how many books it holds) - besides its pages,
+   below. */
+#define SQL_HEAP_BYTES (40u * 1024u)
+#endif
+#endif
+#if SQL_PSRAM
+/* The biggest page a catalogue may have here: any (SQLite's own limit). */
+#define SQL_PAGE_MAX 65536
+#else
+/* The biggest page a catalogue may have here: 1 KB (the Pico 2 W). A
+   scan holds some 16 pages at once (SQLite keeps 10 at least for each
+   database, and the temporary table has its own) - at 4 KB that is
+   more than the Pico 2 W can spare; a catalogue made with bigger pages
+   (on the Presto) is made again here (catalog.c). */
+#define SQL_PAGE_MAX 1024
+#endif
+#if !SQL_PSRAM
+#ifndef SQL_PAGES_BYTES
+/* SQLite's pages in SRAM (the Pico 2 W): a pool of their own, each slot
+   a page (SQL_PAGE_MAX) and its header exactly - in memsys5 a page and
+   its header take the next power of two up, and SQLite's first ask is
+   20 pages at once (the PC check, delivery 47). Past these, pages come
+   from the pool above. */
+#define SQL_PAGES_BYTES (24u * 1024u)
+#endif
+#endif
 /* SQLite's stack, in SRAM. */
 #define SQL_STACK_BYTES (16u * 1024u)
 /* Files SQLite may have open at once (the database and its journal, and
@@ -46,7 +77,15 @@
 #define SQL_NAME 64
 
 /* SQLite's memory (memsys5's pool). */
+#if SQL_PSRAM && defined(__arm__)
 static uint8_t sql_heap[SQL_HEAP_BYTES] __attribute__((section(".psram_uninitialised.sqlite"), aligned(8)));
+#else
+static uint8_t sql_heap[SQL_HEAP_BYTES] __attribute__((aligned(8)));
+#endif
+#if !SQL_PSRAM
+/* The page slots (above). */
+static uint8_t sql_pages[SQL_PAGES_BYTES] __attribute__((aligned(8)));
+#endif
 /* SQLite's stack. */
 static uint8_t sql_stack[SQL_STACK_BYTES] __attribute__((aligned(8)));
 /* Running on sql_stack now (a call from inside SQLite's own code goes
@@ -400,6 +439,22 @@ int sqlite3_os_end(void) {
 static int start_on_stack(void *arg) {
     (void)arg;
     int r = sqlite3_config(SQLITE_CONFIG_HEAP, sql_heap, (int)SQL_HEAP_BYTES, 64);
+#if !SQL_PSRAM
+    /* no lookaside in a small pool (delivery 47): its block, some 48 KB
+       a connection, is a quick-allocation cache SQLite can do without */
+    if (r == SQLITE_OK)
+        r = sqlite3_config(SQLITE_CONFIG_LOOKASIDE, 0, 0);
+    /* the pages in their own slots (above): a slot is a page and
+       SQLite's header for it, rounded to 8 bytes */
+    int hdr = 0;
+    if (r == SQLITE_OK)
+        r = sqlite3_config(SQLITE_CONFIG_PCACHE_HDRSZ, &hdr);
+    int slot = (SQL_PAGE_MAX + hdr + 7) & ~7;
+    if (r == SQLITE_OK)
+        r = sqlite3_config(SQLITE_CONFIG_PAGECACHE, sql_pages, slot, (int)(SQL_PAGES_BYTES / (unsigned)slot));
+#endif
+    if (r == SQLITE_OK)
+        r = sqlite3_config(SQLITE_CONFIG_MEMSTATUS, 1);   /* the pool's high-water mark, for /log */
     if (r == SQLITE_OK)
         r = sqlite3_initialize();
     return r;
@@ -415,9 +470,27 @@ bool sqlport_start(void) {
         return false;
     }
     started = true;
-    printf("sqlite: %s started - %u MB of PSRAM, its own %u KB stack\n", sqlite3_libversion(),
-           SQL_HEAP_BYTES >> 20, SQL_STACK_BYTES >> 10);
+#if SQL_PSRAM
+    printf("sqlite: %s started - %u KB of PSRAM, its own %u KB stack\n", sqlite3_libversion(),
+           (unsigned)(SQL_HEAP_BYTES >> 10), (unsigned)(SQL_STACK_BYTES >> 10));
+#else
+    printf("sqlite: %s started - %u KB of SRAM and %u KB for pages, its own %u KB stack\n",
+           sqlite3_libversion(), (unsigned)(SQL_HEAP_BYTES >> 10), (unsigned)(SQL_PAGES_BYTES >> 10),
+           (unsigned)(SQL_STACK_BYTES >> 10));
+#endif
     return true;
+}
+
+/* The page cache's size (sqlport.h): a quarter of SQLite's memory, up
+   to 1 MB. */
+int sqlport_cache_kb(void) {
+    unsigned kb = (unsigned)(SQL_HEAP_BYTES >> 12);
+    return kb > 1024u ? 1024 : (int)kb;
+}
+
+/* The biggest page a catalogue may have here (sqlport.h). */
+int sqlport_page_max(void) {
+    return SQL_PAGE_MAX;
 }
 
 /* SQLite started (sqlport.h). */

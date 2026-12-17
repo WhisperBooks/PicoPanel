@@ -26,7 +26,7 @@ where this began.
 | Board | Chip, memory | Radio | Screen, touch | Card |
 |---|---|---|---|---|
 | Pimoroni Presto (a whole device) | RP2350B, 8 MB PSRAM, 16 MB flash | RM2 (CYW43439) | 4", 480 x 480, ST7701 fed every frame by the chip; capacitive | yes |
-| Pimoroni Pico Plus 2 W on a Waveshare Pico-ResTouch-LCD-3.5 (headers being soldered) | RP2350B, 8 MB PSRAM, 16 MB flash | RM2 (CYW43439) | 3.5", 480 x 320, ILI9488 with its own memory; resistive (XPT2046) | yes, SDIO pins (a PIO driver) |
+| Pimoroni Pico Plus 2 W on a Waveshare Pico-ResTouch-LCD-3.5 (headers being soldered) | RP2350B, 8 MB PSRAM, 16 MB flash | RM2 (CYW43439) | 3.5", 480 x 320, ILI9488 with its own memory; resistive (XPT2046) | yes - read by SPI, on the LCD's bus (delivery 47) |
 | Raspberry Pi Pico 2 WH (from 2026-12-16), the cheaper board | RP2350A, 520 KB, 4 MB flash | CYW43439 | the ResTouch's, when on it | the ResTouch's |
 
 The same radio on every W board. First numbers (notes/spike.md 4): a
@@ -75,11 +75,12 @@ The Plus 2 W and Pico 2 W builds drive the ResTouch 3.5's screen the same
 way (since delivery 09): `/64/off`, `/64/still`, `/64/draw` - no half
 (notes/spike.md 8).
 
-**On the Presto, the card and the link** (deliveries 12 - 15): `/64/read`
-times the card alone, `/64/card` card and WiFi; and the Presto is a
-BookManager to readers (epubunum's link 2, ports 47820 / 47821), paired
-from the PC with `/readers`, `/pair/N`, `/code/NNNNNN` (notes/spike.md 9,
-10).
+**The card and the link** (the Presto's since deliveries 12 - 15, the
+ResTouch boards' since 47): `/64/read` times the card alone, `/64/card`
+card and WiFi; and the board is a BookManager to readers (epubunum's
+link 2, ports 47820 / 47821), paired from the PC with `/readers`,
+`/pair/N`, `/code/NNNNNN` (notes/spike.md 9, 10). On the ResTouch the
+card shares the LCD's SPI bus (notes/spike.md 20).
 
 **A crash or a hang restarts the board** (since delivery 35): the chip's
 watchdog, and a crash handler over the card library's (which locked the

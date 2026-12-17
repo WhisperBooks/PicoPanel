@@ -16,7 +16,15 @@
    nothing; in DRAW core 1 draws the whole picture again and again, in
    strips of STRIP_ROWS lines into two buffers in turn, and DMA sends
    each strip over SPI while the next is drawn. No framebuffer: the
-   strips are 60 KB, so the Pico 2 W (520 KB, no PSRAM) has room. */
+   strips are 60 KB, so the Pico 2 W (520 KB, no PSRAM) has room.
+
+   THE CARD SHARES THE SPI (delivery 47): the card slot is on SPI1 too
+   (card.c), so each strip is sent on its own - the bus taken
+   (card_bus_take), the LCD's clock set, the panel's window set to the
+   strip's rows, the strip sent, the panel deselected, the bus given back
+   with the card's clock - and the card may move a block between two
+   strips. Core 1 also reads the card ahead for a stream, as the
+   Presto's does (card_core1_step). */
 
 #include <stdio.h>
 #include <string.h>
@@ -29,6 +37,9 @@
 
 #include "screen.h"
 #include "font8x8.h"
+#if CARD
+#include "card.h"
+#endif
 #include "splash_restouch.h"
 
 /* The panel's width in pixels (landscape). */
@@ -86,6 +97,11 @@ static uint16_t strips[2][PANEL_W * STRIP_ROWS] __attribute__((aligned(4)));
 static uint dma_ch;
 /* The SPI speed the SDK gave, in Hz. */
 static uint spi_hz;
+/* The LCD's clock as set up (SSPCPSR), set again at each take of the
+   bus. */
+static uint32_t lcd_cpsr;
+/* The LCD's clock and format as set up (SSPCR0). */
+static uint32_t lcd_cr0;
 /* The screen's name with its SPI speed, for screen_name(). */
 static char name_text[64];
 
@@ -151,6 +167,33 @@ static char labels_now[2][SCREEN_LABEL_LEN];
 
 /* ---- the panel (core 1) -------------------------------------------------- */
 
+/* Takes the SPI for the LCD (the card's too, delivery 47) and sets the
+   LCD's clock on it. */
+static void bus_take(void) {
+#if CARD
+    card_bus_take();
+#endif
+    spi_hw_t *hw = spi_get_hw(LCD_SPI);
+    uint32_t enabled = hw->cr1 & SPI_SSPCR1_SSE_BITS;
+    hw_clear_bits(&hw->cr1, SPI_SSPCR1_SSE_BITS);
+    hw->cpsr = lcd_cpsr;
+    hw->cr0 = lcd_cr0;
+    hw_set_bits(&hw->cr1, enabled);
+}
+
+/* Gives the SPI back: the bus idle, what came back thrown away (the
+   card must find the receive FIFO empty), the card's clock put back. */
+static void bus_give(void) {
+    while (spi_is_busy(LCD_SPI))
+        tight_loop_contents();
+    while (spi_is_readable(LCD_SPI))
+        (void)spi_get_hw(LCD_SPI)->dr;
+    spi_get_hw(LCD_SPI)->icr = SPI_SSPICR_RORIC_BITS;
+#if CARD
+    card_bus_give();
+#endif
+}
+
 /* Sends the panel a command: one byte, DC low. */
 static void lcd_command(uint8_t cmd) {
     gpio_put(PIN_DC, 0);
@@ -200,8 +243,13 @@ static bool screen_setup(void) {
     gpio_put(PIN_BL, 0);
     gpio_put(PIN_DC, 1);
 
+#if CARD
+    card_bus_take();                     /* the card's driver may not have set the SPI up yet */
+#endif
     spi_hz = spi_init(LCD_SPI, LCD_SPI_HZ);
     spi_set_format(LCD_SPI, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
+    lcd_cpsr = spi_get_hw(LCD_SPI)->cpsr;
+    lcd_cr0 = spi_get_hw(LCD_SPI)->cr0;
     gpio_set_function(PIN_CLK, GPIO_FUNC_SPI);
     gpio_set_function(PIN_MOSI, GPIO_FUNC_SPI);
     snprintf(name_text, sizeof name_text, "ResTouch 3.5 480 x 320 (ILI9488, SPI at %u.%u MHz)",
@@ -230,6 +278,7 @@ static bool screen_setup(void) {
     lcd_command_data(0xB6, 2, (const uint8_t[]){0x00, 0x02});     /* scan: landscape */
     lcd_command_data(0x36, 1, (const uint8_t[]){0x28});           /* MADCTL: MV, RGB */
     sleep_ms(20);
+    bus_give();
     return true;
 }
 
@@ -412,16 +461,35 @@ static void wait_dma(void) {
     dma_channel_wait_for_finish_blocking(dma_ch);
 }
 
-/* Draws and sends a whole picture: the panel's window set to all of it,
-   then strip after strip - each drawn while the one before goes out by
-   DMA. */
-static void send_picture(bool band, uint32_t n) {
+/* Starts sending a strip (its first picture row top): the bus taken,
+   the panel's window set to the strip's rows, the pixels started by DMA
+   (c: the DMA's set-up). */
+static void strip_start(const uint16_t *strip, int top, const dma_channel_config *c) {
+    int bottom = top + STRIP_ROWS - 1;
+    bus_take();
     lcd_command_data(0x2A, 4, (const uint8_t[]){0x00, 0x00, (PANEL_W - 1) >> 8, (PANEL_W - 1) & 0xFF});
-    lcd_command_data(0x2B, 4, (const uint8_t[]){0x00, 0x00, (PANEL_H - 1) >> 8, (PANEL_H - 1) & 0xFF});
+    lcd_command_data(0x2B, 4, (const uint8_t[]){(uint8_t)(top >> 8), (uint8_t)(top & 0xFF),
+                                                (uint8_t)(bottom >> 8), (uint8_t)(bottom & 0xFF)});
     lcd_command(0x2C);                   /* memory write: the pixels follow */
     gpio_put(PIN_DC, 1);
     gpio_put(PIN_CS, 0);
+    dma_channel_configure(dma_ch, c, &spi_get_hw(LCD_SPI)->dr, strip, sizeof strips[0], true);
+}
 
+/* Ends a strip started: its DMA done, the panel deselected, the bus
+   given back. */
+static void strip_end(void) {
+    wait_dma();
+    while (spi_is_busy(LCD_SPI))
+        tight_loop_contents();
+    gpio_put(PIN_CS, 1);
+    bus_give();
+}
+
+/* Draws and sends a whole picture, strip after strip - each drawn while
+   the one before goes out by DMA, each sent on its own so the card may
+   use the bus between two (delivery 47). */
+static void send_picture(bool band, uint32_t n) {
     dma_channel_config c = dma_channel_get_default_config(dma_ch);
     channel_config_set_transfer_data_size(&c, DMA_SIZE_8);
     channel_config_set_read_increment(&c, true);
@@ -430,17 +498,11 @@ static void send_picture(bool band, uint32_t n) {
     for (int i = 0; i < STRIPS; i++) {
         uint16_t *strip = strips[i & 1];
         draw_strip(strip, i * STRIP_ROWS, band, n, &splash_code);   /* the other one is going out */
-        wait_dma();
-        dma_channel_configure(dma_ch, &c, &spi_get_hw(LCD_SPI)->dr, strip,
-                              sizeof strips[0], true);
+        if (i > 0)
+            strip_end();
+        strip_start(strip, i * STRIP_ROWS, &c);
     }
-    wait_dma();
-    while (spi_is_busy(LCD_SPI))
-        tight_loop_contents();
-    gpio_put(PIN_CS, 1);
-    while (spi_is_readable(LCD_SPI))     /* what came back: thrown away */
-        (void)spi_get_hw(LCD_SPI)->dr;
-    spi_get_hw(LCD_SPI)->icr = SPI_SSPICR_RORIC_BITS;
+    strip_end();
     frames_fed = frames_fed + 1u;
 }
 
@@ -475,8 +537,10 @@ static void do_ask(uint32_t *n) {
     __sev();
 }
 
-/* Core 1: sets the panel up, says so to core 0, then does its asks and,
-   in DRAW, draws and sends picture after picture. */
+/* Core 1: sets the panel up, says so to core 0, then does its asks,
+   reads the card ahead for core 0 when a stream is going (delivery 47,
+   as the Presto's) and, in DRAW, draws and sends picture after
+   picture. */
 static void core1_main(void) {
     uint32_t n = 0;
     core1_at = CORE1_AT_START;
@@ -490,11 +554,16 @@ static void core1_main(void) {
             core1_at = CORE1_AT_ASK;
             do_ask(&n);
         }
+        bool worked = false;
+#if CARD
+        core1_at = CORE1_AT_CARD;
+        worked = card_core1_step();      /* the card read ahead (card.h) */
+#endif
         if (mode_now == SCREEN_DRAW) {
             core1_at = CORE1_AT_DRAW;
             send_picture(true, n++);
             frames_drawn = frames_drawn + 1u;
-        } else {
+        } else if (!worked) {
             core1_at = CORE1_AT_WAIT;
             __wfe();                     /* woken by core 0 */
         }
