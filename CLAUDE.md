@@ -132,7 +132,9 @@ HANDOVER (2026-12-16 23:33, the owner: "Session handover time") - read
 this first; the delivery log below has each step's why.
 
 THE STATE AT 23:42 (delivery 33 the last - this handover put right;
-build 32 on the Presto, seen at 23:41 - its clock fits, NTP works):
+build 32 on the Presto, seen at 23:41 - its clock fits, NTP works).
+2026-12-17 10:11 (delivery 34, notes only): THE MORNING'S COMPARISON -
+builds 17 - 32 cleared (NEXT 1 done; spike.md 10's end):
 - The Presto serves epubunum books from its card over link 2 (paired with
   the SHIELD - pairings on the card), shows a splash with a status line
   until the WiFi is joined (and rejoins, never gives up), a status
@@ -158,6 +160,11 @@ THE SPEED QUESTION (notes/spike.md 10 - its end has tonight's table):
   -> PC 1.15, the same evening). From memory to the PC: 1.9 at midday,
   1.33 - 1.6 tonight - THE SAME FIRMWARE (build 11, rebuilt) A QUARTER
   SLOWER AT NIGHT. Builds 12 - 16 cost nothing.
+- 2026-12-17 09:28 - 10:10, by the router: 32, 11, 32 back to back -
+  medians 1.5, 1.75, 1.7. BUILDS 17 - 32 COST NOTHING; 32's first run
+  was a slow spell (twenty minutes moved the WiFi 10 - 25 %). 11 about
+  1.75 this morning against 1.9 yesterday noon. The evening's slow
+  books were the evening.
 - FOUND: LWIP_NETIF_TX_SINGLE_PBUF 1 makes every tcp_write copy into
   lwIP's 48 KB heap whatever its flags - delivery 19's "no copy" did
   nothing; my "copied twice" and "a bigger window is cheap" were wrong.
@@ -171,17 +178,17 @@ THE SPEED QUESTION (notes/spike.md 10 - its end has tonight's table):
   compete in the chip).
 
 NEXT (the owner set himself a reminder for noon 2026-12-17):
-1. Noon, by the router, the four-mode loop (his PowerShell foreach -
-   notes/spike.md 10): build 11's saved .uf2, then the current build
-   (32 - on the Presto at 23:41; 32's change from 30 is the screen's top
-   line only), back to back. 11 near 1.9 again = the evening was the
-   cause; the current build like 11 = 17 - 32 cost nothing.
+1. DONE 2026-12-17 09:28 - 10:10 (delivery 34): 32, 11, 32 by the
+   router - 17 - 32 cost nothing (spike.md 10's end). The ResTouch's
+   build 9 as a day-to-day control was offered, not run.
 2. The no-copy build (-DSPEEDTEST_NO_COPY=ON, its own folder): the loop
-   and a book, /grab and /log at the end. If it holds, the send window
+   and a book, /grab and /log at the end - ROUND THE CURRENT BUILD (32,
+   no-copy, 32), as the morning showed. If it holds, the send window
    (TCP_SND_BUF, 23 KB) can grow towards the card's 128 KB ring.
+   After a loop: /1/still, then /grab (spike.md 14).
 3. Then, offered and waiting: the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13 - delivery 34); the signal meter (bars by
+   phone (notes/spike.md 13 - delivery 35); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -777,4 +784,18 @@ notes/spike.md (13), CLAUDE.md, version.h (33).
   checked, not trusted; the WiFi setup renumbered 34.
 - SEEN HERE: GitHub's head fetched - its files the same as delivery 32's.
 
-Last number used: 33
+Delivery 34 (on top of 33): THE MORNING'S COMPARISON - notes only.
+Files: notes/spike.md (10: this morning's table; 13: the WiFi setup
+renumbered 35; 14: a grab after a loop), CLAUDE.md, version.h (34).
+- WHY (the owner 2026-12-17 09:28 - 10:11): the four-mode loop by the
+  router - build 32, build 11's saved .uf2, build 32 again - with /log
+  for both 32 runs; "grab is pointless owing to where test ends (result
+  = garbled grab)"; an old screen.bmp taken for a new grab.
+- IN SHORT: medians 1.5, 1.75, 1.7 - 17 - 32 cost nothing; 32's first
+  run was a slow spell. A /grab during a timing is turned away (one
+  connection at a time); the loop leaves the screen redrawing half -
+  /1/still first, then /grab with -f and a new name (checked in
+  main.c's on_accept and presto_screen.c; seen on the Presto 09:44).
+- SEEN HERE: nothing to build but the version (the code is 32's).
+
+Last number used: 34

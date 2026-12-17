@@ -757,6 +757,37 @@ from the PC, MB/s; build 11 rebuilt from git's build 5 and deliveries
 - LESSON: compare builds back to back in one sitting - the hour moves
   the WiFi by a quarter.
 
+THIS MORNING'S COMPARISON - 17 - 32 CLEARED (the owner 2026-12-17 09:28
+- 10:10, the Presto by the router, the memory test /64/MODE from the PC
+by the loop, three rounds each, MB/s, curl's; medians of the three, the
+best in brackets):
+
+| Build, time (rssi) | off | still | draw | half |
+|---|---|---|---|---|
+| 32, 09:28 - 09:37 (-28 to -36) | 1.61 (1.64) | 1.56 (1.57) | 1.34 (1.49) | 1.42 (1.50) |
+| 11, ~09:46 - 09:57 (not seen) | 1.71 (1.79) | 1.74 (1.76) | 1.81 (1.84) | 1.76 (1.90) |
+| 32, 10:02 - 10:10 (-27 to -30) | 1.67 (1.71) | 1.71 (1.88) | 1.66 (1.81) | 1.70 (1.73) |
+
+- BUILDS 17 - 32 COST NOTHING THAT CAN BE MEASURED: 32's second run is
+  11's within the scatter. 32's first run, 10 - 25 % under 11, was a
+  slow spell - TWENTY MINUTES MOVED THE WIFI as much as a firmware
+  might. Two runs of the current build round the old one (32, 11, 32)
+  are what tell.
+- Draw: 32 redraws about 880 pictures/s in draw and 850 in half (its
+  log); its draw median 1.66 against 11's 1.81 is inside the scatter
+  (32's best draw 1.81). Not chased.
+- One run in 36 was bad (32's second off: 59.96 s, 1.12, rssi -27) -
+  what the best of three is for.
+- The morning against yesterday's noon: 11 about 1.75 now against 1.9
+  then. The house's WiFi moves through the day; only runs in one
+  sitting compare.
+- Build 11 has no /log: its rssi is not seen (the same spot as 32's).
+- So the evening's book at 1.11 - 1.20 against 16's 1.61 was the
+  evening, not 17 - 28. Next: the no-copy build (10's delivery 25),
+  the same way - round the current build.
+- A /grab during the loop is turned away (one connection at a time on
+  port 8000) - see 14.
+
 ## 11. OTP - an optional enhancement for the very end (the owner 2026-12-16 17:12)
 
 "leave OTP for the very end as an optional enhancement". The RP2350 has
@@ -838,8 +869,8 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 34 (19 went to the
-sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover
+POSIX rule for clock.c (15). Proposed as delivery 35 (19 went to the
+sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
 to scan.
@@ -905,6 +936,21 @@ totals and the graph's every column ("12.3r" = resent in that column):
 Lines printed while /log is sent wait for the next /log. Checked on the
 PC: before the ring wraps, all of it; after 32 KB of lines, the last
 8160 bytes - whole lines, ending with the newest.
+
+AFTER A TIMING LOOP (2026-12-17 09:35 - 09:44): port 8000 answers one
+connection at a time, so a /grab while a timing runs is reset - with
+-s curl says nothing and leaves an old screen.bmp as it was (last
+night's picture taken for this morning's). And the loop ends in half,
+so the screen is still being redrawn (the test pattern) - a grab then
+is garbled. After the loop, one small timing puts the screen back to
+still with the result on it, then the grab - -f and no -s, a new name
+each time, so a refusal shows and nothing old is mistaken:
+
+    curl.exe -s -o NUL http://PRESTO:8000/1/still
+    curl.exe -f -o "screen-$(Get-Date -f HHmmss).bmp" http://PRESTO:8000/grab
+
+Seen on the Presto (09:44): the status screen with "1 MB 1.75 MB/s".
+A 1 MB timing is too short to mean anything (TCP not up to speed).
 
 DELIVERY 29 - /reset (the owner 22:05: "a /reset endpoint would be
 useful as well to reboot the thing when needed rather than having to go
