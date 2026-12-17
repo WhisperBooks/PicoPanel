@@ -788,6 +788,31 @@ best in brackets):
 - A /grab during the loop is turned away (one connection at a time on
   port 8000) - see 14.
 
+THIS MORNING'S BOOKS (the owner 2026-12-17, build 32, the Presto by
+the router, Order of the Phoenix - the 797 MB book - to the SHIELD;
+/log):
+
+| Start, screen | Book | Resends | Columns mostly | Memory beside it |
+|---|---|---|---|---|
+| 10:14, HALF (left from the loop) | 624 s, 1.34 MB/s | 38 | 1.3 - 1.55 | /64/still 1.73 (10:25) |
+| 10:47, STILL (/1/still first) | 563 s, 1.49 MB/s | 5 | 1.45 - 1.65 | (the 1 MB runs say nothing) |
+
+- THE SCREEN'S DRAWING LIKELY COST THE FIRST BOOK: in half, core 1
+  draws a whole picture (850 a second) between every card read-ahead
+  step (presto_screen.c's loop); the smooth stretches ran about a tenth
+  lower, and it had far more resends. One run each. A book is timed
+  in STILL from now on (/1/still before it).
+- The card path against memory: 1.49 against 1.73, about 14 % - as
+  last night (1.15 against 1.33). The ring: the card waiting for the
+  WiFi 188 s of 563, the WiFi for the card 0.0 s - the card is never
+  the limit; the sending is.
+- AN ACCIDENT, KEPT (10:40 - 10:41:28): a /64/still started by mistake
+  during a book and stopped by Ctrl-C ("dropped (lwIP error -14) after
+  13869141 bytes") - for those 90 s lwIP was short of memory 8892
+  times (the graph's first magenta, "m"), the book's columns down to
+  0.0 - 0.2. Two sends copying into lwIP's one 48 KB heap (TX_SINGLE_
+  PBUF, delivery 25's finding) run it dry: the no-copy build's case.
+
 ## 11. OTP - an optional enhancement for the very end (the owner 2026-12-16 17:12)
 
 "leave OTP for the very end as an optional enhancement". The RP2350 has
@@ -869,8 +894,8 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 35 (19 went to the
-sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison
+POSIX rule for clock.c (15). Proposed as delivery 38 (19 went to the
+sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
 to scan.
@@ -1011,3 +1036,146 @@ only its seconds since power-on.
   ("sending <book>" had lost its 30th).
 - Not used yet for anything that acts on the time (parental controls:
   "it needs some thought" - notes/handoff-fpcBookManager.md 3).
+
+
+## 16. A crash, a hang, a reader gone (delivery 35, the owner 2026-12-17 10:49 - 11:13)
+
+WHAT HAPPENED (the owner, /log, build 32):
+- "PicoPanel doesn't respond to a Cancel properly": a Cancel on the
+  SHIELD, then the same book asked again at once - "another book is
+  being sent" (the panel's 503: link.c's do_book, the card's one
+  stream busy). The /log (10:41 - 10:43): the panel DID see the Cancel
+  ("stopped by the reader after 125002280 of 836614532 bytes" at
+  10:41:48); then the reader read pieces of the book (10:42:02 - 08:
+  its end, 512 KB blocks) and at 10:42:18 began a send FROM 68549920
+  to the end, which ran until the owner's /reset at 10:43:38. A 503 at
+  that time was that send in the way.
+- A clean run (11:02 - 11:03): the book started 11:02:27, Cancel,
+  "stopped by the reader" at 11:02:57, the book asked again 11:03:08 -
+  taken. So: AFTER A CANCEL THE PANEL LETS GO; asked again at once,
+  before the reader's own close has come, it is refused.
+- Then THE READER DOWNLOADED WITHOUT SHOWING IT: the 11:03:08 send ran
+  (no end line), and the SHIELD showed no Download for the book - it
+  was in the reader's downloading list (epubunum's uStreamBook.pas:
+  "it is being downloaded already"). The 10:42:18 send from 68.5 MB
+  was likely the same - a fetch of the reader's own, out of sight.
+  For epubunum's session: notes/handoff-epubunum.md.
+- The owner reloaded the reader mid-book (about 11:07). After that THE
+  PRESTO WAS GONE: /log not answered on port 8000, ping "Destination
+  host unreachable" from the PC (no answer on the WiFi at all), the
+  screen BLACK - the panel's feed stopped too, so core 1 had stopped,
+  not only core 0. A power cut brought it back - and took the log.
+  What crashed or hung is NOT KNOWN.
+
+WHAT WAS FOUND IN THE CODE (here, not on the board):
+- The vendored card library's crash.c (lib/no-OS-FatFS-SD-SDIO-SPI-
+  RPi-Pico) defines isr_hardfault: it notes the crash in its own SRAM
+  record (never read - its crash_handler_init is not called) and then
+  executes a breakpoint. With no debugger, a breakpoint in the
+  HardFault handler LOCKS THE CORE UP - no restart, ever. So on the
+  Presto any crash (a fault, a panic, a failed assert - all end in a
+  HardFault) was a dead board with nothing said. A crash of core 1's in
+  the card read would also hang core 0 the next time it stops a stream
+  (card_stream_stop waits for core 1's read to end). Fits what was
+  seen; not proved.
+- Nothing gave up on a silent reader: lwIP has no time limit on a
+  connection whose other end stops acknowledging (a phone reloaded,
+  asleep, out of reach) - the link's send held the card's one stream,
+  and port 8000's one connection could be held the same way.
+
+DELIVERY 35 - WHAT CHANGED:
+- A CRASH RESTARTS THE BOARD (main.c's crash_isr, put into the vector
+  table in SRAM over the library's at the start - the vendored code not
+  touched): where it was (the core, pc, lr, the CFSR's cause bits) into
+  the watchdog's scratch registers 0 - 3, then a watchdog restart.
+- THE WATCHDOG (8 s): fed by core 0's main loop and its WiFi-joining
+  loops - only while core 1 goes round its loop (a count core 0 looks
+  at; an idle core 1 woken each 100 ms so it counts). Core 1 still for
+  3 s, or the main loop stopped for 8 s: the board restarts.
+- BOTH KEEP THE LOG (a watchdog restart, as /reset), and the first line
+  after says why:
+      ---- restarted by /reset - the lines above kept ----
+      ---- restarted after A CRASH on core 1: pc 0x..., lr 0x..., cfsr 0x... (core 0 at ..., core 1 at ...) - the lines above kept ----
+      ---- restarted by the watchdog: CORE 1 STOPPED at reading the card (core 0 at ...) - ...
+      ---- restarted by the watchdog: THE MAIN LOOP STOPPED at lwIP (the answers) (core 1 at ...) - ...
+  "at": where each core was, kept in SRAM a restart leaves alone -
+  core 0: starting, lwIP (the answers - the link's and port 8000's run
+  in there), the clock, the WiFi check, a card read, the link's round,
+  /N/card's pump, giving up a connection; core 1: starting, an ask,
+  reading the card, drawing, waiting. A pc is looked up in the build's
+  speedtest.elf.map (or arm-none-eabi-addr2line -e speedtest.elf
+  0x...) - keep the build that crashed.
+- GIVEN UP AFTER 30 S: a link connection with nothing come in or
+  acknowledged for 30 s is aborted and the card's stream freed - a book
+  ends with "link: <book> given up - nothing acknowledged for 30 s after
+  N of M bytes" and the screen's "stopped at"; port 8000's one
+  connection the same ("port 8000: nothing came or was acknowledged for
+  30 s - given up after N bytes"), unless it is waiting on the board (a
+  card read, a pairing - nothing unacknowledged).
+- REFUSALS SAID: "link: refused 503 (another book is being sent - try
+  again): GET /book from <reader>", and for a book asked while the
+  stream is busy, what holds it: "link: busy sending <book> to
+  <address>: N of M bytes acknowledged, the last T ms ago". Never the
+  request's query (a link-1 token can be in it - checked on the PC: the
+  path only).
+- A start that cannot go on after the watchdog has begun ("WiFi chip
+  did not start", "port 8000 could not be taken") now restarts every
+  8 s, the log kept, rather than sitting still.
+
+TO SEE ON THE BOARD: a book, then the reader reloaded mid-book - the
+board restarts by itself or carries on, and /log says which and where;
+a Cancel and an at-once retry - the 503 now in the log with what held
+the stream; a reader switched off mid-book - "given up" 30 s later.
+
+BUILD 35 ON THE PRESTO (the owner 2026-12-17 11:34 - 11:39, AT THE DESK
+- a test of what happens, not a timing: -67 dBm, blocks at 0.5 - 0.7
+MB/s; the panel's /log and the SHIELD's debug log side by side, the
+SHIELD's clock about 2 s behind the panel's):
+- 11:35:50 the reader resumed Order of the Phoenix from its .part (from
+  165791760); at 11:36:13 "stopped by the reader after 10345560 bytes" -
+  the reader closed (its log begins anew at 11:37:05). THE CASE THAT
+  KILLED BUILD 32 THIS MORNING; build 35 said so and carried on. Once -
+  not proof that the crash is gone.
+- THE REFUSAL EXPLAINED: the reader, started again, began preparing
+  Half-Blood Prince in the background ("prep: preparing ...",
+  11:37:21.443 - 512 KB block reads from the panel), and 0.1 s later
+  the owner's Download of Order of the Phoenix asked from 176137320
+  (its .part). The panel: "busy sending Half-Blood_Prince.epub to
+  <the SHIELD>: 24820 of 333972 bytes acknowledged, the last 55 ms
+  ago" - "refused 503". The SHIELD: "Not downloaded - another book is
+  being sent - try again", and it did not try again; the blocks went
+  on until 11:37:39, then the panel had nothing to do ("Panel is doing
+  nothing"). THE PANEL'S ONE STREAM AGAINST THE READER'S OWN READING -
+  the block in the way had half a second left.
+
+DELIVERY 36 - A BOOK HELD FOR THE STREAM: a /book asked while the
+card's stream is busy is no longer refused at once - its query is
+kept, and link_poll sends it as soon as the stream is free ("link: the
+card's stream free after N ms held - the book asked is sent"), or
+answers the 503 after 5 s ("link: held 5 s - the card's stream still
+busy"). A download pressed during the reader's block reads now waits
+for the block (under a second) and goes. THE OTHER WAY ROUND IS NOT
+MENDED: block reads during a long download are each held 5 s and then
+refused - two streams from the card at once (two files, core 1 reading
+for both) would be the change, larger. The reader retrying a 503 is
+asked of epubunum (notes/handoff-epubunum.md).
+
+BUILD 36 ON THE PRESTO (the owner 2026-12-17 11:46 - 11:48, the desk,
+-64 dBm; both logs, the SHIELD's clock 1 - 2 s behind):
+- 11:47:10 the Download (Order of the Phoenix, from its .part at
+  176137320) began; at once the reader's background preparation asked
+  a block of Philosopher's Stone - "held up to 5 s", the line naming
+  the download in the way.
+- The owner pressed Cancel (SHIELD 11:47:12.8); the panel: "stopped by
+  the reader after 4740620 bytes" at 11:47:14, then "the card's stream
+  free after 4593 ms held - the book asked is sent", and the blocks
+  went on. THE HOLD WORKED - with 0.4 s to spare: without the Cancel,
+  that block would have been refused at 5 s (the case not mended).
+- THE READER TOOK 60 S TO FINISH ITS CANCEL: "not downloaded -
+  cancelled (the fetching stopped 60.1 s after Cancel)" at 11:48:12.9,
+  though the panel had closed its side about a second after the Cancel
+  (aborted - the book not all acknowledged, delivery 19). For that
+  minute the book had no Download in the reader's menu (the owner's
+  photo at 11:48:11: "Cover of this book" alone) - THE "NO DOWNLOAD
+  OPTION" OF THIS MORNING: the reader's downloading list, held until
+  its fetching ends. For epubunum: notes/handoff-epubunum.md 4.

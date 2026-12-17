@@ -91,6 +91,10 @@ static char name_text[64];
 
 /* Whole pictures drawn by core 1 since the start (DRAW). */
 static volatile uint32_t frames_drawn;
+/* Times core 1 has gone round its loop (screen.h, delivery 35). */
+static volatile uint32_t core1_beats;
+/* Where core 1 is (CORE1_AT_*), kept over a watchdog restart. */
+static volatile uint32_t __uninitialized_ram(core1_at);
 /* Whole pictures sent to the panel since the start. */
 static volatile uint32_t frames_fed;
 
@@ -475,17 +479,23 @@ static void do_ask(uint32_t *n) {
    in DRAW, draws and sends picture after picture. */
 static void core1_main(void) {
     uint32_t n = 0;
+    core1_at = CORE1_AT_START;
     bool ok = screen_setup();
     multicore_fifo_push_blocking(ok ? 1u : 0u);
     if (!ok)
         return;
     for (;;) {
-        if (asked_gen != done_gen)
+        core1_beats = core1_beats + 1u;  /* watched by core 0 (delivery 35) */
+        if (asked_gen != done_gen) {
+            core1_at = CORE1_AT_ASK;
             do_ask(&n);
+        }
         if (mode_now == SCREEN_DRAW) {
+            core1_at = CORE1_AT_DRAW;
             send_picture(true, n++);
             frames_drawn = frames_drawn + 1u;
         } else {
+            core1_at = CORE1_AT_WAIT;
             __wfe();                     /* woken by core 0 */
         }
     }
@@ -661,6 +671,16 @@ const char *screen_name(void) {
 /* The pictures drawn so far (screen.h). */
 uint32_t screen_frames_drawn(void) {
     return frames_drawn;
+}
+
+/* Core 1's times round its loop (screen.h). */
+uint32_t screen_core1_beats(void) {
+    return core1_beats;
+}
+
+/* Where core 1 is, or was before a watchdog restart (screen.h). */
+uint32_t screen_core1_at(void) {
+    return core1_at;
 }
 
 /* The pictures sent so far (screen.h). */

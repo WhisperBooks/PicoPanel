@@ -53,6 +53,15 @@
 #define ANSWER_MAX 2048
 /* A pairing step given up after this long, in ms. */
 #define STEP_TIMEOUT_MS 10000
+/* A connection with nothing come in or acknowledged for this long is
+   given up, in ms (delivery 35: a reader gone without a word - reloaded,
+   asleep, out of reach - held the card's one stream for good). */
+#define STALL_MS 30000u
+/* A book asked while the card's stream is busy is held this long for it
+   before the 503, in ms (delivery 36: the reader's background reading of
+   one book - 512 KB blocks, under a second each - refused a download
+   pressed at the same moment). */
+#define BOOK_HOLD_MS 5000u
 /* A code is good for this long after the reader was asked (the link's
    5 minutes). */
 #define CODE_MINUTES 5
@@ -142,6 +151,13 @@ typedef struct {
     size_t head_len;
     /* When the book's progress was last told, in ms. */
     uint32_t told_ms;
+    /* When bytes last came in or were acknowledged, in ms (STALL_MS). */
+    uint32_t moved_ms;
+    /* A /book held for the card's stream (BOOK_HOLD_MS): its query,
+       malloc'd; NULL when none is held. */
+    char *held_query;
+    /* When it was held, in ms. */
+    uint32_t held_ms;
 } lconn_t;
 
 /* The Presto's id (a UUID, made once and kept on the card). */
@@ -655,11 +671,13 @@ static void free_conn(lconn_t *c) {
     if (c->book)
         card_stream_stop();
     free(c->out);
+    free(c->held_query);
     memset(c, 0, sizeof *c);
 }
 
-/* Closes a connection. Returns ERR_ABRT when it had to be aborted. */
-static err_t close_conn(lconn_t *c) {
+/* Closes a connection - aborted when abort_it (given up: its other end
+   may never answer a close). Returns ERR_ABRT when it was aborted. */
+static err_t end_conn(lconn_t *c, bool abort_it) {
     err_t r = ERR_OK;
     struct tcp_pcb *pcb = c->pcb;
     /* a book not all acknowledged: lwIP may still hold its bytes,
@@ -672,13 +690,19 @@ static err_t close_conn(lconn_t *c) {
         tcp_recv(pcb, NULL);
         tcp_sent(pcb, NULL);
         tcp_err(pcb, NULL);
-        if (book_unsent || tcp_close(pcb) != ERR_OK) {
+        if (abort_it || book_unsent || tcp_close(pcb) != ERR_OK) {
             tcp_abort(pcb);
             r = ERR_ABRT;
         }
     }
     free_conn(c);
     return r;
+}
+
+/* Closes a connection (end_conn, not given up). Returns ERR_ABRT when
+   it had to be aborted. */
+static err_t close_conn(lconn_t *c) {
+    return end_conn(c, false);
 }
 
 /* Gives lwIP what it takes of the answer: its text, then the book from
@@ -753,8 +777,29 @@ static err_t answer(lconn_t *c, int status, const char *reason, const char *type
     return pump(c);
 }
 
-/* Sends {"ok":false,"error":why} with status. */
+/* The request's method and path into out (cap bytes) - never its query,
+   which may carry a link-1 token (CLAUDE.md: secrets never logged). */
+static void req_path(const lconn_t *c, char *out, size_t cap) {
+    size_t n = 0;
+    for (size_t i = 0; i < c->len && n + 1 < cap; i++) {
+        char ch = c->req[i];
+        if (ch == '?' || ch == '\r' || ch == '\n')
+            break;
+        if (ch == ' ' && n > 0 && strchr(out, ' ') != NULL)
+            break;                       /* the end of the path */
+        out[n++] = (ch >= 32 && ch < 127) ? ch : '.';
+        out[n] = '\0';
+    }
+    out[n] = '\0';
+}
+
+/* Sends {"ok":false,"error":why} with status - and says so on the serial
+   port and in the log (delivery 35: a refusal left no line). */
 static err_t answer_error(lconn_t *c, int status, const char *reason, const char *why) {
+    char what[80];
+    req_path(c, what, sizeof what);
+    printf("link: refused %d (%s): %s from %s\n", status, why, what,
+           c->pcb ? ipaddr_ntoa(&c->pcb->remote_ip) : "?");
     text_t b = {0};
     text_add(&b, "{\"ok\":false,\"error\":", 20);
     text_json(&b, why);
@@ -836,8 +881,32 @@ static err_t do_book(lconn_t *c, const char *query) {
     int i = card_find_book(path);
     if (i < 0)
         return answer_error(c, 404, "Not Found", "no such book");
-    if (card_stream_busy())
-        return answer_error(c, 503, "Service Unavailable", "another book is being sent - try again");
+    if (card_stream_busy()) {
+        /* held for the stream (delivery 36): link_poll sends it when the
+           stream is free, or refuses it after BOOK_HOLD_MS; what holds
+           the stream said (delivery 35) - acknowledged lately or still,
+           and to whom */
+        query_value(query, "offset", num, sizeof num);
+        printf("link: asked for %s from %s while the card's stream is busy - held up to %u s\n", path,
+               num[0] ? num : "0", BOOK_HOLD_MS / 1000u);
+        for (int j = 0; j < CONNS_MAX; j++) {
+            const lconn_t *o = &conns[j];
+            if (o->pcb && o->book) {
+                uint64_t have = o->acked > o->head_len ? o->acked - o->head_len : 0;
+                printf("link: busy sending %s to %s: %llu of %llu bytes acknowledged, the last %lu ms ago\n",
+                       o->book_path, ipaddr_ntoa(&o->pcb->remote_ip), (unsigned long long)have,
+                       (unsigned long long)o->body_total, (unsigned long)(now_ms() - o->moved_ms));
+            }
+        }
+        size_t qn = strlen(query) + 1;
+        c->held_query = malloc(qn);
+        if (!c->held_query)
+            return answer_error(c, 503, "Service Unavailable", "another book is being sent - try again");
+        memcpy(c->held_query, query, qn);
+        c->held_ms = now_ms();
+        c->answered = true;              /* more bytes of the request are not looked at */
+        return ERR_OK;
+    }
     const card_book_t *k = card_book(i);
     query_value(query, "offset", num, sizeof num);
     uint64_t offset = strtoull(num, NULL, 10);
@@ -937,6 +1006,7 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
     (void)pcb;
     lconn_t *c = arg;
     c->acked += len;
+    c->moved_ms = now_ms();
     if (c->book)                         /* the card's buffers the reader has */
         card_stream_acked(c->acked > c->head_len ? c->acked - c->head_len : 0);
     if (!c->out && (!c->book || c->body_queued >= c->body_total)) {
@@ -985,6 +1055,7 @@ static err_t on_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) 
         pbuf_free(p);
         return ERR_OK;
     }
+    c->moved_ms = now_ms();
     if (!c->answered) {
         size_t room = sizeof c->req - 1 - c->len;
         size_t take = p->tot_len < room ? p->tot_len : room;
@@ -1022,6 +1093,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
             lconn_t *c = &conns[i];
             memset(c, 0, sizeof *c);
             c->pcb = pcb;
+            c->moved_ms = now_ms();
             tcp_arg(pcb, c);
             tcp_recv(pcb, on_recv);
             tcp_sent(pcb, on_sent);
@@ -1373,6 +1445,39 @@ void link_poll(void) {
     }
     for (int i = 0; i < CONNS_MAX; i++) {
         lconn_t *c = &conns[i];
+        /* nothing in or acknowledged for STALL_MS: given up, the card's
+           stream freed (delivery 35) */
+        if (c->pcb && now_ms() - c->moved_ms >= STALL_MS) {
+            if (c->book) {
+                book_ended_early(c, "given up - nothing acknowledged for 30 s");
+            } else {
+                char what[80];
+                req_path(c, what, sizeof what);
+                printf("link: a connection from %s given up - nothing for 30 s (%s)\n",
+                       ipaddr_ntoa(&c->pcb->remote_ip), what[0] ? what : "no request");
+            }
+            end_conn(c, true);
+            continue;
+        }
+        /* a /book held for the card's stream (delivery 36): sent once the
+           stream is free, refused after BOOK_HOLD_MS */
+        if (c->pcb && c->held_query) {
+            uint32_t held = now_ms() - c->held_ms;
+            if (!card_stream_busy()) {
+                char *q = c->held_query;
+                c->held_query = NULL;
+                printf("link: the card's stream free after %lu ms held - the book asked is sent\n",
+                       (unsigned long)held);
+                do_book(c, q);
+                free(q);
+            } else if (held >= BOOK_HOLD_MS) {
+                free(c->held_query);
+                c->held_query = NULL;
+                printf("link: held %u s - the card's stream still busy\n", BOOK_HOLD_MS / 1000u);
+                answer_error(c, 503, "Service Unavailable", "another book is being sent - try again");
+            }
+            continue;
+        }
         if (c->pcb && c->book)
             watch_book(c);
         if (c->pcb && c->book && !c->out && c->body_queued < c->body_total)

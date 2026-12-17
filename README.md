@@ -80,6 +80,13 @@ BookManager to readers (epubunum's link 2, ports 47820 / 47821), paired
 from the PC with `/readers`, `/pair/N`, `/code/NNNNNN` (notes/spike.md 9,
 10).
 
+**A crash or a hang restarts the board** (since delivery 35): the chip's
+watchdog, and a crash handler over the card library's (which locked the
+core up); `/log` keeps the lines from before, and its first line after
+says why and where (notes/spike.md 16). A reader silent for 30 s is
+given up; refusals are logged. A book asked while another is being
+sent waits up to 5 s for the card (since delivery 36), then 503.
+
 ## The MicroPython test
 
 `spike/speedtest.py`, from Thonny, on Pimoroni's MicroPython (the Presto

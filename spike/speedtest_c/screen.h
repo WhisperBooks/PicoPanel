@@ -126,4 +126,27 @@ uint32_t screen_frames_drawn(void);
    (every mode but OFF), the ResTouch's whole pictures sent over SPI. */
 uint32_t screen_frames_fed(void);
 
+/* CORE 1 WATCHED (delivery 35): core 1 counts each time round its loop,
+   and keeps where it is in SRAM that a watchdog restart leaves alone -
+   core 0 stops feeding the watchdog when the count stands still
+   (main.c), and the next start says where core 1 was. */
+
+/* Core 1 starting (before its loop). */
+#define CORE1_AT_START 0u
+/* Doing an ask of core 0's (a mode, a text, the splash). */
+#define CORE1_AT_ASK 1u
+/* Reading the card ahead for a stream (card.h). */
+#define CORE1_AT_CARD 2u
+/* Drawing (and on the ResTouch sending) a picture. */
+#define CORE1_AT_DRAW 3u
+/* Asleep until woken (by core 0, or the Presto's frame). */
+#define CORE1_AT_WAIT 4u
+
+/* Times core 1 has gone round its loop since the start. */
+uint32_t screen_core1_beats(void);
+
+/* Where core 1 is (CORE1_AT_*); after a watchdog restart, where it was
+   (noise after a power cut). */
+uint32_t screen_core1_at(void);
+
 #endif

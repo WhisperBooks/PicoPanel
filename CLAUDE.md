@@ -36,7 +36,12 @@ the product exists yet.
   RPi-Pico with ChaN's FatFs, VENDORED in lib/ (VENDORED.txt: tag,
   commit, what was taken) - notes/spike.md 9. Vendored code is not held
   to this file's rules (ASCII, comments) and is built with the SDK's
-  flags; FatFs's settings are ours (spike/speedtest_c/ffconf.h).
+  flags; FatFs's settings are ours (spike/speedtest_c/ffconf.h). ITS
+  crash.c TAKES THE HARDFAULT VECTOR and ends in a breakpoint - a
+  locked-up core with no debugger; main.c puts its own crash_isr over it
+  in the SRAM vector table at the start (delivery 35) - the vendored
+  file not touched. Read a vendored library's handlers before trusting
+  a crash to say anything.
 - NOTHING ON A BOARD IS SEEN HERE: the cloud workspace builds (below) but
   has no board. Say in every delivery, ONCE, what was built here and
   what only the boards can show.
@@ -134,7 +139,21 @@ this first; the delivery log below has each step's why.
 THE STATE AT 23:42 (delivery 33 the last - this handover put right;
 build 32 on the Presto, seen at 23:41 - its clock fits, NTP works).
 2026-12-17 10:11 (delivery 34, notes only): THE MORNING'S COMPARISON -
-builds 17 - 32 cleared (NEXT 1 done; spike.md 10's end):
+builds 17 - 32 cleared (NEXT 1 done; spike.md 10's end).
+2026-12-17 11:30 (delivery 35): THE WATCHDOG - the Presto died (black,
+off the network) when the reader was reloaded mid-book; a crash now
+restarts the board and says where in /log, a stop of either core
+restarts it by the watchdog, a silent reader is given up after 30 s,
+refusals are logged (spike.md 16). Build 35 on the Presto at the desk
+11:34 - 11:39: a reader closed mid-book - "stopped by the reader",
+carried on (once); a Download refused because the reader's background
+block reads held the stream (both logs - spike.md 16).
+2026-12-17 11:45 (delivery 36): A BOOK HELD FOR THE STREAM - a /book
+asked while the stream is busy waits up to 5 s, then 503. ON THE
+PRESTO 11:47 (delivery 37's notes): a held block sent after 4593 ms,
+the Cancel seen in a second - the panel right; the reader took 60 s to
+end its Cancel, its Download hidden meanwhile (handoff-epubunum.md 4).
+Still to see on a board:
 - The Presto serves epubunum books from its card over link 2 (paired with
   the SHIELD - pairings on the card), shows a splash with a status line
   until the WiFi is joined (and rejoins, never gives up), a status
@@ -180,7 +199,12 @@ THE SPEED QUESTION (notes/spike.md 10 - its end has tonight's table):
 NEXT (the owner set himself a reminder for noon 2026-12-17):
 1. DONE 2026-12-17 09:28 - 10:10 (delivery 34): 32, 11, 32 by the
    router - 17 - 32 cost nothing (spike.md 10's end). The ResTouch's
-   build 9 as a day-to-day control was offered, not run.
+   build 9 as a day-to-day control was offered, not run. Books the same
+   morning: 1.34 in HALF, 1.49 in STILL - time books in still.
+1b. Build 35 on the Presto (delivery 35): the reader reloaded mid-book
+   again - does the board restart by itself, and what does /log's
+   restart line say (keep that build's speedtest.elf for the pc)? A
+   Cancel and an at-once retry - the 503's lines.
 2. The no-copy build (-DSPEEDTEST_NO_COPY=ON, its own folder): the loop
    and a book, /grab and /log at the end - ROUND THE CURRENT BUILD (32,
    no-copy, 32), as the morning showed. If it holds, the send window
@@ -188,7 +212,7 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    After a loop: /1/still, then /grab (spike.md 14).
 3. Then, offered and waiting: the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13 - delivery 35); the signal meter (bars by
+   phone (notes/spike.md 13 - delivery 38); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -198,7 +222,10 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    (EPUB-wrapped vs .m4b served), his choice not given yet; the card
    and link on the W boards; a touch keypad; /slice.
 - notes/handoff-fpcBookManager.md is for him to take to fpcBookManager's
-  session (time, the zone from the phone, parental controls, a FAQ line).
+  session (time, the zone from the phone, parental controls, a FAQ line);
+  notes/handoff-epubunum.md to epubunum's (the reader's hidden download
+  after a Cancel, a 503 answered with a retry, block reads refused
+  during a download).
 
 LESSONS OF THIS SESSION (the owner caught each):
 - Say only what was checked. Twice I stated as fact what I had not
@@ -798,4 +825,71 @@ renumbered 35; 14: a grab after a loop), CLAUDE.md, version.h (34).
   main.c's on_accept and presto_screen.c; seen on the Presto 09:44).
 - SEEN HERE: nothing to build but the version (the code is 32's).
 
-Last number used: 34
+Delivery 35 (on top of 34): THE WATCHDOG; A CRASH RESTARTS; A SILENT
+READER GIVEN UP; REFUSALS LOGGED. Files: spike/speedtest_c/main.c,
+link.c, screen.h, presto_screen.c, restouch_screen.c; notes/spike.md
+(10: the morning's books; 13: the WiFi setup renumbered 36; 16 new),
+notes/handoff-epubunum.md (new), notes/toolchain.md (a script sets its
+own $cm), README.md, CLAUDE.md, version.h (35). No CMakeLists.txt.
+- WHY (the owner 2026-12-17 10:49 - 11:13): "PicoPanel doesn't respond
+  to a Cancel properly" - the /log showed the panel letting go and the
+  reader fetching out of sight (spike.md 16); then the reader reloaded
+  mid-book and the Presto went black and off the network until a power
+  cut, the log lost. 11:25: his build script's "$cm" empty.
+- NOW: main.c - crash_isr in the SRAM vector table (over the vendored
+  crash.c's lock-up), the core, pc, lr and CFSR in watchdog scratch 0 -
+  3, then a restart; watchdog_enable(8 s), fed by the main loop and the
+  joining loops only while core 1's count moves (3 s); where each core
+  was kept in uninitialized SRAM (core0_at, screen_core1_at); the start
+  line says why ("restarted by /reset", "after A CRASH on core N: pc
+  ...", "CORE 1 STOPPED at ...", "THE MAIN LOOP STOPPED at ..."); port
+  8000's connection given up after 30 s still with bytes unacknowledged
+  or its request not come (finish_conn(true)); a failed start after the
+  watchdog begins left to it (start_failed). link.c - a connection
+  still for 30 s aborted (end_conn(c, true)), a book's end said "given
+  up"; answer_error logs every refusal (method and path, never the
+  query - a link-1 token can be in it); a book asked while the stream
+  is busy logs what holds it and how long since its last
+  acknowledgement. screen.h and both screens - core 1's beat count and
+  its place (CORE1_AT_*).
+- SEEN HERE: built for pimoroni_presto, pimoroni_pico_plus2_w_rp2350,
+  pico2_w and the no-copy Presto, -Wall -Wextra, no warnings; the map:
+  core0_at, core1_at and the log ring in .uninitialized_data; crash_isr
+  disassembled as meant (MSP/PSP by EXC_RETURN bit 2, the frame checked
+  inside SRAM); the vector table is SRAM's (the SDK's ram_vector_table,
+  core 1 launched with the same VTOR); req_path run on the PC - a
+  ?token=... never in its output.
+- NOT SEEN: anything on a board - a crash caught, a watchdog restart,
+  the give-up, a refused book's lines. What killed build 32 is not
+  known.
+
+Delivery 36 (on top of 35): A BOOK HELD FOR THE STREAM. Files:
+spike/speedtest_c/link.c; notes/spike.md (13: the WiFi setup
+renumbered 37; 16: build 35 at the desk, delivery 36),
+notes/handoff-epubunum.md, README.md, CLAUDE.md, version.h (36). No
+CMakeLists.txt.
+- WHY (the owner 2026-12-17 11:39, the SHIELD's debug log and the
+  panel's /log, "Panel is doing nothing"; 11:41 "y"): the reader's
+  background preparation of one book (512 KB blocks) took the card's
+  stream 0.1 s before his Download of another - 503, and the reader did
+  not retry.
+- NOW: link.c's do_book keeps the query of a /book asked while the
+  stream is busy (held_query, malloc'd; the connection marked answered
+  so more of its bytes are not looked at); link_poll sends it once the
+  stream is free, or answer_error 503 after BOOK_HOLD_MS (5 s); each
+  said in the log. free_conn frees a held query (a reader closing while
+  held).
+- SEEN HERE: built for pimoroni_presto, pimoroni_pico_plus2_w_rp2350,
+  pico2_w and the no-copy Presto, -Wall -Wextra, no warnings.
+- NOT SEEN: on a board - a held book sent, a hold running out.
+
+Delivery 37 (on top of 36): BUILD 36'S FIRST RUN - notes only. Files:
+notes/spike.md (13: the WiFi setup renumbered 38; 16), notes/
+handoff-epubunum.md (4 new), CLAUDE.md, version.h (37).
+- WHY (the owner 2026-12-17 11:49, both logs and two pictures): a
+  Download, the reader's block read held 4.6 s and sent, a Cancel seen
+  by the panel in a second - and the reader's Cancel ending 60.1 s
+  later, its Download hidden for that minute.
+- SEEN HERE: nothing to build but the version (the code is 36's).
+
+Last number used: 37

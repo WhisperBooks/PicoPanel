@@ -202,3 +202,12 @@ line. Delivery 25's trial without lwIP's copy, beside it:
 
 The .uf2 is in each folder. (Not -DCMAKE_C_FLAGS=...: it replaces the
 SDK's own compiler flags and the build fails - tried here.)
+
+$cm AND $nj LAST ONLY FOR THE WINDOW THAT SET THEM (the owner 2026-12-17
+11:25: "The expression after '&' ... was not valid" from his
+C:\utils\pico-build-presto.ps1 - $cm empty). A .ps1 has its own scope:
+it does not see variables set at the prompt, nor the prompt its. A
+script of the build sets them itself - its first two lines the $cm and
+$nj lines above, then the configure and build. Run as
+`. C:\utils\pico-build-presto.ps1` (a dot and a space first) to keep
+$cm and $nj in the window afterwards.

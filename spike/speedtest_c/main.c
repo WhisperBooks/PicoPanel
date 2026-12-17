@@ -54,6 +54,8 @@
 #include "pico/cyw43_arch.h"
 #include "hardware/clocks.h"
 #include "hardware/watchdog.h"
+#include "hardware/structs/scb.h"
+#include "hardware/sync.h"
 #include "lwip/tcp.h"
 #include "lwip/netif.h"
 #include "lwip/ip4_addr.h"
@@ -98,6 +100,9 @@
 
 /* The port listened on. */
 #define PORT 8000
+/* A connection (this port's, the link's) with nothing come in or
+   acknowledged for this long is given up, in ms (delivery 35). */
+#define STALL_MS 30000u
 /* The bytes sent repeat every CHUNK bytes: 8 KB on the Presto (its SRAM
    was the picture's when lwIP was compared there, delivery 11 - kept
    so the figures still compare), 64 KB elsewhere. lwIP points at them, a segment
@@ -172,6 +177,9 @@ typedef struct {
     const uint8_t *data;
     /* SRC_CARD: how many of them there are. */
     int avail;
+    /* When bytes last came in or were acknowledged, in ms (delivery 35:
+       still for STALL_MS, the connection is given up). */
+    uint32_t moved_ms;
 } conn_t;
 
 /* The connection: one at a time; a second is refused. */
@@ -523,9 +531,10 @@ static const char *modes_text(const char *number) {
 }
 
 /* Ends the connection: lwIP's callbacks taken off, closed (or aborted
-   when closing fails). Returns ERR_ABRT when it aborted - a callback of
-   lwIP's must then return that. */
-static err_t end_conn(void) {
+   when closing fails, or when abort_it - a connection given up, whose
+   other end may never answer a close: delivery 35). Returns ERR_ABRT
+   when it aborted - a callback of lwIP's must then return that. */
+static err_t finish_conn(bool abort_it) {
     err_t result = ERR_OK;
 #if CARD
     if (conn.source == SRC_CARD)
@@ -543,12 +552,17 @@ static err_t end_conn(void) {
         tcp_recv(pcb, NULL);
         tcp_sent(pcb, NULL);
         tcp_err(pcb, NULL);
-        if (card_unsent || tcp_close(pcb) != ERR_OK) {
+        if (abort_it || card_unsent || tcp_close(pcb) != ERR_OK) {
             tcp_abort(pcb);
             result = ERR_ABRT;
         }
     }
     return result;
+}
+
+/* Ends the connection as finish_conn, closed unless it must be aborted. */
+static err_t end_conn(void) {
+    return finish_conn(false);
 }
 
 #if CARD
@@ -811,6 +825,212 @@ static uint32_t log_from, log_len;
 static bool reset_due;
 /* When it happens (time for the answer to go). */
 static absolute_time_t reset_at;
+
+/* THE WATCHDOG AND THE CRASH NOTE (delivery 35, the owner 2026-12-17
+   11:13: the Presto went dark - "black screen" - and off the network
+   when the reader was reloaded mid-book; only a power cut brought it
+   back, and the power cut took the log). The vendored card library's
+   crash.c takes the HardFault vector for its own handler, which ends in
+   a breakpoint: with no debugger that locks the core up for good - a
+   crash was a dead board, said nowhere. Now:
+   - a crash (a HardFault - a panic or a failed assert too, their
+     breakpoint ends there) notes where it was in the watchdog's scratch
+     registers 0 - 3 (the boot ROM uses 4 - 7; a power cut clears them)
+     and restarts the board at once (crash_entry, put into the vector
+     table in SRAM over the library's at the start);
+   - the chip's watchdog restarts the board when the main loop stops for
+     WATCH_MS, or when core 1 has not gone round its loop for
+     CORE1_QUIET_MS (core 0 then stops feeding it).
+   Both are watchdog restarts, so the log is kept (log_start), and the
+   next start says why in it. Where each core was is kept in SRAM the
+   start-up code leaves alone (core0_at here, screen_core1_at). */
+
+/* The main loop may stop this long before the watchdog restarts the
+   board, in ms (the RP2350's watchdog takes up to 16.7 s). */
+#define WATCH_MS 8000u
+/* Core 1 may not go round its loop this long before core 0 stops
+   feeding the watchdog, in ms. */
+#define CORE1_QUIET_MS 3000u
+/* Core 1 woken this often when it has not gone round (an idle core 1
+   sleeps until woken), in ms. */
+#define CORE1_NUDGE_MS 100u
+/* scratch[0]: the restart asked by /reset. */
+#define WHY_RESET 0x52534554u
+/* scratch[0]: core 1 quiet - core 0 stopped feeding the watchdog. */
+#define WHY_CORE1 0x43524531u
+/* scratch[0]: a crash, its core in the low byte; scratch[1] the pc,
+   [2] the lr, [3] the CFSR (the fault's cause bits). */
+#define WHY_CRASH 0x46415500u
+/* The Cortex-M33's Configurable Fault Status Register. */
+#define CFSR_ADDR 0xE000ED28u
+/* The SRAM's range, for a crash's stacked frame (main SRAM, 520 KB). */
+#define SRAM_FROM 0x20000000u
+/* The end of the SRAM's range. */
+#define SRAM_TO 0x20082000u
+
+/* Where core 0's main loop is (CORE0_AT_*); kept over a watchdog
+   restart. */
+static volatile uint32_t __uninitialized_ram(core0_at);
+/* Core 0 starting (before the main loop). */
+#define CORE0_AT_START 0u
+/* In cyw43_arch_poll: lwIP and the WiFi driver - the link's and this
+   port's answers run in here. */
+#define CORE0_AT_LWIP 1u
+/* The screen's clock. */
+#define CORE0_AT_CLOCK 2u
+/* The WiFi link checked, or joined again. */
+#define CORE0_AT_WIFI 3u
+/* A card read (/N/read, /N/stream). */
+#define CORE0_AT_READ 4u
+/* The link's own round (link_poll). */
+#define CORE0_AT_LINK 5u
+/* /N/card's pump. */
+#define CORE0_AT_PUMP 6u
+/* This port's connection given up (delivery 35). */
+#define CORE0_AT_GIVE_UP 7u
+
+/* Names of the CORE0_AT_ values, for the restart's line. */
+static const char *const core0_at_names[] = {
+    "starting", "lwIP (the answers)", "the clock", "the WiFi check", "a card read",
+    "the link's round", "/N/card's pump", "giving up a connection"};
+/* Names of the CORE1_AT_ values (screen.h). */
+static const char *const core1_at_names[] = {"starting", "an ask (mode, text)", "reading the card",
+                                             "drawing", "waiting"};
+
+/* The name of a kept place: noise (a first start) shown as "?". */
+static const char *at_name(const char *const *names, size_t n, uint32_t at) {
+    return at < n ? names[at] : "?";
+}
+
+/* A crash, from crash_isr: where it was into the watchdog's scratch,
+   then the board restarted. frame: the stacked registers (r0 - r3, r12,
+   lr, pc, xpsr), NULL when the stack pointer was not in SRAM. */
+void __attribute__((used, noreturn)) crash_note(const uint32_t *frame) {
+    watchdog_hw->scratch[0] = WHY_CRASH | (get_core_num() & 0xFFu);
+    watchdog_hw->scratch[1] = frame ? frame[6] : 0u;
+    watchdog_hw->scratch[2] = frame ? frame[5] : 0u;
+    watchdog_hw->scratch[3] = *(volatile uint32_t *)CFSR_ADDR;
+    watchdog_reboot(0, 0, 0);
+    for (;;)
+        tight_loop_contents();
+}
+
+/* The HardFault's entry: the stack the fault used (MSP or PSP, bit 2 of
+   the exception return value) checked against the SRAM's range and
+   given to crash_note. */
+static void __attribute__((naked)) crash_isr(void) {
+    __asm volatile(
+        "tst lr, #4\n"
+        "ite eq\n"
+        "mrseq r0, msp\n"
+        "mrsne r0, psp\n"
+        "ldr r1, =0x20000000\n"
+        "cmp r0, r1\n"
+        "blo 1f\n"
+        "ldr r1, =0x20081fe0\n"
+        "cmp r0, r1\n"
+        "bls 2f\n"
+        "1:\n"
+        "movs r0, #0\n"
+        "2:\n"
+        "b crash_note\n"
+        ".ltorg\n");
+}
+
+/* Puts crash_isr into the HardFault's place in the vector table (both
+   cores use the one in SRAM); false when the table is not in SRAM. */
+static bool crash_start(void) {
+    uint32_t vtor = scb_hw->vtor;
+    if (vtor < SRAM_FROM || vtor >= SRAM_TO)
+        return false;
+    ((volatile uint32_t *)vtor)[3] = (uint32_t)crash_isr;   /* 3: HardFault */
+    __dsb();
+    __isb();
+    return true;
+}
+
+/* The last restart, said in words into why (cap bytes); scratch 0 - 3
+   emptied after. Only after a watchdog restart (log_kept). */
+static void restart_why(char *why, size_t cap) {
+    uint32_t s0 = watchdog_hw->scratch[0], s1 = watchdog_hw->scratch[1];
+    uint32_t s2 = watchdog_hw->scratch[2], s3 = watchdog_hw->scratch[3];
+#if SCREEN
+    uint32_t c0 = core0_at, c1 = screen_core1_at();
+#else
+    uint32_t c0 = core0_at, c1 = 0;      /* no core 1 */
+#endif
+    if (s0 == WHY_RESET)
+        snprintf(why, cap, "restarted by /reset");
+    else if ((s0 & 0xFFFFFF00u) == WHY_CRASH)
+        snprintf(why, cap,
+                 "restarted after A CRASH on core %lu: pc 0x%08lx, lr 0x%08lx, cfsr 0x%08lx "
+                 "(core 0 at %s, core 1 at %s)",
+                 (unsigned long)(s0 & 0xFFu), (unsigned long)s1, (unsigned long)s2, (unsigned long)s3,
+                 at_name(core0_at_names, count_of(core0_at_names), c0),
+                 at_name(core1_at_names, count_of(core1_at_names), c1));
+    else if (s0 == WHY_CORE1)
+        snprintf(why, cap, "restarted by the watchdog: CORE 1 STOPPED at %s (core 0 at %s)",
+                 at_name(core1_at_names, count_of(core1_at_names), c1),
+                 at_name(core0_at_names, count_of(core0_at_names), c0));
+    else
+        snprintf(why, cap, "restarted by the watchdog: THE MAIN LOOP STOPPED at %s (core 1 at %s)",
+                 at_name(core0_at_names, count_of(core0_at_names), c0),
+                 at_name(core1_at_names, count_of(core1_at_names), c1));
+    for (int i = 0; i < 4; i++)
+        watchdog_hw->scratch[i] = 0;
+}
+
+/* Core 1's beats when last seen to change, and when (watch_feed). */
+static uint32_t core1_beats_seen, core1_beats_ms;
+/* When core 1 was last woken by watch_feed, in ms. */
+static uint32_t core1_nudged_ms;
+/* The watchdog is running (watch_start). */
+static bool watching;
+
+/* Starts the watchdog (after the screen and the card are up). */
+static void watch_start(void) {
+#if SCREEN
+    core1_beats_seen = screen_core1_beats();
+#endif
+    core1_beats_ms = to_ms_since_boot(get_absolute_time());
+    watchdog_enable(WATCH_MS, true);     /* paused while a debugger halts the cores */
+    watching = true;
+}
+
+/* Feeds the watchdog - unless core 1 runs (the screen started) and has
+   not gone round its loop for CORE1_QUIET_MS: then the watchdog
+   restarts the board. Called by every loop of core 0's that may run
+   long. */
+static void watch_feed(void) {
+    if (!watching)
+        return;
+    uint32_t now = to_ms_since_boot(get_absolute_time());
+#if SCREEN
+    if (screen_on) {
+        uint32_t beats = screen_core1_beats();
+        if (beats != core1_beats_seen) {
+            core1_beats_seen = beats;
+            core1_beats_ms = now;
+        } else if (now - core1_nudged_ms >= CORE1_NUDGE_MS) {
+            core1_nudged_ms = now;
+            __sev();                     /* an idle core 1 woken, so it goes round */
+        }
+        if (now - core1_beats_ms >= CORE1_QUIET_MS) {
+            watchdog_hw->scratch[0] = WHY_CORE1;
+            return;                      /* not fed */
+        }
+    }
+#endif
+    watchdog_update();
+}
+
+/* A start that cannot go on once the watchdog runs: left to it - the
+   board restarts in WATCH_MS and tries again, the log kept (returning
+   from main would end in a breakpoint, taken for a crash). */
+static void __attribute__((noreturn)) start_failed(void) {
+    for (;;)
+        tight_loop_contents();
+}
 
 /* Answers /reset and asks the main loop to restart in 0.3 s. */
 static err_t answer_reset(void) {
@@ -1259,6 +1479,7 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
     (void)arg;
     (void)pcb;
     conn.acked += len;
+    conn.moved_ms = to_ms_since_boot(get_absolute_time());
 #if CARD
     if (conn.source == SRC_CARD)         /* the card's buffers the reader has */
         card_stream_acked(conn.acked > conn.header_len ? conn.acked - conn.header_len : 0);
@@ -1290,6 +1511,7 @@ static err_t on_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) 
         pbuf_free(p);
         return ERR_OK;
     }
+    conn.moved_ms = to_ms_since_boot(get_absolute_time());
     if (!conn.started) {
         size_t room = sizeof conn.req - 1 - conn.req_len;
         size_t take = p->tot_len < room ? p->tot_len : room;
@@ -1339,6 +1561,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
     }
     memset(&conn, 0, sizeof conn);
     conn.pcb = pcb;
+    conn.moved_ms = to_ms_since_boot(get_absolute_time());
     tcp_arg(pcb, NULL);
     tcp_recv(pcb, on_recv);
     tcp_sent(pcb, on_sent);
@@ -1401,6 +1624,7 @@ static void splash_status(const char *fmt, ...) {
 static void poll_for(uint32_t ms) {
     absolute_time_t until = make_timeout_time_ms(ms);
     while (!time_reached(until)) {
+        watch_feed();
         cyw43_arch_poll();
         cyw43_arch_wait_for_work_until(make_timeout_time_ms(50));
     }
@@ -1436,6 +1660,7 @@ static bool join_try(const char **why) {
         }
         if (st == CYW43_LINK_NOIP)
             no_address = true;
+        watch_feed();
         cyw43_arch_poll();
         cyw43_arch_wait_for_work_until(make_timeout_time_ms(50));
     }
@@ -1468,10 +1693,19 @@ static void join_wifi(bool again) {
 
 int main(void) {
     log_start();                         /* the log kept over a /reset, or emptied */
+    bool crash_noted = crash_start();    /* a crash restarts the board (delivery 35) */
     stdio_init_all();
     stdio_set_driver_enabled(&log_driver, true);   /* every line kept for /log too */
-    printf("\n---- %s ----\n", log_kept ? "restarted by the watchdog (/reset) - the lines above kept"
-                                          : "started");
+    if (log_kept) {
+        static char why[200];            /* static: core 0's stack is 2 KB */
+        restart_why(why, sizeof why);
+        printf("\n---- %s - the lines above kept ----\n", why);
+    } else {
+        printf("\n---- started ----\n");
+    }
+    core0_at = CORE0_AT_START;
+    if (!crash_noted)
+        printf("the vector table is not in SRAM - a crash will not restart the board\n");
     for (uint32_t i = 0; i < CHUNK; i++)
         pattern[i] = (uint8_t)(i & 0xFF);
 
@@ -1516,9 +1750,11 @@ int main(void) {
         printf("card: /N/card and /N/read will be refused\n");
 #endif
 
+    watch_start();                       /* from here a stop restarts the board (delivery 35) */
     if (cyw43_arch_init_with_country(CYW43_COUNTRY_UK) != 0) {
         splash_status("WiFi chip did not start");
-        return 1;
+        printf("the WiFi chip did not start - restarting in %u s\n", WATCH_MS / 1000u);
+        start_failed();
     }
     cyw43_arch_enable_sta_mode();
     join_wifi(false);                    /* until it is joined (2.4 GHz only) */
@@ -1534,8 +1770,8 @@ int main(void) {
 
     struct tcp_pcb *listener = tcp_new_ip_type(IPADDR_TYPE_ANY);
     if (listener == NULL || tcp_bind(listener, IP_ANY_TYPE, PORT) != ERR_OK) {
-        printf("port %d could not be taken\n", PORT);
-        return 1;
+        printf("port %d could not be taken - restarting in %u s\n", PORT, WATCH_MS / 1000u);
+        start_failed();
     }
     listener = tcp_listen_with_backlog(listener, 1);
     tcp_accept(listener, on_accept);
@@ -1559,8 +1795,11 @@ int main(void) {
     char clock_shown[8] = "";
 #endif
     while (true) {
+        watch_feed();
+        core0_at = CORE0_AT_LWIP;
         cyw43_arch_poll();
 #if SCREEN
+        core0_at = CORE0_AT_CLOCK;
         /* the clock on the screen's top line kept to the minute while
            nothing else draws it (delivery 30); a book's progress does */
         if (screen_on && clock_known() &&
@@ -1581,12 +1820,14 @@ int main(void) {
 #endif
         if (reset_due && time_reached(reset_at)) {   /* /reset: between card writes */
             printf("restarting\n");
+            watchdog_hw->scratch[0] = WHY_RESET;     /* said at the next start */
             watchdog_reboot(0, 0, 0);
             for (;;)
                 tight_loop_contents();
         }
         /* the link checked each half second; lost for LINK_LOST_MS (the
            router restarted, say): the splash, joined again */
+        core0_at = CORE0_AT_WIFI;
         uint32_t now = to_ms_since_boot(get_absolute_time());
         if (now - link_checked_ms >= 500u) {
             link_checked_ms = now;
@@ -1599,10 +1840,23 @@ int main(void) {
                 show_status("waiting");
             }
         }
+        /* this port's connection still for STALL_MS with bytes not
+           acknowledged, or its request not all come: given up (delivery
+           35) - a reader gone without a word held the port for good */
+        if (conn.pcb && now - conn.moved_ms >= STALL_MS &&
+            (!conn.started || tcp_sndqueuelen(conn.pcb) > 0)) {
+            core0_at = CORE0_AT_GIVE_UP;
+            printf("port %d: nothing came or was acknowledged for %u s - given up after %llu bytes\n", PORT,
+                   STALL_MS / 1000u, (unsigned long long)conn.acked);
+            finish_conn(true);
+        }
 #if CARD
+        core0_at = CORE0_AT_READ;
         read_step();
+        core0_at = CORE0_AT_LINK;
         link_poll();
         /* /N/card: what core 1 has read since is given to lwIP. */
+        core0_at = CORE0_AT_PUMP;
         if (conn.pcb && conn.source == SRC_CARD && conn.started && !conn.refused &&
             conn.queued < conn.total)
             pump();
