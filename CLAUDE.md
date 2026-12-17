@@ -124,9 +124,12 @@ one).
   then `git submodule update --init --depth 1` for lib/cyw43-driver,
   lib/lwip, lib/mbedtls, lib/tinyusb, lib/btstack); PICO_SDK_PATH set;
   picotool is fetched and built by the SDK at the first build. Build for
-  BOTH boards (pimoroni_pico_plus2_w_rp2350, pimoroni_presto) before
-  delivering, with a made-up WiFi (-DWIFI_SSID=test
-  -DWIFI_PASSWORD=testtest).
+  EVERY BOARD (pimoroni_presto, pimoroni_pico_plus2_w_rp2350, pico2_w)
+  before delivering, with a made-up WiFi (-DWIFI_SSID=test
+  -DWIFI_PASSWORD=testtest). NOT THE NO-COPY BUILD (the owner
+  2026-12-17 22:07: "Ignore no-copy for builds - it has been found to
+  offer no superior performance"; spike.md 10, settled 13:42): the
+  option SPEEDTEST_NO_COPY stays in CMakeLists.txt, unbuilt.
 - THE OWNER'S TOOLCHAIN IS WINDOWS ONLY (2026-12-15 14:30 - 14:31: "windows
   build host", "should not need the Pi5 either"): VS Code's Raspberry Pi
   Pico extension, Thonny, a Raspberry Pi Debug Probe - notes/toolchain.md.
@@ -234,6 +237,23 @@ card waiting for the WiFi), a book from 1.85. DRAW: the book fell to
 2026-12-17 18:40 (delivery 48 - SWITCH BOARD: CMakeLists.txt changed):
 core 1 reads the card between every two strips; the 180-degree turn a
 build option (-DPICOPANEL_ROTATE_180=ON). Not yet on a board.
+2026-12-17 21:53 (delivery 49): THE OWNER'S /LOG OF BUILD 47 TO 18:52
+read (spike.md 20): the DRAW book 0.72 MB/s, all of it DRAW's stretch
+(1.50 outside it); NOMEM was /1/draw's and /1/still's 1 MB sends
+beside the book (the only two magenta columns; the /grabs none); the
+same book after a /reset, still, 1.48, nomem 0. And three /slice
+refused 401 "not paired", then the book asked from 0 four times while
+it was being sent (handoff-epubunum.md 5). 49: the memory test held to
+GRAB_IN_FLIGHT beside a link book, its line says so; /log says why a
+call was refused. Not yet on a board. No CMakeLists.txt.
+23:10 - 23:36 BUILD 49 ON THE PLUS 2 W (spike.md 20): the same book in
+DRAW 1.21 MB/s, STILL 1.22, back to back - 48's change works; DRAW
+5x the resends and two near-stalls (one run). MONSTER (Win64) paired
+after its old config was moved aside - books moved between servers can
+be hidden (handoff-epubunum.md 6).
+2026-12-17 23:45 (delivery 50, notes only): THE HANDOVER FOR A CODE
+REVIEW - the owner 23:39 "I want Fable to do Code Review";
+notes/handover.md says what, where to look, how to report.
 Still to see on a board:
 - The Presto serves epubunum books from its card over link 2 (paired with
   the SHIELD - pairings on the card), shows a splash with a status line
@@ -316,7 +336,9 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    first, then the book, nothing else sending) - its speed against
    0.3, and nomem; the picture turned if he wants it
    (-DPICOPANEL_ROTATE_180=ON in his pico-build-plus2w.ps1's configure
-   line). Then the Pico 2 W (pico-build-pico2w.ps1; 14 KB of C heap -
+   line). 47's /log to 18:52 read at 21:53 (spike.md 20): nomem was the
+   /1/ sends beside the book - 49 holds them gentle; so 49 (48's change
+   in it) is the build to try: /1/draw, then the book; /1/still after. Then the Pico 2 W (pico-build-pico2w.ps1; 14 KB of C heap -
    the tightest).
 2e. Offered, waiting for "now or after the fill": a progress BAR on the
    screen for the format (and the fill) - the owner 15:35 "we'll need
@@ -325,7 +347,7 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    After a loop: /1/still, then /grab (spike.md 14).
 3. Then, offered and waiting: the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13 - delivery 49); the signal meter (bars by
+   phone (notes/spike.md 13 - delivery 51); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -1232,4 +1254,49 @@ notes/handover.md, README.md, CLAUDE.md, version.h (48).
   -Wextra, no warnings; the turned build's define seen in its flags.
 - NOT SEEN: on a board.
 
-Last number used: 48
+Delivery 49 (on top of 48): THE MEMORY TEST GENTLE BESIDE A BOOK; WHY
+A CALL WAS REFUSED. No CMakeLists.txt (no Switch Board). Files:
+spike/speedtest_c/main.c, link.c; notes/spike.md (13: the WiFi setup
+renumbered 50; 20: 47's /log to 18:52, delivery 49),
+notes/handoff-epubunum.md (5 new), notes/handover.md, README.md,
+CLAUDE.md, version.h (49).
+- WHY (the owner 2026-12-17 18:54 - 21:53): build 47's /log to 18:52
+  and a /grab; "y" to the two changes offered from it. The log: nomem
+  only in the two columns of /1/draw's and /1/still's 1 MB beside the
+  book, none at the /grabs (held to 12 KB since 25); three /slice
+  refused "not paired" with nothing to say why. 22:07: "Ignore no-copy
+  for builds" - the delivery rule now three firmwares (above; the zip
+  sent again with it).
+- NOW: main.c pump - while card_stream_busy and not filling, the memory
+  test at most GRAB_IN_FLIGHT unacknowledged, conn.gentle set, the
+  result line ends "- held gentle beside a book, not the WiFi's own
+  speed"; alone, as before. link.c - check_call puts the failure itself
+  in refused_detail (an id's first 8 characters at most, no secret),
+  answer_error prints it after the reader's reason and clears it; the
+  reader's answer unchanged.
+- SEEN HERE: built for pimoroni_presto, pimoroni_pico_plus2_w_rp2350,
+  pico2_w and the no-copy Presto, -Wall -Wextra, no warnings; both new
+  texts in each .elf; 136 bytes more SRAM (the Pico 2 W's heap).
+- NOT SEEN: on a board - nomem with /1/draw beside a book, the refusal
+  lines (not exercised on the PC either).
+
+Delivery 50 (on top of 49): THE HANDOVER FOR A CODE REVIEW; 49'S RUNS.
+Notes only (no CMakeLists.txt). Files: notes/handover.md (written
+anew - a code review first), notes/spike.md (13: the WiFi setup
+renumbered 51; 20: build 49's DRAW and STILL books), notes/handoff-
+epubunum.md (6 new: books moved between servers hidden), CLAUDE.md,
+version.h (50).
+- WHY (the owner 2026-12-17 23:26 - 23:39): 49's DRAW and STILL books
+  (/log and /grab); 23:31 "removing books from one server and adding
+  them to another can hide them from reader - needs investigation";
+  23:39 "also write a handover - I want Fable to do Code Review".
+- NOW: the handover's first section is the review's brief - what is in
+  it (our code, not lib/), where to look hardest (two cores, untrusted
+  input, pairing, memory, the card, staying up, numbers - areas, not
+  findings), how to report (findings first in notes/code-review.md,
+  the owner chooses the fixes).
+- SEEN HERE: the three firmwares built, -Wall -Wextra, no warnings (the
+  code as 49's; version.h only).
+- NOT SEEN: nothing new to see on a board.
+
+Last number used: 50

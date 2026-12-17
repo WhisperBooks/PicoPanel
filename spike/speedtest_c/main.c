@@ -181,6 +181,9 @@ typedef struct {
     /* When bytes last came in or were acknowledged, in ms (delivery 35:
        still for STALL_MS, the connection is given up). */
     uint32_t moved_ms;
+    /* The memory test was held to GRAB_IN_FLIGHT beside a link book for
+       some of its time (delivery 49) - its speed not the WiFi's own. */
+    bool gentle;
 } conn_t;
 
 /* The connection: one at a time; a second is refused. */
@@ -1131,6 +1134,20 @@ static err_t pump(void) {
     if (conn.source == SRC_LOG)
         return pump_log();
     while (conn.queued < conn.total) {
+#if CARD
+        /* GENTLE BESIDE A BOOK (delivery 49): the owner's ResTouch log of
+           2026-12-17 had lwIP short of memory (nomem 3594) only in the
+           two columns where /1/draw's and /1/still's 1 MB ran beside a
+           book - both sends' copies in lwIP's 48 KB heap; the /grabs
+           beside it, held to GRAB_IN_FLIGHT, none. So the memory test is
+           held the same while a link book goes (not during a fill: no
+           network) - and its result line says so. */
+        if (card_stream_busy() && !card_filling()) {
+            conn.gentle = true;
+            if ((uint64_t)conn.header_len + conn.queued - conn.acked >= GRAB_IN_FLIGHT)
+                break;
+        }
+#endif
         u16_t room = tcp_sndbuf(conn.pcb);
         if (room == 0 || tcp_sndqueuelen(conn.pcb) >= TCP_SND_QUEUELEN - 1)
             break;
@@ -1606,9 +1623,10 @@ static void report(void) {
     else
         snprintf(result_lines[1], SCREEN_LINE_LEN, "%s: %.1f fed", mode_names[screen_mode], fed);
 #endif
-    printf("%lu MB%s in %.2f s = %.2f MB/s (%.1f Mbit/s), rssi %ld dBm, %s\n",
+    printf("%lu MB%s in %.2f s = %.2f MB/s (%.1f Mbit/s), rssi %ld dBm, %s%s\n",
            (unsigned long)(conn.total >> 20), conn.source == SRC_CARD ? " from the card" : "",
-           secs, rate, rate * 8, rssi, screen_text);
+           secs, rate, rate * 8, rssi, screen_text,
+           conn.gentle ? " - held gentle beside a book, not the WiFi's own speed" : "");
 #if CARD
     if (conn.source == SRC_CARD) {
         char waits[300];

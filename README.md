@@ -74,7 +74,9 @@ how fast it drew and how often the panel was fed (notes/spike.md 7).
 The Plus 2 W and Pico 2 W builds drive the ResTouch 3.5's screen the same
 way (since delivery 09): `/64/off`, `/64/still`, `/64/draw` - no half
 (notes/spike.md 8); `-DPICOPANEL_ROTATE_180=ON` at the configure turns
-its picture 180 degrees (since delivery 48).
+its picture 180 degrees (since delivery 48). Beside a book being sent
+to a reader, a `/N/` test is held gentle (since delivery 49 - it left
+lwIP short of memory) and its line says so: not the WiFi's own speed.
 
 **The card and the link** (the Presto's since deliveries 12 - 15, the
 ResTouch boards' since 47): `/64/read` times the card alone, `/64/card`
@@ -87,7 +89,7 @@ card shares the LCD's SPI bus (notes/spike.md 20).
 watchdog, and a crash handler over the card library's (which locked the
 core up); `/log` keeps the lines from before, and its first line after
 says why and where (notes/spike.md 16). A reader silent for 30 s is
-given up; refusals are logged. A book asked while another is being
+given up; refusals are logged, with why (since delivery 49). A book asked while another is being
 sent waits up to 5 s for the card (since delivery 36), then 503.
 
 **The card comes and goes** (since delivery 39): STREAMING IS THE MAIN

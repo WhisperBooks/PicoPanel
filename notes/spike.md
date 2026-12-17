@@ -929,8 +929,8 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 49 (19 went to the
-sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips
+POSIX rule for clock.c (15). Proposed as delivery 51 (19 went to the
+sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips, 49 to the memory test gentle beside a book, 50 to the code review's handover
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
 to scan.
@@ -1769,3 +1769,88 @@ order flipped). Built here, the option's define seen in the rotated
 build; NOT SEEN on the board - the book's speed in DRAW, the picture
 turned.
 
+THE OWNER'S /LOG OF BUILD 47 TO 18:52 (2026-12-17 18:54, with /grab;
+the same board, card and place, rssi -21 to -25 dBm) - read here in
+the evening; the numbers below are the log's, the columns counted here:
+- THE DRAW BOOK, ITS END: 836614532 bytes in 1154.19 s = 0.72 MB/s,
+  resent 408, nomem 3594. The graph's 145 columns of 8 s: /1/draw at
+  18:19:55 (36 s into the book), /1/still at 18:32:41 (801 s) - the 95
+  columns between them all 0.30 - 0.33, the one after /1/still 1.30,
+  then about 1.5 to the end. Outside DRAW about 584 MB in about 390 s =
+  1.50 MB/s. The card read 365.5 s at 2.29 MB/s - the same work as the
+  still book after (369.1 s, 2.27): idle in DRAW, not slowed; the WiFi
+  waited 648.3 s for it. DRAW is the whole of the 0.72 - delivery 48's
+  change is aimed at the right thing (still not seen on the board).
+- NOMEM SETTLED: only TWO columns magenta - column 4 (32 - 40 s), where
+  /1/draw's 1 MB ran (18:19:54.3 - :55.0), and column 100 (800 - 808
+  s), where /1/still's ran (18:32:40.4 - :41.0): 1614 by the 18:26
+  screen, about 1980 at the second. The two /grabs beside the book
+  (columns 52 and 103, 460854 bytes each) none. /grab is held to
+  GRAB_IN_FLIGHT (12 KB) unacknowledged since delivery 25; the memory
+  test's pump() was not - its whole send buffer (23 KB) of copies
+  beside the book's in lwIP's 48 KB heap (TX_SINGLE_PBUF). DRAW itself
+  costs no memory.
+- AFTER A /RESET (18:42), THE SAME BOOK, SCREEN STILL, NOTHING BESIDE:
+  566.66 s = 1.48 MB/s (max 1.94), resent 112, nomem 0; the ring full
+  13550 times, 166.1 s (the card waiting for the WiFi), empty 20.3 s.
+  The shared bus costs nothing with the screen still - the Presto's
+  books' speed.
+- THE READER, 18:39 - 18:42: block reads of the book (its end, 375172
+  bytes from 836239360; 512 KB at 0, 2 MB, 5.5 MB twice) taken; then
+  three GET /slice from the SHIELD refused 401 "not paired". /slice is
+  not here (link.h), but check_call runs before the routing - a call
+  that passed it would have had 404 "no such call". So those /slice
+  calls failed the check, seconds after the same reader's were taken:
+  a link 2 id with no pairing, a malformed nonce, or a proof that did
+  not match (or, unsigned, link 1 with no token) - all "not paired",
+  nothing in /log to say which. 18:39:40 the whole book asked; then
+  again from 0 at 32, 67 and 108 s while the first was still going
+  (49.7, 102.2, 165.7 MB acknowledged, the last ms before - about 1.5
+  MB/s) - each held 5 s, then 503. The reader retrying by itself, or
+  the owner's Download pressed with the first hidden
+  (handoff-epubunum.md 1) - the SHIELD's log would say. The /reset
+  ended the first send; 18:42:53 the reader asked from 0 again - the
+  book above.
+
+DELIVERY 49 (from that log):
+- THE MEMORY TEST GENTLE BESIDE A BOOK (main.c pump): while a link book
+  goes (card_stream_busy, not a fill) /N/'s sending is held to
+  GRAB_IN_FLIGHT unacknowledged, as /grab's and /log's; its line ends
+  "- held gentle beside a book, not the WiFi's own speed". Alone it
+  sends as before - its timings comparable with all the earlier ones.
+  /N/mode still sends at least 1 MB (0 is taken as 1).
+- WHY A CALL WAS REFUSED, IN /LOG (link.c check_call, answer_error):
+  "link: refused 401 (not paired - link 2: id 1a2b3c4d...: X-Link-Proof
+  does not match - signed over another text (method, target)): GET
+  /slice from ..." - or "has no pairing here", "X-Link-Nonce not 32 hex
+  digits", "no X-Link-Proof", "no X-Link-Id and no token - the call not
+  signed at all", "link 1: a token not known here"; "session gone" and
+  "used again" with theirs. The reader's answer unchanged. No secret
+  in it - an id's first 8 characters at most.
+- Built here, the four firmwares, -Wall -Wextra, no warnings; both new
+  texts seen in each .elf; 136 bytes more of SRAM on every board (the
+  Pico 2 W's C heap that much less of its 14 KB). NOT RUN HERE: either
+  change - nothing on a board; the refusal lines not exercised on the
+  PC either. To see: nomem 0 with /1/draw beside a book; the why of a
+  refused /slice.
+
+BUILD 49 ON THE PLUS 2 W AND RESTOUCH (2026-12-17 23:10 - 23:36, the
+owner's /log and /grab; by the router, rssi -23 at the join, -29 at the
+tests; the same card and book, back to back):
+- DRAW (/1/draw alone first - 11.8 pictures/s, 1.37 MB/s - then the
+  book, nothing beside it, /1/still after): 836614532 bytes in 691.19 s
+  = 1.21 MB/s (47 in DRAW: 0.33), resent 465, nomem 0; the ring empty
+  18.9 s (47's DRAW: 648.3), full 136.9 s; the card 368.3 s at 2.27.
+  Two near-stalls: column 4 (16 - 20 s) 0.00, column 109 (436 - 440 s)
+  0.15, both with a resend.
+- STILL, straight after: 688.32 s = 1.22 MB/s, resent 92, nomem 0;
+  empty 2.1 s, full 294.0 s; the card 368.8 s at 2.27; lowest column
+  0.57.
+- SO: DRAW now costs the book about 3 s in 690 (48's reads between
+  strips work). What DRAW still shows: five times the resends and the
+  two near-stalls - one run each, not explained (the card was not the
+  wait: empty 18.9 s in all). The pictures/s drawn during a book not
+  measured (the /1/draw line is before the book). Both books 1.21 -
+  1.22 against 47's still 1.48 at 18:42 (rssi -21 to -24): the hour
+  and the signal, as spike.md 10 found - not the build.
+- 49's cap (a /N/ beside a book) and the refusal lines: not yet run.

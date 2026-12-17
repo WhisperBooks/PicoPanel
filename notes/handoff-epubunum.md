@@ -75,3 +75,44 @@ While a book is being sent, PicoPanel answers 503 to every book
 request - a block read of another book (streamed reading) included. The
 Zero's bookmanagerd may not have this limit. Either side may change:
 noted, not decided.
+
+## 5. /slice refused, then the book asked four times (2026-12-17 18:39)
+
+PicoPanel's /log (build 47 on the Plus 2 W / ResTouch, link 2; its
+notes/spike.md 20). The reader read Order of the Phoenix (798 MB) by
+block reads, all taken; then, at 18:39:30, three GET /slice refused 401
+"not paired" - from the same reader, seconds after its block reads
+were accepted. PicoPanel has no /slice yet (it would have answered 404
+"no such call" to a call that passed its check), so those calls failed
+the pairing check itself: signed with an id PicoPanel has no pairing
+for, a nonce or proof it did not accept, or not signed at all.
+PicoPanel's build 47 did not log which; its delivery 49 does ("link:
+refused 401 (not paired - <why>)").
+
+Ten seconds later (18:39:40) the whole book was asked for, and then
+again from byte 0 at 18:40:12, 18:40:47 and 18:41:28 while that first
+send was still going at about 1.5 MB/s (bytes acknowledged
+milliseconds before each) - each held 5 s, then 503. Whether that was
+the reader retrying by itself or the owner's Download pressed with the
+first send not shown (1, above) - the reader's log would say.
+
+To look at there: how /slice calls are signed (against /book's, which
+pass); what the reader does after a 401 "not paired" on /slice (falls
+back to downloading the book?); and asking for a book from 0 while its
+own download of it is still arriving.
+
+## 6. A book moved between servers can be hidden (the owner 2026-12-17 23:31)
+
+The owner's Windows reader (MONSTER, Win64) would not pair with
+PicoPanel until its old reader config was moved aside. His reading:
+"removing books from one server and adding them to another can hide
+them from reader - needs investigation". What PicoPanel sends, for
+comparing with what the reader keeps: /books gives each book as path,
+name, folder ("Books"), size, modified - no book id (the catalogue's row
+id stays in the panel); the same file on two servers is the same entry
+but for the server's id. And server ids moved too: until 17:55
+2026-12-17 the ResTouch's card carried the Presto's id (two panels, one
+id, two addresses), then its own (b304f604-...). To look at there: what
+the reader stores per book and per server, and what hides a book that
+another server now lists - the old config the owner moved aside is the
+evidence.

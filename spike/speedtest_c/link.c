@@ -624,8 +624,19 @@ static session_t *find_session(const char *id, const char *s) {
     return NULL;
 }
 
+/* WHY, FOR /LOG ONLY (delivery 49): check_call's "not paired" stood for
+   four different failures - the owner's log of 2026-12-17 18:39 had
+   three GET /slice refused so, seconds after the same reader's /book
+   calls were taken, with nothing to say which. check_call sets this to
+   the failure itself; answer_error prints it after the reader's reason
+   and clears it. The reader's answer is unchanged (what a reader sees
+   is the link's - epubunum's Link-protocol.md). Never a secret in it:
+   no token, proof or nonce - an id's first 8 characters at most. */
+static char refused_detail[128];
+
 /* Why a call is refused (401's "error"), or NULL when it is good: link 2's
-   headers checked (12b), else link 1's X-Link-Token. */
+   headers checked (12b), else link 1's X-Link-Token. refused_detail
+   gets the failure itself. */
 static const char *check_call(const char *req, const char *method, const char *target) {
     char id[ID_LEN], s[NONCE_LEN + 1], nonce[NONCE_LEN + 1], proof[SHA256_HEX_LEN + 1];
     header_value(req, "X-Link-Id", id, sizeof id);
@@ -637,7 +648,12 @@ static const char *check_call(const char *req, const char *method, const char *t
             if (q)
                 query_value(q + 1, "token", token, sizeof token);
         }
-        return token_known(token) ? NULL : "not paired";
+        if (token_known(token))
+            return NULL;
+        snprintf(refused_detail, sizeof refused_detail, "%s",
+                 token[0] ? "link 1: a token not known here"
+                          : "no X-Link-Id and no token - the call not signed at all");
+        return "not paired";
     }
     header_value(req, "X-Link-Session", s, sizeof s);
     header_value(req, "X-Link-Nonce", nonce, sizeof nonce);
@@ -647,18 +663,28 @@ static const char *check_call(const char *req, const char *method, const char *t
     lower(nonce);
     lower(proof);
     const char *token = token_of(id);
-    if (!token)
+    if (!token) {
+        snprintf(refused_detail, sizeof refused_detail, "link 2: id %.8s... has no pairing here", id);
         return "not paired";
+    }
     session_t *ses = find_session(id, s);
-    if (!ses)
+    if (!ses) {
+        snprintf(refused_detail, sizeof refused_detail, "link 2: id %.8s...: %s", id,
+                 s[0] ? "no such session, or it lasted out" : "no X-Link-Session");
         return "session gone";
-    if (!is_nonce(nonce))
+    }
+    if (!is_nonce(nonce)) {
+        snprintf(refused_detail, sizeof refused_detail, "link 2: id %.8s...: %s", id,
+                 nonce[0] ? "X-Link-Nonce not 32 hex digits" : "no X-Link-Nonce");
         return "not paired";
+    }
     /* the target signed un-escaped, '+' left as it is (12b) */
     static char text[REQ_MAX + 128];
     char *t = malloc(strlen(target) + 1);
-    if (!t)
+    if (!t) {
+        snprintf(refused_detail, sizeof refused_detail, "out of memory checking the proof");
         return "session gone";
+    }
     strcpy(t, target);
     unescape(t, false);
     snprintf(text, sizeof text, "link2 call %s %s %s %s", s, nonce, method, t);
@@ -668,11 +694,17 @@ static const char *check_call(const char *req, const char *method, const char *t
     snprintf(key, sizeof key, "%s", token);
     lower(key);
     hmac(key, text, want);
-    if (!same_secret(want, proof))
-        return "not paired";             /* a wrong proof uses no nonce up */
+    if (!same_secret(want, proof)) {     /* a wrong proof uses no nonce up */
+        snprintf(refused_detail, sizeof refused_detail, "link 2: id %.8s...: %s", id,
+                 proof[0] ? "X-Link-Proof does not match - signed over another text (method, target)"
+                          : "no X-Link-Proof");
+        return "not paired";
+    }
     for (int i = 0; i < SESSION_NONCES; i++)
-        if (strcmp(ses->nonces[i], nonce) == 0)
+        if (strcmp(ses->nonces[i], nonce) == 0) {
+            snprintf(refused_detail, sizeof refused_detail, "link 2: id %.8s...: a nonce sent again", id);
             return "used again";
+        }
     snprintf(ses->nonces[ses->next], NONCE_LEN, "%s", nonce);
     ses->next = (ses->next + 1) % SESSION_NONCES;
     ses->last_ms = now_ms();
@@ -820,8 +852,9 @@ static void req_path(const lconn_t *c, char *out, size_t cap) {
 static err_t answer_error(lconn_t *c, int status, const char *reason, const char *why) {
     char what[80];
     req_path(c, what, sizeof what);
-    printf("link: refused %d (%s): %s from %s\n", status, why, what,
-           c->pcb ? ipaddr_ntoa(&c->pcb->remote_ip) : "?");
+    printf("link: refused %d (%s%s%s): %s from %s\n", status, why, refused_detail[0] ? " - " : "",
+           refused_detail, what, c->pcb ? ipaddr_ntoa(&c->pcb->remote_ip) : "?");
+    refused_detail[0] = '\0';           /* said once, with its own call */
     text_t b = {0};
     text_add(&b, "{\"ok\":false,\"error\":", 20);
     text_json(&b, why);
