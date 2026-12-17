@@ -52,6 +52,16 @@
 /* How many strips make the picture. */
 #define STRIPS (PANEL_H / STRIP_ROWS)
 
+#ifndef RESTOUCH_ROTATE_180
+/* 1: the picture turned 180 degrees (CMakeLists.txt's option
+   PICOPANEL_ROTATE_180 - delivery 48, the owner 18:02 "can I rotate the
+   screen 180?"). */
+#define RESTOUCH_ROTATE_180 0
+#endif
+/* The panel's MADCTL: landscape (MV) with BGR (0x28); turned 180
+   degrees, the rows' and columns' order flipped too (MY, MX: 0xE8). */
+#define LCD_MADCTL (RESTOUCH_ROTATE_180 ? 0xE8 : 0x28)
+
 /* The SPI the panel is on. */
 #define LCD_SPI spi1
 /* The SPI speed asked for; the SDK gives the nearest it can at or
@@ -266,7 +276,7 @@ static bool screen_setup(void) {
     lcd_command_data(0xC2, 1, (const uint8_t[]){0x33});           /* power, normal mode */
     lcd_command_data(0xC5, 3, (const uint8_t[]){0x00, 0x1e, 0x80});   /* VCOM */
     lcd_command_data(0xB1, 1, (const uint8_t[]){0xB0});           /* frame rate: 70 Hz */
-    lcd_command_data(0x36, 1, (const uint8_t[]){0x28});           /* MADCTL */
+    lcd_command_data(0x36, 1, (const uint8_t[]){LCD_MADCTL});     /* MADCTL */
     lcd_command_data(0xE0, 15, (const uint8_t[]){0x00, 0x13, 0x18, 0x04, 0x0F, 0x06, 0x3a, 0x56,
                                                  0x4d, 0x03, 0x0a, 0x06, 0x30, 0x3e, 0x0f});
     lcd_command_data(0xE1, 15, (const uint8_t[]){0x00, 0x13, 0x18, 0x01, 0x11, 0x06, 0x38, 0x34,
@@ -276,7 +286,7 @@ static bool screen_setup(void) {
     sleep_ms(120);
     lcd_command(0x29);                   /* display on */
     lcd_command_data(0xB6, 2, (const uint8_t[]){0x00, 0x02});     /* scan: landscape */
-    lcd_command_data(0x36, 1, (const uint8_t[]){0x28});           /* MADCTL: MV, RGB */
+    lcd_command_data(0x36, 1, (const uint8_t[]){LCD_MADCTL});     /* MADCTL: MV, BGR (turned: MY, MX) */
     sleep_ms(20);
     bus_give();
     return true;
@@ -488,7 +498,11 @@ static void strip_end(void) {
 
 /* Draws and sends a whole picture, strip after strip - each drawn while
    the one before goes out by DMA, each sent on its own so the card may
-   use the bus between two (delivery 47). */
+   use the bus between two (delivery 47); and between two strips core 1
+   reads the card ahead for a stream (delivery 48: once a picture, in
+   DRAW a book fell to 0.3 MB/s - 10 pictures a second, a 32 KB slot
+   each - the owner 18:24 "The draw caused the speed to plummet"). The
+   card first: a stream slows the drawing, not the drawing the stream. */
 static void send_picture(bool band, uint32_t n) {
     dma_channel_config c = dma_channel_get_default_config(dma_ch);
     channel_config_set_transfer_data_size(&c, DMA_SIZE_8);
@@ -500,6 +514,9 @@ static void send_picture(bool band, uint32_t n) {
         draw_strip(strip, i * STRIP_ROWS, band, n, &splash_code);   /* the other one is going out */
         if (i > 0)
             strip_end();
+#if CARD
+        card_core1_step();               /* the bus free: a slot read ahead, if one is wanted */
+#endif
         strip_start(strip, i * STRIP_ROWS, &c);
     }
     strip_end();

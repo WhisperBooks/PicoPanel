@@ -929,8 +929,8 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 48 (19 went to the
-sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card
+POSIX rule for clock.c (15). Proposed as delivery 49 (19 went to the
+sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
 to scan.
@@ -1734,3 +1734,38 @@ NOT SEEN: anything on the ResTouch - the card on the shared bus at all
 (the pads), the LCD's strips with the card between, a stream's speed
 from it, the Pico 2 W's 14 KB of C heap in use, SQLite's stack and pool
 on those boards.
+
+ON THE PLUS 2 W AND THE RESTOUCH (2026-12-17 17:52 - 18:26, build 47;
+the 30 GB card of 7 books, Harry Potter):
+- The card on the shared bus: "SDHC/SDXC, 30436 MB, FAT32, SPI at 25
+  MHz" after the screen at 37.5 MHz; put in while running, seen in a
+  second; the catalogue made (7 books, under a second); the link up.
+  THE PADS ARE SET FOR SPI as shipped.
+- The card carried the Presto's id (the Presto writes its own onto a
+  card that has none - so the two panels shared one id on the network,
+  the Presto filling). The owner deleted picopanel-link.txt, /reset with
+  the card in: a new id (b304f604-...), paired with the SHIELD. The id
+  travels with the card - right for swaps on one panel; two panels
+  sharing a card's copy share an id. A product question for later.
+- By the router (rssi -21 dBm), the screen still: memory 64 MB at 1.89
+  MB/s; card 64 MB at 1.65 MB/s - the ring full 1315 times, 11.0 s (the
+  card waiting for the WiFi), the card 2.27 MB/s while reading. The
+  shared bus costs nothing seen with the screen still. A book (Order of
+  the Phoenix, 798 MB) began at up to 1.85 MB/s.
+- Then /1/draw: 10.1 pictures/s - and the book fell to about 0.3 MB/s
+  (168 MB in 421 s at 18:26, the first 36 s still). CORE 1 READ ONE 32
+  KB SLOT A PICTURE: 10 pictures x 32 KB = 0.32 MB/s, the graph's floor.
+  Not the bus - core 1's loop (draw a whole picture, then one read).
+- "nomem 1614" on the screen - lwIP short of memory (the Presto's books:
+  0). Unproved: /1/draw's own 1 MB send overlapped the book, both in
+  lwIP's 48 KB heap. A book in DRAW with no send beside it would say.
+
+DELIVERY 48: core 1 reads the card between every two strips (the bus
+free then): in DRAW a stream gets a slot each strip, the drawing slows
+instead (each read some 14 ms at 2.27 MB/s - perhaps 4 - 5 pictures a
+second while a book goes). The 180-degree turn: CMakeLists.txt's option
+PICOPANEL_ROTATE_180 (MADCTL 0xE8 for 0x28 - the rows' and columns'
+order flipped). Built here, the option's define seen in the rotated
+build; NOT SEEN on the board - the book's speed in DRAW, the picture
+turned.
+

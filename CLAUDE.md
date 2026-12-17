@@ -223,7 +223,17 @@ strip), the card, link, catalogue, format and fill built for the Plus 2
 W and the Pico 2 W; the catalogue's found set a bitmap (the Pico 2 W ran
 out of memory at 540 books on the PC), 1 KB pages on the Pico 2 W; a
 scan that cannot be kept keeps the old list served (spike.md 20).
-Checked on the PC. Not yet on a board.
+Checked on the PC.
+17:52 - 18:26 BUILD 47 ON THE PLUS 2 W AND RESTOUCH (spike.md 20): the
+card works on the shared bus (the pads are SPI as shipped); 7 books,
+the link up - with the Presto's id, carried by the card: the link file
+deleted, a new id, paired. Still: memory 1.89, card 1.65 MB/s (the
+card waiting for the WiFi), a book from 1.85. DRAW: the book fell to
+0.3 MB/s - core 1 read one slot a picture. nomem 1614 (new; likely
+/1/draw's send beside the book - unproved).
+2026-12-17 18:40 (delivery 48 - SWITCH BOARD: CMakeLists.txt changed):
+core 1 reads the card between every two strips; the 180-degree turn a
+build option (-DPICOPANEL_ROTATE_180=ON). Not yet on a board.
 Still to see on a board:
 - The Presto serves epubunum books from its card over link 2 (paired with
   the SHIELD - pairings on the card), shows a splash with a status line
@@ -301,12 +311,13 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    "N books listed" (all of them), the SHIELD's library lists them all,
    a book streamed. DONE 16:42 (115 books, clean, streamed); whether the
    SHIELD listed all 115 - asked, not answered.
-2d3. Delivery 47 on the ResTouch (Plus 2 W first, then the Pico 2 W):
-   its build script pico-build-restouch.ps1 (sent beside the zip, kept
-   beside his Presto script); a card in: "card: ... SPI at 25 MHz", the catalogue,
-   the link's books, a book streamed, /64/card; the screen still right
-   between card reads (/64/draw while /64/card). If the card will not
-   start: a photo of the pads by the slot (spike.md 20).
+2d3. Delivery 47 on the ResTouch: DONE on the Plus 2 W 17:52 - 18:26
+   (spike.md 20). Next, delivery 48 there: a book in DRAW (/1/draw
+   first, then the book, nothing else sending) - its speed against
+   0.3, and nomem; the picture turned if he wants it
+   (-DPICOPANEL_ROTATE_180=ON in his pico-build-plus2w.ps1's configure
+   line). Then the Pico 2 W (pico-build-pico2w.ps1; 14 KB of C heap -
+   the tightest).
 2e. Offered, waiting for "now or after the fill": a progress BAR on the
    screen for the format (and the fill) - the owner 15:35 "we'll need
    a progress indicator for format - a bar filling up type thing". If it holds, the send window
@@ -314,7 +325,7 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    After a loop: /1/still, then /grab (spike.md 14).
 3. Then, offered and waiting: the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13 - delivery 48); the signal meter (bars by
+   phone (notes/spike.md 13 - delivery 49); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -1204,4 +1215,21 @@ Not run here (no PowerShell).
   passed.
 - NOT SEEN: anything on the ResTouch.
 
-Last number used: 47
+Delivery 48 (on top of 47): THE CARD READ BETWEEN STRIPS; THE PICTURE
+TURNED. SWITCH BOARD AGAIN (CMakeLists.txt changed: the option
+PICOPANEL_ROTATE_180; the board line pimoroni_presto as before). Files:
+spike/speedtest_c/CMakeLists.txt, restouch_screen.c; notes/spike.md
+(13: the WiFi setup renumbered 49; 20: the ResTouch's results),
+notes/toolchain.md (47's script failed - why; the two scripts),
+notes/handover.md, README.md, CLAUDE.md, version.h (48).
+- WHY (the owner 2026-12-17 18:02 - 18:29): "can I rotate the screen
+  180?"; "The draw caused the speed to plummet" - 0.3 MB/s in DRAW.
+- NOW: restouch_screen.c - card_core1_step between every two strips
+  (the bus free), LCD_MADCTL 0x28 or 0xE8 (RESTOUCH_ROTATE_180);
+  CMakeLists.txt - option PICOPANEL_ROTATE_180 (OFF).
+- SEEN HERE: built for pimoroni_presto, pimoroni_pico_plus2_w_rp2350,
+  pico2_w and the no-copy Presto, and the Plus 2 W turned, -Wall
+  -Wextra, no warnings; the turned build's define seen in its flags.
+- NOT SEEN: on a board.
+
+Last number used: 48

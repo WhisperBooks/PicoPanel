@@ -73,7 +73,8 @@ the time), `/64/half` (240 x 240 doubled). The board's line says which,
 how fast it drew and how often the panel was fed (notes/spike.md 7).
 The Plus 2 W and Pico 2 W builds drive the ResTouch 3.5's screen the same
 way (since delivery 09): `/64/off`, `/64/still`, `/64/draw` - no half
-(notes/spike.md 8).
+(notes/spike.md 8); `-DPICOPANEL_ROTATE_180=ON` at the configure turns
+its picture 180 degrees (since delivery 48).
 
 **The card and the link** (the Presto's since deliveries 12 - 15, the
 ResTouch boards' since 47): `/64/read` times the card alone, `/64/card`

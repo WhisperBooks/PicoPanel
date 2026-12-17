@@ -103,6 +103,9 @@ endif()
 # they lie (lwipopts.h). Off by default; on from the command line:
 #   cmake -S . -B build-nocopy ... -DSPEEDTEST_NO_COPY=ON
 option(SPEEDTEST_NO_COPY "Send without lwIP's copy (TX_SINGLE_PBUF off)" OFF)
+# The ResTouch's picture turned 180 degrees (delivery 48), from the
+# command line: -DPICOPANEL_ROTATE_180=ON (the build folder keeps it).
+option(PICOPANEL_ROTATE_180 "Turn the ResTouch's picture 180 degrees" OFF)
 
 function(speedtest_firmware name)
     add_executable(${name} main.c clock.c)
@@ -159,6 +162,9 @@ function(speedtest_firmware name)
     elseif (PICO_BOARD STREQUAL "pimoroni_pico_plus2_w_rp2350" OR PICO_BOARD STREQUAL "pico2_w")
         target_sources(${name} PRIVATE restouch_screen.c card.c link.c sha256.c catalog.c sqlport.c)
         target_compile_definitions(${name} PRIVATE SCREEN_RESTOUCH=1 CARD=1)
+        if (PICOPANEL_ROTATE_180)
+            target_compile_definitions(${name} PRIVATE RESTOUCH_ROTATE_180=1)
+        endif()
         target_link_libraries(${name}
             pico_multicore
             hardware_dma

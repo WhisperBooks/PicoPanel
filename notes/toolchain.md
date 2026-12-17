@@ -212,9 +212,16 @@ $nj lines above, then the configure and build. Run as
 `. C:\utils\pico-build-presto.ps1` (a dot and a space first) to keep
 $cm and $nj in the window afterwards.
 
-THE RESTOUCH BOARDS' SCRIPT (delivery 47, sent beside the zip, not in
-the repository - it names the owner's folders): pico-build-restouch.ps1,
-kept beside pico-build-presto.ps1 - the same lines, the board as its
-one argument: none (or plus2w) the Plus 2 W into build-plus2w, pico2w
-the Pico 2 W into build-pico2w; it stops at a failed step and prints
-the .uf2's path. Not run here (no PowerShell in the cloud workspace).
+THE RESTOUCH BOARDS' SCRIPTS (2026-12-17 17:41): delivery 47's
+pico-build-restouch.ps1 FAILED - PowerShell does not put a variable's
+value into a native command's argument that begins with "-" unless the
+whole argument is quoted ("-DPICO_BOARD=$pico"), so CMake got the board
+'$pico'. (And a script downloaded is blocked until Unblock-File - one
+typed into Notepad is not.) In its place two plain copies of the
+Presto's script, each with its board written in:
+pico-build-plus2w.ps1 (pimoroni_pico_plus2_w_rp2350, build-plus2w) and
+pico-build-pico2w.ps1 (pico2_w, build-pico2w) - given 17:41, the Plus
+2 W's in use since 17:52. Both ResTouch builds
+drive the ResTouch's screen and card. The picture turned 180 degrees
+(delivery 48): -DPICOPANEL_ROTATE_180=ON added to the configure line
+(the build folder keeps it; =OFF to turn it back).
