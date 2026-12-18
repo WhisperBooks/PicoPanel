@@ -76,6 +76,28 @@ static uint8_t found_bits[CAT_IDS / 8];
 /* Books in the catalogue (after the last scan, or at the open). */
 static int book_total;
 
+/* A READ OF THE CATALOGUE THAT FAILED IS NOT ITS END (delivery 59): a
+   walk's failed step was taken for the last book and a find's for "no
+   such book", so /books answered 200 with no books - the very thing 56
+   was to stop - while a card just pulled had not been noticed (up to 3
+   s), and after ONE failed read with the card still in, for good: FatFs
+   refuses a file object once a read of it has failed. Small catalogues
+   hid it (read from SQLite's cache, 10 KB on the Pico 2 W, 1 MB on the
+   others). Now the failure is kept here, the link answers 503
+   (catalog_ready false), and the main loop opens the catalogue again
+   (catalog_again). */
+
+/* SQLite's error that stopped the catalogue being read, 0 when none. */
+static int failed;
+/* Opened again this many times since a scan last ended well. */
+static int again_tries;
+/* Opened again at most this often; then left until the card is put in
+   again. */
+#define CAT_AGAIN_MAX 3
+/* The catalogue was deleted and is being made again: not whole, so not
+   listed, until a scan has ended well (delivery 59). */
+static bool remade;
+
 /* The walk: a folder open at each level, -1 when no scan is going. */
 static int level = -1;
 /* The open folder of each level. */
@@ -102,6 +124,16 @@ static char largest[CAT_PATH];
 static uint64_t largest_size;
 /* When the scan began, in us. */
 static uint64_t scan_t0;
+
+/* Keeps r as the reason the catalogue cannot be read (failed), the first
+   only - said once. */
+static void note_failed(int r) {
+    if (failed)
+        return;
+    failed = r;
+    printf("catalog: could not be read (%d: %s) - the readers are answered 503 until it is opened again\n", r,
+           sqlite3_errstr(r));
+}
 
 /* ---- on SQLite's stack ---------------------------------------------------- */
 
@@ -290,19 +322,24 @@ static void modified_text(uint32_t mtime, char *out) {
              t >> 11, (t >> 5) & 63u, (t & 31u) * 2u);
 }
 
-/* A book by path. 1 found, 0 not. */
+/* A book by path. 1 found, 0 not there, -1 the catalogue could not be
+   read. */
 static int find_on_stack(void *arg) {
     find_t *q = arg;
     sqlite3_reset(st_find);
     sqlite3_bind_text(st_find, 1, q->path, -1, SQLITE_STATIC);
-    int found = sqlite3_step(st_find) == SQLITE_ROW;
-    if (found) {
+    int r = sqlite3_step(st_find);
+    if (r == SQLITE_ROW) {
         snprintf(q->out->path, sizeof q->out->path, "%s", q->path);
         q->out->size = (uint64_t)sqlite3_column_int64(st_find, 1);
         modified_text((uint32_t)sqlite3_column_int64(st_find, 2), q->out->modified);
     }
     sqlite3_reset(st_find);
-    return found;
+    if (r != SQLITE_ROW && r != SQLITE_DONE) {
+        note_failed(r);
+        return -1;
+    }
+    return r == SQLITE_ROW;
 }
 
 /* A walk's statement, prepared (catalog_list_open). */
@@ -319,11 +356,17 @@ typedef struct {
     card_book_t *out;
 } next_t;
 
-/* The walk's next book. 1 a book, 0 the end. */
+/* The walk's next book. 1 a book, 0 the end, -1 the catalogue could not
+   be read. */
 static int list_next_on_stack(void *arg) {
     next_t *n = arg;
-    if (sqlite3_step(n->s) != SQLITE_ROW)
+    int r = sqlite3_step(n->s);
+    if (r == SQLITE_DONE)
         return 0;
+    if (r != SQLITE_ROW) {
+        note_failed(r);
+        return -1;
+    }
     snprintf(n->out->path, sizeof n->out->path, "%s", (const char *)sqlite3_column_text(n->s, 0));
     n->out->size = (uint64_t)sqlite3_column_int64(n->s, 1);
     modified_text((uint32_t)sqlite3_column_int64(n->s, 2), n->out->modified);
@@ -343,8 +386,11 @@ static bool damaged(int r) {
     return r == SQLITE_CORRUPT || r == SQLITE_NOTADB;
 }
 
-/* The catalogue's files deleted (it is made again). */
+/* The catalogue's files deleted (it is made again - not listed until a
+   scan has filled it). */
 static void delete_files(void) {
+    remade = true;
+    failed = 0;                          /* what failed is gone with them */
     card_lock();
     f_unlink(CAT_JOURNAL);
     f_unlink(CAT_FILE);
@@ -371,8 +417,8 @@ static void scan_drop(void) {
     sqlport_call(rollback_on_stack, NULL);
 }
 
-/* Closes the catalogue (catalog.h). */
-void catalog_close(void) {
+/* Closes the catalogue, the scan going dropped. */
+static void close_it(void) {
     if (level >= 0) {
         walk_end();
         sqlport_call(rollback_on_stack, NULL);
@@ -381,9 +427,23 @@ void catalog_close(void) {
         sqlport_call(close_on_stack, NULL);
 }
 
-/* Opens the catalogue and starts its scan (catalog.h). */
-bool catalog_open(void) {
-    catalog_close();
+/* Nothing failed, nothing made again: a card put in or taken out. */
+static void forget(void) {
+    failed = 0;
+    again_tries = 0;
+    remade = false;
+}
+
+/* Closes the catalogue (catalog.h). */
+void catalog_close(void) {
+    close_it();
+    forget();
+}
+
+/* Opens the catalogue and starts its scan (catalog_open, and again after
+   damage or a failed read). */
+static bool open_it(void) {
+    close_it();
     if (!sqlport_ready())
         return false;
     int r = sqlport_call(open_on_stack, NULL);
@@ -413,7 +473,7 @@ bool catalog_open(void) {
     card_unlock();
     if (fr != FR_OK) {
         printf("catalog: the card's root could not be read (FatFs %d)\n", fr);
-        catalog_close();
+        close_it();
         return false;
     }
     level = 0;
@@ -423,9 +483,46 @@ bool catalog_open(void) {
     return true;
 }
 
-/* The catalogue is open (catalog.h). */
+/* A damaged catalogue met by the scan: deleted and made again, the scan
+   begun again. catalog_step's answer. */
+static int make_again(void) {
+    close_it();
+    delete_files();
+    if (open_it())
+        return 0;
+    note_failed(SQLITE_CANTOPEN);        /* tried again at the slot's next look */
+    return -1;
+}
+
+/* Opens the catalogue and starts its scan (catalog.h). */
+bool catalog_open(void) {
+    forget();
+    return open_it();
+}
+
+/* The catalogue is open and can be read (catalog.h). */
 bool catalog_ready(void) {
-    return db != NULL;
+    return db != NULL && !failed && !remade;
+}
+
+/* A read of it failed (catalog.h). */
+bool catalog_failed(void) {
+    return failed != 0;
+}
+
+/* Opened again after a failed read (catalog.h). */
+void catalog_again(void) {
+    if (!failed || again_tries >= CAT_AGAIN_MAX)
+        return;
+    again_tries++;
+    int r = failed;
+    close_it();
+    if (damaged(r))
+        delete_files();
+    failed = open_it() ? 0 : r;
+    if (failed && again_tries >= CAT_AGAIN_MAX)
+        printf("catalog: opened again %d times and still not read - take the card out and put it in again\n",
+               CAT_AGAIN_MAX);
 }
 
 /* A scan is going (catalog.h). */
@@ -490,7 +587,8 @@ int catalog_step(void) {
         card_unlock();
         if (fr != FR_OK) {
             printf("catalog: a folder could not be read (FatFs %d) - the scan dropped\n", fr);
-            catalog_close();
+            close_it();
+            note_failed(SQLITE_IOERR);   /* opened again (delivery 59): was closed for good */
             return -1;
         }
         if (!info.fname[0]) {            /* this folder done: back up */
@@ -536,12 +634,13 @@ int catalog_step(void) {
                 int r = sqlport_call(seen_on_stack, &b);
                 if (r != SQLITE_OK) {
                     printf("catalog: %s could not be kept (%d: %s) - the scan dropped\n", path, r, sqlite3_errstr(r));
-                    if (damaged(r)) {    /* a damaged catalogue: made again, the scan begun again */
-                        catalog_close();
-                        delete_files();
-                        return catalog_open() ? 0 : -1;
-                    }
+                    if (damaged(r))
+                        return make_again();
                     scan_drop();         /* the books as they were still served */
+                    if (r == SQLITE_IOERR) {   /* its file is refused from here on: opened again */
+                        note_failed(r);
+                        return -1;
+                    }
                     printf("catalog: %d book%s still listed as they were\n", book_total, book_total == 1 ? "" : "s");
                     return -1;
                 }
@@ -559,15 +658,18 @@ int catalog_step(void) {
     int r = sqlport_call(finish_on_stack, &removed);
     if (r != SQLITE_OK) {
         printf("catalog: the scan could not be kept (%d: %s)\n", r, sqlite3_errstr(r));
-        if (damaged(r)) {
-            catalog_close();
-            delete_files();
-            return catalog_open() ? 0 : -1;
-        }
+        if (damaged(r))
+            return make_again();
         sqlport_call(rollback_on_stack, NULL);   /* the walk is over already */
+        if (r == SQLITE_IOERR) {         /* as above */
+            note_failed(r);
+            return -1;
+        }
         printf("catalog: %d book%s still listed as they were\n", book_total, book_total == 1 ? "" : "s");
         return -1;
     }
+    again_tries = 0;
+    remade = false;                      /* whole: listed */
     printf("catalog: %d book%s - %lu new, %lu changed, %lu as they were, %d gone; %lu entries looked at in %.1f s\n",
            book_total, book_total == 1 ? "" : "s", (unsigned long)added, (unsigned long)changed,
            (unsigned long)unchanged, removed, (unsigned long)looked, (double)(time_us_64() - scan_t0) / 1e6);
@@ -579,27 +681,32 @@ int catalog_step(void) {
 }
 
 /* A book by path (catalog.h). */
-bool catalog_find(const char *p, card_book_t *out) {
-    if (!db)
-        return false;
+int catalog_find(const char *p, card_book_t *out) {
+    if (!catalog_ready())
+        return -1;
     find_t q = {p, out};
-    return sqlport_call(find_on_stack, &q) == 1;
+    return sqlport_call(find_on_stack, &q);
 }
 
 /* A walk begun (catalog.h). */
 void *catalog_list_open(void) {
     sqlite3_stmt *s = NULL;
-    if (!db || sqlport_call(list_open_on_stack, &s) != SQLITE_OK)
+    if (!catalog_ready())
         return NULL;
+    int r = sqlport_call(list_open_on_stack, &s);
+    if (r != SQLITE_OK) {
+        note_failed(r);
+        return NULL;
+    }
     return s;
 }
 
 /* The walk's next book (catalog.h). */
-bool catalog_list_next(void *it, card_book_t *out) {
+int catalog_list_next(void *it, card_book_t *out) {
     if (!it)
-        return false;
+        return -1;
     next_t n = {(sqlite3_stmt *)it, out};
-    return sqlport_call(list_next_on_stack, &n) == 1;
+    return sqlport_call(list_next_on_stack, &n);
 }
 
 /* A walk ended (catalog.h). */

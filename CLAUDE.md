@@ -74,6 +74,9 @@ the product exists yet.
   FatFs with FF_FS_EXFAT 0. An exFAT card is reported, not read; the
   firmware may offer to format it FAT32 (asked first - it erases the
   card). A book is at most 4 GB (FAT32's limit) - none seen is near it.
+  LOOKED AT AGAIN 2026-12-18 (the owner 10:11; notes/spike.md 25): US
+  patents seen run to 2028-06-24, not 2027; the OIN covers Linux
+  packages, not this firmware. The rule stands.
 - MEASURING (2026-12-15, notes/spike.md 4): never on the owner's desk (a
   laptop and two monitors cut a board to a sixth); by the router (the
   hall, a metre or two off) and where a box would sit; two or three
@@ -156,7 +159,7 @@ one).
 
 ## Where things stand
 
-HANDOVER: notes/handover.md (2026-12-18, after delivery 58) - read it
+HANDOVER: notes/handover.md (2026-12-18, after delivery 60) - read it
 first; it says where everything stands. Below, the running record; the
 delivery log has each step's why.
 
@@ -334,6 +337,26 @@ CARD IN (an empty list made the readers fetch every book again at each
 card change) - spike.md 22. EVERY PAIRING MADE BEFORE 56 IS UNDER THE
 OLD NAME: pair again. Unseen on a board.
 
+2026-12-18 10:30 (delivery 59): A FAILED READ OF THE CATALOGUE IS NOT "NO
+BOOKS" - 56's 503 had a hole (200 with an empty list), seen on the PC
+with the Pico 2 W's memory and 115 books; a nick only UTF-8; nicks and
+pairings refused with no card in (spike.md 24). THE FILL COMPLETE AND
+VERIFIED (spike.md 18's end). exFAT's patents looked at (25). The boards
+(the owner 10:11): the ResTouch's Plus 2 W on 51, the Presto on 46 -
+56, 57 and 59 not yet on a board.
+
+2026-12-18 (delivery 60): THE TWO PANELS SIDE BY SIDE ON 59 (spike.md 26;
+set B and the books still running as it was made); /down and /up; the
+panel's name and books always on its screen; a reader that pairs itself
+(the LG TV's); an answer after a long card read no longer given up
+(spike.md 27). Unseen on a board. /slice is 62's: without it that TV
+has no sound.
+2026-12-18 (delivery 61): THE SIGNAL LIVE on the screen (spike.md 28) -
+a few metres and a fan moved took the Presto from 0.13 to 0.96 MB/s, and
+nothing on the screen could show where was good. Unseen on a board.
+2026-12-18 (delivery 62): /slice - A READER'S PLAYER PLAYS FROM THE PANEL,
+three at a time, beside a book (spike.md 29). Unseen on a board.
+
 NEXT (the owner set himself a reminder for noon 2026-12-17):
 1. DONE 2026-12-17 09:28 - 10:10 (delivery 34): 32, 11, 32 by the
    router - 17 - 32 cost nothing (spike.md 10's end). The ResTouch's
@@ -359,8 +382,8 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    card put back while running keeps its id (the SHIELD still paired).
 2c. The fill (spike.md 18): /fill on the formatted card (about 15 h),
    verify_fill on the PC; a quick look first (a few GB, /fill/stop,
-   verify_fill <drive> 2). RUNNING since 17:04:56 2026-12-17 (the 128 GB
-   card, 2.17 MB/s), due about 09:30 2026-12-18.
+   verify_fill <drive> 2). DONE 2026-12-18: complete 09:29:07 (127.97 GB,
+   2.17 MB/s), verify_fill PASSED on Windows (spike.md 18's end).
 2d. Build 44: /format, "card: FAT32 marked clean" or DIRTY, then
    Windows (Eject before taking a card out of the PC); the SHIELD
    paired again (its token was pasted into the chat 15:40).
@@ -384,14 +407,15 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    After a loop: /1/still, then /grab (spike.md 14).
 3. Then, offered and waiting: the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13 - delivery 59); the signal meter (bars by
+   phone (notes/spike.md 13 - delivery 63); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
 4. Not now: parental controls ("needs some thought" -
    notes/handoff-fpcBookManager.md 3); OTP at the very end (11);
    audiobooks without sync - his question at 20:32, two ways set out
-   (EPUB-wrapped vs .m4b served), his choice not given yet; a touch
+   (EPUB-wrapped vs .m4b served) - 2026-12-18 11:53 DECIDED that they
+   are to be served, later; which files not said (handover.md's Open); a touch
    keypad; /slice.
 - notes/handoff-fpcBookManager.md is for him to take to fpcBookManager's
   session (time, the zone from the phone, parental controls, a FAQ line);
@@ -1579,4 +1603,112 @@ version.h (58).
 - NOT KNOWN, and said so in it: which build each board runs now; the
   Plus 2 W's id and pairings since 01:23; whether the fill has ended.
 
-Last number used: 58
+Delivery 59 (on top of 58): A FAILED READ IS NOT "NO BOOKS"; A NICK ONLY
+UTF-8; NO NICK OR PAIRING WITHOUT THE CARD. No CMakeLists.txt - no Switch
+Board. Files: spike/speedtest_c/catalog.c, catalog.h, link.c, link.h,
+main.c; notes/spike.md (13: the WiFi setup renumbered 60; 18: the fill's
+end; 24, 25 new), notes/code-review.md (7), notes/handoff-epubunum.md
+(8), notes/handover.md, README.md, CLAUDE.md, version.h (59).
+- WHY: the session that took over read 56 and 57 and ran 56's /books on
+  the PC; the owner 2026-12-18 10:11, to the three findings and "Shall I
+  make delivery 59": "Yes"; the same message: "ResTouch = 51, Presto =
+  46", and exFAT's patents and the OIN to be looked at; 10:19 the fill's
+  end and verify_fill's PASSED.
+- NOW: catalog.c - catalog_find and catalog_list_next answer 1, 0 or -1
+  (not read); note_failed keeps the failure, catalog_ready is false with
+  it, catalog_again (main.c, the slot's 3 s look) opens the catalogue
+  again, 3 tries; a damaged one made again is not listed until its scan
+  has ended; a scan stopped by a failed read is begun again. link.c -
+  answer_not_now (503, two texts); nick_clean by whole UTF-8 characters
+  (utf8_len); save_settings, keep_pairing and link_nick_set say whether
+  the card was written. main.c - /nick/TEXT, /pair/N, /code/NNNNNN 409
+  with no card in.
+- SEEN HERE: the three firmwares built (gcc 13.2), -Wall -Wextra, no
+  warnings; 12 bytes more SRAM on the Pico 2 W; link_nick_set's frame 32
+  bytes more (the deepest path, some 2.7 KB of the 4). On the PC, the
+  code itself with the real FatFs and SQLite: spike.md 24's table before,
+  and after it no empty list in any case tried; 300000 random nicks.
+- NOT RUN: main.c's 409s and the pairing's "NOT KEPT" (read only).
+- NOT SEEN: anything on a board; what a reader does with a list cut
+  halfway.
+
+Delivery 60 (on top of 59): /down AND /up; THE PANEL'S LINE ON THE SCREEN; A
+READER THAT PAIRS ITSELF; A LONG READ'S ANSWER. No CMakeLists.txt - no
+Switch Board. Files: spike/speedtest_c/link.c, link.h, main.c;
+notes/spike.md (13: the WiFi setup renumbered 62; 26, 27 new),
+notes/handover.md, notes/handoff-epubunum.md (8), README.md, CLAUDE.md,
+version.h (60).
+- WHY (the owner 2026-12-18): 12:00 "Card swap should update UI"; 12:23 the
+  webOS reader to be paired with both panels - it could not be, its
+  pairing is asked from its side; 13:37 "/up and /down"; 13:39 "might as
+  well", to the four together. 11:53 audiobooks are to be served too,
+  later (handover.md's Open).
+- NOW: link.c - down, go_down (from link_poll: goodbyes, connections and the
+  pairing step ended), on_accept and on_udp deaf while down; offer, do_pair
+  and do_pair_confirm (6a, bookmanagerd's rules); link_panel_line. main.c -
+  GET /down, /up; build_status's fifth row; the line looked at 4 times a
+  second; clear_results at a card's change; code_on_screen refuses /grab;
+  answer_text starts the 30 s anew.
+- SEEN HERE: the three firmwares built (gcc 13.2), -Wall -Wextra, no
+  warnings; 180 bytes more SRAM on the Pico 2 W; no deeper stack than
+  59's. On the PC link.c WHOLE, over sockets (lwIP, the card and the
+  catalogue stood in for), called by ReaderWebOS's own Link.ts (c658932):
+  43 checks - found, paired, proved, listed, blocks of two books byte for
+  byte, wrong codes and the waits, the card out and not writable, /down
+  with a book going, /up; no code or token in the log.
+- NOT RUN: main.c's part (the screen's line, /down's and /grab's answers).
+- NOT SEEN: anything on a board or a TV.
+
+Delivery 61 (on top of 60): THE SIGNAL LIVE, WITH BARS AND ITS RANGE. No
+CMakeLists.txt - no Switch Board. Files: spike/speedtest_c/main.c;
+notes/spike.md (13: the WiFi setup renumbered 63; 26: sets B and C, the
+router, the better place; 28 new), notes/handover.md, CLAUDE.md,
+version.h (61).
+- WHY (the owner 2026-12-18): 14:58 "How often does it refresh it's rssi?"
+  - only at a test's start and end; 14:59 switched off and on in one place
+  "got a wide range"; 15:02 "need an updating rssi".
+- NOW: main.c - signal_take (each second while nothing is sent or read and
+  the screen is on), signal_line (the mean of 3, bars, the range of 10);
+  the "joined:" line says the channel and the access point's last two
+  bytes (ap_words).
+- SEEN HERE: the three firmwares built (gcc 13.2), -Wall -Wextra, no
+  warnings; signal_take and signal_line cut out and run on the PC with
+  made-up readings; every line within the 29 characters (30 below -99
+  dBm: its last digit cut). 52 bytes more SRAM on the Pico 2 W.
+- NOT SEEN: anything on a board - the reading each second beside the rest,
+  and whether the chip answers the channel (0 is said when it does not).
+
+Delivery 62 (on top of 61): /slice - THE SOUND OF A READER THAT ONLY
+STREAMS. No CMakeLists.txt - no Switch Board. Files: spike/speedtest_c/
+link.c, link.h, card.c, card.h; notes/spike.md (26: the last sets, the
+mirror; 29 new), notes/handover.md, notes/handoff-epubunum.md (8),
+README.md, CLAUDE.md, version.h (62).
+- WHY (the owner 2026-12-18 15:35): "go ahead - we've got time to waste....";
+  asked since 00:49 for the Ember32, webOS, Vega, tvOS (handoff 7).
+- NOW: card.c - card_part_open / _read / _close: a file object of its own
+  for each sound, read by core 0 up to 12 KB at a time under the card's
+  lock, so a sound never holds the one stream. link.c - check_slice (the
+  proof in the address), do_slice, byte_range, pump_slice (12 segments in
+  flight for all sounds together), SLICES_MAX 3, CONNS_MAX 6 where there
+  is PSRAM (4 on the Pico 2 W, as before); a paused player kept 30
+  minutes; do_book's, do_slice's and the proofs' buffers shared.
+- NOT RAISED: three listeners. 15:38 "if we stream 16 at once will the stack
+  overflow?" - no, it goes as deep for one as for 16; connections (3 KB
+  each) and lwIP's 48 KB are what run out. 15:41 "if they want to stream
+  to many readers they should get a better panel than the Pico anyway".
+- SEEN HERE: the three firmwares built (gcc 13.2), -Wall -Wextra, no
+  warnings; 288 bytes more SRAM on the Pico 2 W, some 5.4 KB on the other
+  two. On the PC link.c whole, over sockets: ReaderWebOS's own sliceUrl
+  (c658932) on two half-hour AAC files lying in a made-up book, 38 checks -
+  ranges byte for byte, refusals, paused 12 minutes and taken up again,
+  its blocks and lists beside it, a fourth listener, the card out, /down;
+  ffprobe and ffmpeg; CHROME'S OWN <audio> played, sought to 20:00, paused
+  and went on, the index first and last. delivery 60's 43 checks again.
+  card_part_read with the real FatFs: 60000 reads of three parts with a
+  book read between them, none wrong. A fault of this delivery's own found
+  there and mended (a Range that cannot be given).
+- NOT SEEN: a board or a TV; how long a seek takes deep in a book of 1 GB
+  (FatFs walks its clusters from the start); whether lwIP's 48 KB is
+  enough for three sounds and a book at once (nomem in /log's "seen").
+
+Last number used: 62

@@ -189,6 +189,29 @@ void card_lock(void);
 /* Gives the card's lock back. */
 void card_unlock(void);
 
+/* A PART OF A BOOK READ BESIDE THE STREAM (delivery 62: a player's
+   /slice): a file object of its own, read by core 0 a little at a time
+   under the card's lock - so a sound can play, or stand paused, for
+   hours without holding the one stream that books are sent by. */
+typedef struct card_part card_part_t;
+
+/* Opens the book at path for card_part_read; NULL when it cannot be
+   opened or there is no memory. Core 0. */
+card_part_t *card_part_open(const char *path);
+
+/* Reads up to want bytes (at most CARD_PART_MAX) from offset on; data
+   points to them, good until the next call of this, card_read or the
+   fill. Returns how many, 0 at the file's end, -1 when the read failed
+   (the card taken out too - the part is then only to be closed). Core
+   0. */
+int card_part_read(card_part_t *part, uint64_t offset, size_t want, const uint8_t **data);
+
+/* Closes it (NULL: nothing). */
+void card_part_close(card_part_t *part);
+
+/* The most card_part_read reads at once: some 5 ms of the card. */
+#define CARD_PART_MAX 12288u
+
 /* Reads the text file at path (up to cap - 1 bytes) into buf, closed
    with a NUL. Returns false when there is none. Core 0, no stream going.
    When only "<path>.new" is there (a write cut short) it is renamed and

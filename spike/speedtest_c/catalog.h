@@ -20,8 +20,19 @@ bool catalog_open(void);
    scan going is dropped (its changes rolled back). */
 void catalog_close(void);
 
-/* The catalogue is open. */
+/* The catalogue is open and can be read: false with no card, after a
+   read of it failed, and while a damaged one is being made again
+   (delivery 59) - "not now", never "no books". */
 bool catalog_ready(void);
+
+/* A read of the catalogue failed and it has not been opened again
+   (delivery 59). */
+bool catalog_failed(void);
+
+/* Opens it again after a failed read, a few times at most (said in the
+   log), and scans the card again; nothing to do when none failed. With
+   the card in and no list going to a reader (link_listing). */
+void catalog_again(void);
 
 /* A scan is going. */
 bool catalog_scanning(void);
@@ -36,17 +47,18 @@ uint32_t catalog_looked(void);
 /* Books in the catalogue. */
 int catalog_count(void);
 
-/* The book at path (as the link names it) into out; false when there is
-   none. */
-bool catalog_find(const char *path, card_book_t *out);
+/* The book at path (as the link names it) into out: 1 found, 0 no such
+   book, -1 the catalogue could not be read (delivery 59). */
+int catalog_find(const char *path, card_book_t *out);
 
 /* A walk through every book, in the catalogue's order: catalog_list_next
-   fills out until false; catalog_list_close ends it (always). NULL when
-   it could not begin. */
+   fills out while it answers 1; catalog_list_close ends it (always).
+   NULL when it could not begin - the catalogue not read, not "no books". */
 void *catalog_list_open(void);
 
-/* The next book of the walk into out; false at the end. */
-bool catalog_list_next(void *it, card_book_t *out);
+/* The next book of the walk into out: 1 a book, 0 the end, -1 the
+   catalogue could not be read (delivery 59). */
+int catalog_list_next(void *it, card_book_t *out);
 
 /* Ends a walk. */
 void catalog_list_close(void *it);

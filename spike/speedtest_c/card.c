@@ -15,6 +15,7 @@
    its hw_config.h): here, one. */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "pico/stdlib.h"
@@ -643,6 +644,58 @@ void card_close(void) {
     if (file_open)
         f_close(&file);
     file_open = false;
+}
+
+/* A book's part being read beside the stream (card.h). */
+struct card_part {
+    /* Its file. */
+    FIL file;
+};
+
+/* Opens a part (card.h). */
+card_part_t *card_part_open(const char *path) {
+    if (!mounted_ok)
+        return NULL;
+    card_part_t *p = malloc(sizeof *p);
+    if (!p)
+        return NULL;
+    card_lock();                         /* core 1 may be streaming a book */
+    FRESULT r = f_open(&p->file, path, FA_READ);
+    card_unlock();
+    if (r != FR_OK) {
+        printf("card: %s not opened for its sound (FatFs %d)\n", path, r);
+        free(p);
+        return NULL;
+    }
+    return p;
+}
+
+/* Reads a part (card.h), into core 0's chunk[]. */
+int card_part_read(card_part_t *part, uint64_t offset, size_t want, const uint8_t **data) {
+    UINT got = 0;
+    if (want > CARD_PART_MAX)
+        want = CARD_PART_MAX;
+    card_lock();
+    FRESULT r = FR_OK;
+    if (f_tell(&part->file) != (FSIZE_t)offset)
+        r = f_lseek(&part->file, (FSIZE_t)offset);
+    if (r == FR_OK)
+        r = f_read(&part->file, chunk, (UINT)want, &got);
+    card_unlock();
+    if (r != FR_OK)
+        return -1;
+    *data = chunk;
+    return (int)got;
+}
+
+/* Closes a part (card.h). */
+void card_part_close(card_part_t *part) {
+    if (!part)
+        return;
+    card_lock();
+    f_close(&part->file);                /* refused when its card is gone: nothing to do */
+    card_unlock();
+    free(part);
 }
 
 /* Starts a stream (card.h): the file opened here on core 0, then core 1

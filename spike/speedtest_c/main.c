@@ -419,17 +419,88 @@ static int32_t rssi_now(void) {
    post_status) - drawn again each minute for the clock (delivery 30). */
 static char last_doing[SCREEN_LINE_LEN] = "waiting";
 
-/* The signal's strength as last read (show_status reads it; a
-   download's progress uses this, not asking the radio each second). */
+/* THE SIGNAL KEPT FRESH (delivery 61, the owner 2026-12-18 15:02: "But I
+   also had worse figues there - need an updating rssi"): until then it
+   was read only at a test's start and end, so a panel moved about said
+   the old figure, and one reading may be 5 dB off the next. Read each
+   second while nothing is sent or read (signal_take), shown as the mean
+   of the newest SIGNAL_MEAN, bars, and the range of the last
+   SIGNAL_KEPT - a spot is good when all of the range is. */
+
+/* Readings kept: the range's. */
+#define SIGNAL_KEPT 10
+/* The newest of them that make the figure shown. */
+#define SIGNAL_MEAN 3
+/* Readings older than this, in ms, are forgotten at the next (a test or
+   a book went between - the panel may have moved). */
+#define SIGNAL_OLD_MS 5000u
+/* The readings, in dBm, the next at signal_count % SIGNAL_KEPT. */
+static int8_t signal_read[SIGNAL_KEPT];
+/* Readings taken since the last forgetting. */
+static unsigned signal_count;
+/* When the newest was taken, in ms. */
+static uint32_t signal_ms;
+/* The signal's strength as shown: the mean of the newest readings (0
+   before the first). A download's progress uses it as it is, not asking
+   the radio each second. */
 static long last_rssi;
+/* The signal's line as last put on the screen; "" when the picture was
+   not taken. */
+static char signal_shown[SCREEN_LINE_LEN];
+
+/* Reads the signal's strength once into the readings and last_rssi. */
+static void signal_take(void) {
+    int v = (int)rssi_now();
+    uint32_t now = to_ms_since_boot(get_absolute_time());
+    if (v >= 0 || v < -120)              /* not known */
+        return;
+    if (now - signal_ms > SIGNAL_OLD_MS)
+        signal_count = 0;
+    signal_ms = now;
+    signal_read[signal_count++ % SIGNAL_KEPT] = (int8_t)v;
+    unsigned n = signal_count < SIGNAL_MEAN ? signal_count : SIGNAL_MEAN;
+    long sum = 0;
+    for (unsigned i = 1; i <= n; i++)
+        sum += signal_read[(signal_count - i) % SIGNAL_KEPT];
+    last_rssi = (sum - (long)(n / 2u)) / (long)n;   /* to the nearest (below zero) */
+}
+
+/* The signal's line into out: "rssi -57 dBm ####. -61..-55" - the figure,
+   bars (5 from -55, 4 from -60, 3 from -65, 2 from -70: the bedroom of
+   2026-12-18 gave some 0.9 MB/s at -60 and 0.1 - 0.3 from -65 down), and
+   once there are a few readings their range. */
+static void signal_line(char *out, size_t cap) {
+    int bars = last_rssi == 0 ? 0 : last_rssi >= -55 ? 5 : last_rssi >= -60 ? 4 : last_rssi >= -65 ? 3
+             : last_rssi >= -70 ? 2 : 1;
+    int len = snprintf(out, cap, "rssi %ld dBm %.*s%.*s", last_rssi, bars, "#####", 5 - bars, ".....");
+    unsigned n = signal_count < SIGNAL_KEPT ? signal_count : SIGNAL_KEPT;
+    if (n < 4 || len < 0 || (size_t)len >= cap)
+        return;
+    int8_t low = 0, high = -128;
+    for (unsigned i = 0; i < n; i++) {
+        if (signal_read[i] < low)
+            low = signal_read[i];
+        if (signal_read[i] > high)
+            high = signal_read[i];
+    }
+    snprintf(out + len, cap - (size_t)len, " %d..%d", low, high);
+}
+
+#if CARD
+/* The panel's line (link_panel_line) as last put on the screen; "" when
+   the picture was not taken - drawn again when it differs (main). */
+static char panel_shown[SCREEN_LINE_LEN];
+#endif
 
 /* The screen's lines: the board, its address, the signal (read again
-   when fresh), the mode, what it is doing and the last result. Returns
+   when fresh), the mode, the panel and its books (delivery 60: the owner
+   12:00, "Card swap should update UI"), what it is doing and the last
+   result. Returns
    how many. */
 static int build_status(char lines[][SCREEN_LINE_LEN], const char *doing, bool fresh) {
     int n = 0;
     if (fresh)
-        last_rssi = (long)rssi_now();
+        signal_take();
     memset(lines, 0, SCREEN_LINES * SCREEN_LINE_LEN);
     char hhmm[24];
     clock_format(time_us_64(), false, hhmm, sizeof hhmm);   /* "22:16:05" - "" before NTP */
@@ -442,10 +513,16 @@ static int build_status(char lines[][SCREEN_LINE_LEN], const char *doing, bool f
     int room = SCREEN_FIT - (int)strlen(hhmm) - (hhmm[0] ? 1 : 0);
     snprintf(lines[n++], SCREEN_LINE_LEN, "%-*.*s%s%s", room, room, left, hhmm[0] ? " " : "", hhmm);
     snprintf(lines[n++], SCREEN_LINE_LEN, "%.15s:%d", ip_text[0] ? ip_text : "-", PORT);
-    snprintf(lines[n++], SCREEN_LINE_LEN, "rssi %ld dBm", last_rssi);
+    signal_line(lines[n], SCREEN_LINE_LEN);
+    memcpy(signal_shown, lines[n], sizeof signal_shown);
+    n++;
     snprintf(lines[n++], SCREEN_LINE_LEN, "screen %s, %s, %s", mode_names[screen_mode],
              LWIP_IN_PSRAM ? "PSRAM" : "SRAM", LWIP_NETIF_TX_SINGLE_PBUF ? "copy" : "no copy");
-    n++;                                 /* a blank line */
+#if CARD
+    link_panel_line(lines[n], SCREEN_LINE_LEN);
+    memcpy(panel_shown, lines[n], sizeof panel_shown);
+#endif
+    n++;                                 /* (a blank line with no card reader built in) */
     snprintf(lines[n++], SCREEN_LINE_LEN, "%.29s", doing);
     for (int i = 0; i < RESULT_LINES; i++)
         memcpy(lines[n++], result_lines[i], SCREEN_LINE_LEN);
@@ -484,7 +561,12 @@ static void __attribute__((noinline)) post_status(const char *doing) {
     if (!screen_on)
         return;
     int n = build_status(lines, doing, false);
-    screen_post(screen_mode, (const char (*)[SCREEN_LINE_LEN])lines, n);
+    if (!screen_post(screen_mode, (const char (*)[SCREEN_LINE_LEN])lines, n)) {
+        signal_shown[0] = '\0';          /* dropped: tried again */
+#if CARD
+        panel_shown[0] = '\0';           /* dropped: the panel's line is tried again */
+#endif
+    }
 }
 #endif
 
@@ -661,6 +743,8 @@ static err_t pump_log(void);
 #if SCREEN
 /* Gives lwIP the next part of a /grab (below). */
 static err_t pump_grab(void);
+/* A code to be typed is on the screen (below). */
+static bool code_on_screen(void);
 
 /* /GRAB (delivery 22): the screen's picture as a 24-bit BMP, its rows
    top first (a negative height), each made as it is sent. */
@@ -696,6 +780,8 @@ static void put32(uint8_t *p, uint32_t v) {
 /* Starts /grab: the headers made, the answer's header sent; the main
    loop's pump sends the rest. */
 static err_t __attribute__((noinline)) start_grab(void) {
+    if (code_on_screen())
+        return refuse("a code is on the panel's screen - no picture of it until it is gone");
     screen_grab_size(&grab_w, &grab_h);
     if (grab_w * 3 > (int)sizeof grab_buf)
         return refuse("the screen is wider than /grab takes");
@@ -755,6 +841,10 @@ static err_t pump_grab(void) {
             uint32_t off = (uint32_t)conn.queued - BMP_HEAD;
             int row = (int)(off / row_bytes);
             if (row != grab_row) {
+                if (code_on_screen()) {  /* it came up meanwhile */
+                    printf("grab: stopped - a code is on the panel's screen\n");
+                    return finish_conn(true);
+                }
                 screen_grab_row(row, grab_buf);
                 for (int x = 0; x < grab_w; x++) {   /* red, green, blue -> blue, green, red */
                     uint8_t t = grab_buf[3 * x];
@@ -1231,6 +1321,10 @@ static err_t answer_text(const char *status, const char *body) {
         len = (int)sizeof text - 1;
     conn.refused = true;
     conn.started = true;
+    /* STALL_MS counts from here (delivery 60): after a card read longer
+       than that the answer was given up as it was sent (the owner's
+       /log 2026-12-18 11:54: five of eight /128/reads) */
+    conn.moved_ms = to_ms_since_boot(get_absolute_time());
     conn.header_len = (uint32_t)len;
     if (tcp_write(conn.pcb, text, (u16_t)len, TCP_WRITE_FLAG_COPY) != ERR_OK)
         return end_conn();
@@ -1391,12 +1485,26 @@ static void book_done(const char *path, unsigned long long have, unsigned long l
 #endif
 }
 
-/* The PC's pairing addresses (/readers, /pair/N, /code/NNNNNN): true
+/* The PC's addresses for the link (/readers, /pair/N, /code/NNNNNN,
+   /nick, /down, /up): true
    when the request was one of them (answered, or answered when the
    reader has). */
 static bool __attribute__((noinline)) pairing_request(err_t *result) {
     const char *r = conn.req;
     static char text[600];
+    /* /down, /up: the readers ignored, and not (delivery 60) */
+    if (strncmp(r, "GET /down ", 10) == 0 || strncmp(r, "GET /up ", 8) == 0) {
+        bool want = r[5] == 'd';
+        link_set_down(want);
+        *result = answer_text("200 OK", want ? "DOWN - readers are ignored until /up or a restart; this port goes on"
+                                             : "up - the readers are answered");
+        return true;
+    }
+    if (link_is_down() && (strncmp(r, "GET /readers ", 13) == 0 || strncmp(r, "GET /pair/", 10) == 0 ||
+                           strncmp(r, "GET /code/", 10) == 0)) {
+        *result = answer_text("409 Conflict", "the panel is down - /up first");
+        return true;
+    }
     if (strncmp(r, "GET /readers ", 13) == 0) {
         link_readers_text(text, sizeof text);
         *result = answer_text("200 OK", text);
@@ -1404,6 +1512,15 @@ static bool __attribute__((noinline)) pairing_request(err_t *result) {
     }
     /* /nick shows the panel's name, nick and id; /nick/TEXT gives it the
        nick TEXT (%20 for a blank), /nick/ takes it away (delivery 56) */
+    /* WHAT IS KEPT ON THE CARD NEEDS THE CARD (delivery 59): a nick or a
+       pairing made while it was out was answered "ok", then lost when the
+       card came back with its own settings file */
+    if (!card_mounted() && (strncmp(r, "GET /nick/", 10) == 0 || strncmp(r, "GET /pair/", 10) == 0 ||
+                            strncmp(r, "GET /code/", 10) == 0)) {
+        *result = answer_text("409 Conflict", "no card in the panel - nicks and pairings are kept on it: "
+                                              "put it in, then ask again");
+        return true;
+    }
     if (strncmp(r, "GET /nick", 9) == 0 && (r[9] == ' ' || r[9] == '/')) {
         if (r[9] == '/') {
             char nick[140];
@@ -1412,7 +1529,8 @@ static bool __attribute__((noinline)) pairing_request(err_t *result) {
                 nick[n++] = *p;
             nick[n] = '\0';
             if (!link_nick_set(nick)) {
-                *result = answer_text("409 Conflict", "the link is not started (no card yet) - no nick kept");
+                *result = answer_text("409 Conflict", "no nick kept - the link is not started, or the card "
+                                                      "could not be written (/log)");
                 return true;
             }
         }
@@ -1484,7 +1602,7 @@ static void start_link(void) {
     link_on = link_start(version, book_done);
     if (link_on)
         printf("pairing from the PC: /readers, /pair/N, /code/NNNNNN on port %d; the panel's nick: /nick, "
-               "/nick/TEXT\n", PORT);
+               "/nick/TEXT; readers ignored: /down, /up\n", PORT);
 }
 
 /* The slot changed (card_watch, a format): said on the screen, and the
@@ -1492,6 +1610,9 @@ static void start_link(void) {
 static void card_changed(void) {
     char text[SCREEN_LINE_LEN];          /* the line's room; the log has it whole */
     snprintf(text, sizeof text, "card: %.*s", (int)(SCREEN_LINE_LEN - 7), card_state());
+#if SCREEN
+    clear_results();                     /* the other card's results and graph (delivery 60) */
+#endif
     show_status(text);
     if (!card_mounted())
         return;
@@ -1501,6 +1622,15 @@ static void card_changed(void) {
     else
         link_card_changed();
 }
+
+#if SCREEN
+/* A code to be typed is on the screen - the format's, or a reader's
+   pairing: /grab would give it to anyone on the network (delivery 60). */
+static bool code_on_screen(void) {
+    return link_code_shown() || (format_code[0] && to_ms_since_boot(get_absolute_time()) - format_code_ms <
+                                                       FORMAT_CODE_MS);
+}
+#endif
 
 /* /format: a code on the panel's screen; /format/NNNN with it erases the
    card and makes it FAT32 - only someone who sees the panel can. */
@@ -1935,6 +2065,20 @@ static bool join_try(const char **why) {
     return false;
 }
 
+/* The access point joined, for the log (delivery 61: the owner's Presto
+   switched off and on in one place gave "a wide range" - one access
+   point or two?): its channel and the last two bytes of its address -
+   enough to tell two apart, not which it is (nor where). */
+static void ap_words(char *out, size_t cap) {
+    uint32_t ch[3] = {0, 0, 0};          /* the driver's: in use, aimed at, scanning */
+    uint8_t b[6] = {0, 0, 0, 0, 0, 0};
+    if (cyw43_ioctl(&cyw43_state, CYW43_IOCTL_GET_CHANNEL, sizeof ch, (uint8_t *)ch, CYW43_ITF_STA) != 0)
+        ch[0] = 0;
+    if (cyw43_wifi_get_bssid(&cyw43_state, b) != 0)
+        memset(b, 0, sizeof b);
+    snprintf(out, cap, "channel %lu, access point ..%02x:%02x", (unsigned long)ch[0], b[4], b[5]);
+}
+
 /* Joins the network, trying until it is joined - a router being
    restarted, out of reach, refusing - each try and the last reason shown
    under the splash. again: the link was lost while running. Then the
@@ -1955,7 +2099,9 @@ static void join_wifi(bool again) {
     cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
     struct netif *nif = &cyw43_state.netif[CYW43_ITF_STA];
     snprintf(ip_text, sizeof ip_text, "%s", ip4addr_ntoa(netif_ip4_addr(nif)));
-    printf("joined: %s, rssi %ld dBm\n", ip_text, (long)rssi_now());
+    char ap[40];
+    ap_words(ap, sizeof ap);
+    printf("joined: %s, rssi %ld dBm, %s\n", ip_text, (long)rssi_now(), ap);
 }
 
 int main(void) {
@@ -2066,6 +2212,10 @@ int main(void) {
 #if SCREEN
     uint32_t clock_checked_ms = 0;       /* the screen's clock, looked at each second */
     char clock_shown[8] = "";
+    uint32_t signal_checked_ms = 0;      /* the signal, read each second */
+#if CARD
+    uint32_t panel_checked_ms = 0;       /* the panel's line, looked at 4 times a second */
+#endif
 #endif
     while (true) {
         watch_feed();
@@ -2090,6 +2240,39 @@ int main(void) {
                 post_status(last_doing);
             }
         }
+        /* the signal read each second and drawn when it changed, while
+           nothing is sent or read (delivery 61) - with the screen on */
+        if (screen_on && screen_mode != SCREEN_OFF &&
+            to_ms_since_boot(get_absolute_time()) - signal_checked_ms >= 1000u) {
+            signal_checked_ms = to_ms_since_boot(get_absolute_time());
+            bool idle = conn.pcb == NULL;
+#if CARD
+            idle = idle && !card_stream_busy() && !reading.active;
+#endif
+            if (idle) {
+                signal_take();
+                char line[SCREEN_LINE_LEN];
+                signal_line(line, sizeof line);
+                if (strcmp(line, signal_shown) != 0)
+                    post_status(last_doing);
+            }
+        }
+#if CARD
+        /* the panel's line drawn again when it changed (a code to type, a
+           card, /down, a nick, the books counted - delivery 60), looked at
+           4 times a second; a code at once even beside a timing, and the
+           screen lit for it */
+        if (screen_on && to_ms_since_boot(get_absolute_time()) - panel_checked_ms >= 250u) {
+            panel_checked_ms = to_ms_since_boot(get_absolute_time());
+            char line[SCREEN_LINE_LEN];
+            link_panel_line(line, sizeof line);
+            if (strcmp(line, panel_shown) != 0 && (conn.pcb == NULL || link_code_shown())) {
+                if (screen_mode == SCREEN_OFF && link_code_shown())
+                    screen_mode = SCREEN_STILL;
+                post_status(last_doing);
+            }
+        }
+#endif
 #endif
         if (reset_due && time_reached(reset_at)) {   /* /reset: between card writes */
             printf("restarting\n");
@@ -2166,6 +2349,10 @@ int main(void) {
             core0_at = CORE0_AT_CARD;
             if (card_watch())
                 card_changed();
+            /* the card still in, but a read of its catalogue failed: opened
+               again (delivery 59) - not under a list on its way */
+            if (catalog_failed() && card_mounted() && !link_listing())
+                catalog_again();
             /* the panel's files with no date given one, once the time is
                known and the catalogue's scan is over (delivery 57) */
             if (dates_due && card_mounted() && !catalog_scanning() && card_date_files() >= 0)

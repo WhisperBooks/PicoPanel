@@ -87,7 +87,16 @@ of its own, `PicoPanel-` and the last four digits of its id, and may be
 given a nick the readers show instead: `/nick` shows both, `/nick/TEXT`
 sets it (`%20` for a blank), `/nick/` takes it away. With no card in,
 the readers' `/books` and `/book` are answered 503, not "no books"
-(since delivery 56, notes/spike.md 22). On the ResTouch the
+(since delivery 56, notes/spike.md 22) - the same when the card is in but
+its catalogue could not be read, which is then opened again by itself
+(since delivery 59, notes/spike.md 24). A nick or a pairing is refused
+with no card in: they are kept on it. A reader that cannot listen (an LG
+TV's) pairs itself: it asks, the code is on the PANEL'S screen and typed
+on the reader (since delivery 60, notes/spike.md 27) - and
+plays its sound by `/slice` (since delivery 62, notes/spike.md 29: three
+listeners at a time, beside a book being sent). `/down` makes the panel ignore the readers while it is
+tested - the rest of port 8000 goes on -, `/up` or a restart ends it. The
+screen always says which panel it is and how many books its card has. On the ResTouch the
 card shares the LCD's SPI bus (notes/spike.md 20).
 
 **A crash or a hang restarts the board** (since delivery 35): the chip's

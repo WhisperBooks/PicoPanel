@@ -318,6 +318,12 @@ Everything in 51 is unseen on a board. In the order it matters:
   pairings; the settings file dated, no .new left. A gap of 1.9's fix:
   what is written at a power-on before NTP answers was still undated
   - delivery 57 dates such files once the time is known.
+- MISSED BY THE REVIEW AND BY 56: a FAILED READ of the catalogue was taken
+  for the end of the list - 200 with no books, 404 for a book that is
+  there (section 4 looked at a catalogue closed under a list, not at one
+  that could not be read). Found by reading 56, RUN on the PC, fixed in
+  delivery 59 (spike.md 24) - with a nick that was not UTF-8, and nicks
+  and pairings taken while the card was out.
 - THE EMPTY-FILE TEST'S FIRST TRY LOST THE PAIRINGS - the session's
   instructions, not the code (spike.md 21; CLAUDE.md's rule for a test
   that can destroy something).

@@ -209,6 +209,28 @@ right:
   how they are shown meanwhile, and WHAT IS READ AGAIN when books come
   back that the reader has seen before - their details are known by
   server id, path and size, and nothing of those changed.
+- SINCE BUILD 59 a second 503, with the card in: "the card's books cannot
+  be read just now - they are not gone" - a read failed, or a damaged
+  catalogue is being made again; ask again, it mends itself within
+  seconds when the card is sound. A /books list may also be CUT short
+  (the connection closed before its Content-Length) when a read fails
+  halfway: a list that failed, not a short list.
+- SINCE BUILD 60 a reader that cannot listen pairs itself (Link-protocol.md
+  6a): POST /pair and /pair/confirm, the code on the panel's screen, the
+  token kept under id= (or client= when that is the id). Run on a PC
+  with ReaderWebOS's own Link.ts (c658932) against the panel's link.c:
+  paired, proved, the books listed, blocks read. Not seen on a TV. Its
+  sound needs /slice: since build 62, below.
+- SINCE BUILD 62 /slice: signed in its address (12b) or by the headers, by
+  Range relative to it, 206 / 200 / 416 as bookmanagerd, HEAD too. Three
+  sounds at a time for a panel: the same reader's fourth ends its own that
+  has moved least, another reader's is answered 503 "others are listening
+  already - try again". A paused player keeps its connection 30 minutes.
+  SECTION 5's THREE 401s ARE LIKELY EXPLAINED: until 62 the panel did not
+  know a proof in the address - "not signed at all", for any /slice so
+  signed (read in the code, the SHIELD's own calls not seen).
+- SINCE BUILD 60 a panel may be DOWN for its tests: "bye" twice, then no
+  announcement and every connection refused, until it announces again.
 - NOT CHANGED: /books' entries - path, name, folder, size, modified; no
   book id, no hash. The owner 09:04, on the reader's library store: "it
   should be possible to find out which server(s) had a book as there

@@ -20,6 +20,7 @@
 #include "card.h"
 #include "catalog.h"
 #include "sha256.h"
+#include "sqlport.h"
 #include "link.h"
 
 /* The link's UDP port: announcements, a BookManager's and a reader's. */
@@ -51,8 +52,27 @@
 #define READER_GONE_MS 10000
 /* An announcement every this many ms (the link's 2 s). */
 #define ANNOUNCE_MS 2000
-/* The most connections to the server at a time. */
+/* The most connections to the server at a time: a player holds one for as
+   long as it plays (delivery 62), so two more where there is the SRAM
+   (some 3 KB each) - 4 on the Pico 2 W, as it was. */
+#if SQL_PSRAM
+#define CONNS_MAX 6
+#else
 #define CONNS_MAX 4
+#endif
+/* The most sounds (/slice) sent at a time - a connection at least is
+   always left for the calls. */
+#define SLICES_MAX 3
+/* Bytes of all the sounds together given to lwIP and not yet
+   acknowledged, shared among them (each at most SLICE_EACH): their copies
+   are in lwIP's 48 KB heap beside a book's 23 KB. */
+#define SLICE_IN_FLIGHT (12u * TCP_MSS)
+/* The most of one sound. */
+#define SLICE_EACH (8u * TCP_MSS)
+/* A sound with nothing acknowledged for this long is given up, in ms: a
+   PAUSED player takes nothing for minutes and is not gone - lwIP ends
+   one that is (its probes not answered). */
+#define SLICE_STALL_MS 1800000u
 /* Bytes of a request kept: its line and headers (no call has a body). */
 #define REQ_MAX 2048
 /* The most a block of /book may be (bookmanagerd's LINK_RANGE_MAX). */
@@ -73,6 +93,14 @@
 /* A code is good for this long after the reader was asked (the link's
    5 minutes). */
 #define CODE_MINUTES 5
+/* Wrong codes that end a code the panel shows (the link's 5 - 6a). */
+#define OFFER_TRIES 5
+/* After a code was ended by wrong codes none is shown for this long, in
+   s - doubled each time it happens again, up to OFFER_WAIT_MAX (the
+   link's 30 s and hour). */
+#define OFFER_WAIT 30u
+/* The longest such wait, in s. */
+#define OFFER_WAIT_MAX 3600u
 /* Bytes of an id kept: a UUID (36) or 32 hex, with the NUL. */
 #define ID_LEN 37
 /* Bytes of a nonce or a session as hex, with the NUL. */
@@ -180,6 +208,17 @@ typedef struct {
     char *held_query;
     /* When it was held, in ms. */
     uint32_t held_ms;
+    /* A player's sound (/slice, delivery 62): the book it is read from;
+       NULL when this is none. Its header's length is head_len. */
+    card_part_t *part;
+    /* Where in the book its next byte is. */
+    uint64_t part_at;
+    /* Its bytes not yet given to lwIP. */
+    uint64_t part_left;
+    /* Its bytes given to lwIP. */
+    uint64_t part_sent;
+    /* The caller's id. */
+    char part_id[ID_LEN];
 } lconn_t;
 
 /* The Presto's id (a UUID, made once and kept on the card). */
@@ -253,6 +292,42 @@ static struct {
     /* When it was asked, in ms; 0 when none. */
     uint32_t asked_ms;
 } step;
+
+/* A CODE THE PANEL SHOWS (delivery 60; Link-protocol.md 6a): a reader
+   that cannot listen - a TV's web app (webOS), Vega - asks the panel to
+   pair, the code is on the PANEL'S SCREEN and typed on the reader; the
+   other way round from step above, where the reader shows it. The rules
+   are bookmanagerd's (uServer.pas DoPair, DoPairConfirm): a code asked
+   for again is the same code, its wrong tries kept; OFFER_TRIES wrong
+   end it and none is shown for a while. */
+static struct {
+    /* The code, 6 digits; "" when none. NEVER printed or logged. */
+    char code[8];
+    /* The id of the reader that asked. */
+    char id[ID_LEN];
+    /* Its name. */
+    char name[NAME_LEN];
+    /* When the code was made, in ms. */
+    uint32_t made_ms;
+    /* Wrong codes so far. */
+    int wrong;
+    /* Codes ended by wrong tries in a row. */
+    unsigned burnt;
+    /* No code is shown for wait_ms from here, in ms (wait_ms 0: no wait). */
+    uint32_t burnt_ms;
+    /* The wait, in ms. */
+    uint32_t wait_ms;
+} offer;
+
+/* DOWN (delivery 60, the owner 2026-12-18 13:37: "ignore all traffic
+   except those, log, reset and fill ... basically specifically ignore
+   anything to do with readers while state = down"): no announcements,
+   the readers' not heard, every connection to the link's port refused.
+   Port 8000 goes on. Up at every start. */
+static bool down;
+/* /down was asked: the goodbye and the closing are link_poll's (not in
+   lwIP's callback that asked). */
+static bool down_due;
 
 /* ---- small things -------------------------------------------------------- */
 
@@ -543,11 +618,12 @@ static bool token_known(const char *token) {
 
 /* Writes the id and the pairings to the card ("id <uuid>", then
    "pair <id> <token> <name>" a line). Leaves save_due set when a stream
-   is going (written later, link_poll). */
-static void save_settings(void) {
+   is going (written later, link_poll). False when they could not be
+   written. */
+static bool save_settings(void) {
     if (card_stream_busy()) {
         save_due = true;
-        return;
+        return true;
     }
     text_t x = {0};
     text_printf(&x, "id %s\n", my_id);
@@ -556,9 +632,11 @@ static void save_settings(void) {
     for (int i = 0; i < pair_count; i++)
         text_printf(&x, "pair %s %s %s\n", pairs[i].id, pairs[i].token, pairs[i].name);
     save_due = false;
-    if (x.failed || !card_write_text(SETTINGS_PATH, x.t))
-        printf("link: the pairings could not be written to the card\n");
+    bool kept = !x.failed && card_write_text(SETTINGS_PATH, x.t);
+    if (!kept)
+        printf("link: the id, nick and pairings could not be written to the card\n");
     free(x.t);
+    return kept;
 }
 
 /* Makes my_name from my_id (above). */
@@ -567,25 +645,42 @@ static void name_from_id(void) {
     snprintf(my_name, sizeof my_name, "%s-%.4s", LINK_NAME_STEM, n >= 4 ? my_id + n - 4 : my_id);
 }
 
+/* Bytes of the UTF-8 character at p (NUL-closed), 1 - 4; 0 when there is
+   none there: a stray or cut byte, a longer form than needed, half of a
+   surrogate pair, past U+10FFFF. */
+static size_t utf8_len(const char *p) {
+    const unsigned char *b = (const unsigned char *)p;
+    if (b[0] < 0x80)
+        return 1;
+    size_t n = b[0] >= 0xF0 ? 4 : b[0] >= 0xE0 ? 3 : 2;
+    if (b[0] < 0xC2 || b[0] > 0xF4)
+        return 0;
+    for (size_t i = 1; i < n; i++)       /* stops at the NUL: it is no such byte */
+        if ((b[i] & 0xC0) != 0x80)
+            return 0;
+    if ((b[0] == 0xE0 && b[1] < 0xA0) || (b[0] == 0xED && b[1] > 0x9F) || (b[0] == 0xF0 && b[1] < 0x90) ||
+        (b[0] == 0xF4 && b[1] > 0x8F))
+        return 0;
+    return n;
+}
+
 /* Makes of t a nick that may be kept, in place: no control character,
-   quote or backslash (it is sent in JSON as it is), no blank at either
-   end, at most NICK_LEN - 1 bytes and not cut inside a UTF-8 character. */
+   quote or backslash (it is sent in JSON as it is), nothing that is not
+   UTF-8 (delivery 59: a nick typed in another code page - an e-acute as
+   the one byte E9 - made the announcement and /info no JSON at all), no
+   blank at either end, at most NICK_LEN - 1 bytes, whole characters. */
 static void nick_clean(char *t) {
     size_t n = 0;
-    const char *p = t;
-    for (; *p; p++) {
+    size_t len;
+    for (const char *p = t; *p; p += len ? len : 1) {
         unsigned char ch = (unsigned char)*p;
-        if (ch < 0x20 || ch == 0x7F || ch == '"' || ch == '\\' || (n == 0 && ch == ' '))
+        len = utf8_len(p);
+        if (len == 0 || ch < 0x20 || ch == 0x7F || ch == '"' || ch == '\\' || (n == 0 && ch == ' '))
             continue;
-        if (n >= NICK_LEN - 1)
+        if (n + len > NICK_LEN - 1)
             break;
-        t[n++] = (char)ch;
-    }
-    if (*p && ((unsigned char)*p & 0xC0) == 0x80) {   /* cut inside a character: all of it off */
-        while (n > 0 && ((unsigned char)t[n - 1] & 0xC0) == 0x80)
-            n--;
-        if (n > 0)
-            n--;
+        memmove(t + n, p, len);
+        n += len;
     }
     while (n > 0 && t[n - 1] == ' ')
         n--;
@@ -676,8 +771,9 @@ static void load_settings(void) {
     name_from_id();
 }
 
-/* Keeps a pairing (the newest for that id replaces an older one). */
-static void keep_pairing(const char *id, const char *token, const char *name) {
+/* Keeps a pairing (the newest for that id replaces an older one). False
+   when the card could not be written: it lasts until the card changes. */
+static bool keep_pairing(const char *id, const char *token, const char *name) {
     int at = -1;
     for (int i = 0; i < pair_count; i++)
         if (strcmp(pairs[i].id, id) == 0)
@@ -695,7 +791,7 @@ static void keep_pairing(const char *id, const char *token, const char *name) {
     for (char *c = pairs[at].name; *c; c++)   /* the file's line stays one line */
         if (*c == '\n' || *c == '\r')
             *c = ' ';
-    save_settings();
+    return save_settings();
 }
 
 /* ---- sessions (12b) ------------------------------------------------------ */
@@ -740,6 +836,59 @@ static session_t *find_session(const char *id, const char *s) {
    is the link's - epubunum's Link-protocol.md). Never a secret in it:
    no token, proof or nonce - an id's first 8 characters at most. */
 static char refused_detail[128];
+
+/* Shared by the calls that take a book's path (core 0, one at a time, none
+   of them called from inside another - delivery 62: each had its own, and
+   the Pico 2 W's SRAM is short). Static: core 0's stack is 4 KB. */
+/* The path a caller sent, un-escaped. */
+static char asked_path[CARD_BOOK_PATH + 8];
+/* The book there, from the catalogue. */
+static card_book_t asked_book;
+/* The text a caller's proof is of, made here to be compared. */
+static char signed_text[REQ_MAX + 128];
+
+/* As check_call, for a /slice SIGNED IN ITS ADDRESS (12b, delivery 62): a
+   player sets no headers and asks the one address again for every range,
+   so id, session and proof are in the query and there is no nonce - the
+   proof is of "link2 slice <session> <path> <offset> <length>", good for
+   that part while the session lasts, which each asking makes longer.
+   Until 62 such a call was "not signed at all" (the SHIELD's three 401s
+   of 2026-12-17 18:39). */
+static __attribute__((noinline)) const char *check_slice(const char *query) {
+    char id[ID_LEN], s[NONCE_LEN + 1], proof[SHA256_HEX_LEN + 1], from[24], length[24];
+    query_value(query, "id", id, sizeof id);
+    query_value(query, "session", s, sizeof s);
+    query_value(query, "proof", proof, sizeof proof);
+    query_value(query, "path", asked_path, sizeof asked_path);
+    query_value(query, "offset", from, sizeof from);
+    query_value(query, "length", length, sizeof length);
+    lower(id);
+    lower(s);
+    lower(proof);
+    const char *token = token_of(id);
+    if (!token) {
+        snprintf(refused_detail, sizeof refused_detail, "a sound's address: id %.8s... has no pairing here", id);
+        return "not paired";
+    }
+    session_t *ses = find_session(id, s);
+    if (!ses) {
+        snprintf(refused_detail, sizeof refused_detail, "a sound's address: id %.8s...: no such session, or it "
+                 "lasted out", id);
+        return "session gone";
+    }
+    char want[SHA256_HEX_LEN], key[TOKEN_LEN];
+    snprintf(key, sizeof key, "%s", token);
+    lower(key);
+    snprintf(signed_text, sizeof signed_text, "link2 slice %s %s %s %s", s, asked_path, from, length);
+    hmac(key, signed_text, want);
+    if (!same_secret(want, proof)) {
+        snprintf(refused_detail, sizeof refused_detail, "a sound's address: id %.8s...: its proof does not match",
+                 id);
+        return "not paired";
+    }
+    ses->last_ms = now_ms();
+    return NULL;
+}
 
 /* Why a call is refused (401's "error"), or NULL when it is good: link 2's
    headers checked (12b), else link 1's X-Link-Token. refused_detail
@@ -788,7 +937,6 @@ static __attribute__((noinline)) const char *check_call(const char *req, const c
         return "not paired";
     }
     /* the target signed un-escaped, '+' left as it is (12b) */
-    static char text[REQ_MAX + 128];
     char *t = malloc(strlen(target) + 1);
     if (!t) {
         snprintf(refused_detail, sizeof refused_detail, "out of memory checking the proof");
@@ -796,13 +944,13 @@ static __attribute__((noinline)) const char *check_call(const char *req, const c
     }
     strcpy(t, target);
     unescape(t, false);
-    snprintf(text, sizeof text, "link2 call %s %s %s %s", s, nonce, method, t);
+    snprintf(signed_text, sizeof signed_text, "link2 call %s %s %s %s", s, nonce, method, t);
     free(t);
     char want[SHA256_HEX_LEN];
     char key[TOKEN_LEN];
     snprintf(key, sizeof key, "%s", token);
     lower(key);
-    hmac(key, text, want);
+    hmac(key, signed_text, want);
     if (!same_secret(want, proof)) {     /* a wrong proof uses no nonce up */
         snprintf(refused_detail, sizeof refused_detail, "link 2: id %.8s...: %s", id,
                  proof[0] ? "X-Link-Proof does not match - signed over another text (method, target)"
@@ -830,6 +978,7 @@ static void free_conn(lconn_t *c) {
     free(c->held_query);
     free(c->list_held);
     catalog_list_close(c->list_it);
+    card_part_close(c->part);
     memset(c, 0, sizeof *c);
 }
 
@@ -865,6 +1014,8 @@ static err_t close_conn(lconn_t *c) {
 
 /* Gives lwIP as much of a /books list as it takes (below). */
 static err_t pump_list(lconn_t *c);
+/* Gives lwIP the next of a player's sound (below). */
+static err_t pump_slice(lconn_t *c);
 
 /* Gives lwIP what it takes of the answer: its text, then the book from
    the card's stream as core 1 reads it. Returns ERR_ABRT when the
@@ -886,6 +1037,8 @@ static err_t pump(lconn_t *c) {
         c->out = NULL;
     }
     if (!c->out && c->list_next >= 0 && pump_list(c) == ERR_ABRT)
+        return ERR_ABRT;
+    if (!c->out && c->part && pump_slice(c) == ERR_ABRT)
         return ERR_ABRT;
     while (!c->out && c->book && c->body_queued < c->body_total) {
         /* room first: a buffer asked for only when lwIP can take it, so
@@ -956,9 +1109,9 @@ static void req_path(const lconn_t *c, char *out, size_t cap) {
     out[n] = '\0';
 }
 
-/* The card's being away has been said in the log (answer_no_card); put
-   back to false when a card is there again (link_card_changed). */
-static bool no_card_said;
+/* Why the books cannot be had, as last said in the log (answer_not_now);
+   put back to NULL when a card is there again (link_card_changed). */
+static const char *not_now_said;
 
 /* Sends {"ok":false,"error":why} with status - and says so on the serial
    port and in the log (delivery 35: a refusal left no line). */
@@ -977,19 +1130,22 @@ static err_t answer_error(lconn_t *c, int status, const char *reason, const char
     return r;
 }
 
-/* /books and /book with no catalogue open - the card out, or not
-   readable: 503, NOT an empty list and not "no such book" (delivery 56,
+/* /books and /book with no catalogue to read - the card out, not
+   readable, or (delivery 59) a read of the catalogue failed: 503, NOT an
+   empty list and not "no such book" (delivery 56,
    the owner 2026-12-18 08:57: "every ejection/insertion cycle causes
    the reader to re-fetch the books"). Until 56 /books answered 200 with
    no books while the card was out: a reader asking every 20 s took the
    books as gone, and as new ones when the card was back. A list that
    FAILS does not undo what a reader has (Link-protocol.md 7). Said in
    the log once for each time the card is away - a reader asks again
-   every 20 s. */
-static err_t answer_no_card(lconn_t *c) {
-    static const char why[] = "no card in the panel now - its books are not gone";
-    if (!no_card_said) {
-        no_card_said = true;
+   every 20 s (a failed read has catalog.c's own line each time). */
+static err_t answer_not_now(lconn_t *c) {
+    static const char no_card[] = "no card in the panel now - its books are not gone";
+    static const char not_read[] = "the card's books cannot be read just now - they are not gone";
+    const char *why = card_mounted() ? not_read : no_card;
+    if (not_now_said != why) {
+        not_now_said = why;
         return answer_error(c, 503, "Service Unavailable", why);
     }
     text_t b = {0};
@@ -1068,11 +1224,11 @@ static card_book_t list_book;
    (link_listing), so both walks agree. */
 static __attribute__((noinline)) err_t do_books(lconn_t *c) {
     if (!catalog_ready())                /* no card: not "no books" (delivery 56) */
-        return answer_no_card(c);
+        return answer_not_now(c);
     void *it = catalog_list_open();
     size_t body = 10 + strlen(LIST_END);   /* {"books":[ and the end */
-    int count = 0;
-    while (it && catalog_list_next(it, &list_book)) {
+    int count = 0, got = -1;             /* -1: not read - also when the walk did not begin */
+    while (it && (got = catalog_list_next(it, &list_book)) == 1) {
         text_t e = {0};
         book_entry(&e, &list_book, count == 0);
         if (e.failed) {
@@ -1085,6 +1241,8 @@ static __attribute__((noinline)) err_t do_books(lconn_t *c) {
         free(e.t);
     }
     catalog_list_close(it);
+    if (got < 0)                         /* a failed read is not the end of the list (delivery 59) */
+        return answer_not_now(c);
     text_t x = {0};
     text_printf(&x, "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: %u\r\n"
                     "Connection: close\r\n\r\n{\"books\":[", (unsigned)body);
@@ -1095,7 +1253,7 @@ static __attribute__((noinline)) err_t do_books(lconn_t *c) {
     c->list_it = count ? catalog_list_open() : NULL;
     if (count && !c->list_it) {
         free(x.t);
-        return close_conn(c);
+        return answer_not_now(c);
     }
     c->answered = true;
     c->out = x.t;
@@ -1115,7 +1273,7 @@ static err_t pump_list(lconn_t *c) {
         if (!c->list_held) {             /* the next piece made */
             text_t e = {0};
             if (c->list_next < c->list_count) {
-                if (!catalog_list_next(c->list_it, &list_book)) {   /* the catalogue changed under the list */
+                if (catalog_list_next(c->list_it, &list_book) != 1) {   /* changed under the list, or not read */
                     free(e.t);
                     return end_conn(c, true);
                 }
@@ -1158,13 +1316,14 @@ bool link_listing(void) {
    or exactly min(L, 16 MiB, size - N) bytes - from the card, read ahead
    by core 1. */
 static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
-    static char path[CARD_BOOK_PATH + 8];    /* static: core 0's stack is 4 KB */
-    static card_book_t found;                /* the book, from the catalogue (delivery 46) */
     char num[24];
-    query_value(query, "path", path, sizeof path);
+    query_value(query, "path", asked_path, sizeof asked_path);
     if (!catalog_ready())                /* no card: not "no such book" (delivery 56) */
-        return answer_no_card(c);
-    if (!catalog_find(path, &found))
+        return answer_not_now(c);
+    int there = catalog_find(asked_path, &asked_book);
+    if (there < 0)                       /* a failed read is not "no such book" (delivery 59) */
+        return answer_not_now(c);
+    if (!there)
         return answer_error(c, 404, "Not Found", "no such book");
     if (card_filling())
         return answer_error(c, 503, "Service Unavailable", "the card is being filled for a test - try again after");
@@ -1174,7 +1333,7 @@ static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
            the stream said (delivery 35) - acknowledged lately or still,
            and to whom */
         query_value(query, "offset", num, sizeof num);
-        printf("link: asked for %s from %s while the card's stream is busy - held up to %u s\n", path,
+        printf("link: asked for %s from %s while the card's stream is busy - held up to %u s\n", asked_path,
                num[0] ? num : "0", BOOK_HOLD_MS / 1000u);
         for (int j = 0; j < CONNS_MAX; j++) {
             const lconn_t *o = &conns[j];
@@ -1194,7 +1353,7 @@ static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
         c->answered = true;              /* more bytes of the request are not looked at */
         return ERR_OK;
     }
-    const card_book_t *k = &found;
+    const card_book_t *k = &asked_book;
     query_value(query, "offset", num, sizeof num);
     uint64_t offset = strtoull(num, NULL, 10);
     if (offset > k->size)
@@ -1242,6 +1401,315 @@ static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
     return pump(c);
 }
 
+/* ---- a player's sound: /slice (5, 12b; delivery 62) ------------------------ */
+
+/* Sounds being sent now. */
+static unsigned slices_going(void) {
+    unsigned n = 0;
+    for (int i = 0; i < CONNS_MAX; i++)
+        n += conns[i].pcb && conns[i].part;
+    return n;
+}
+
+/* A decimal number of a caller's, whole - digits only; -1 when it is
+   none (or too big for a file). */
+static int64_t whole_number(const char *t) {
+    size_t n = strspn(t, "0123456789");
+    return n > 0 && n < 18 && t[n] == '\0' ? (int64_t)strtoll(t, NULL, 10) : -1;
+}
+
+/* The Range header of req for a thing of total bytes (bookmanagerd's
+   ParseByteRange): "bytes=a-b", "a-" or "-n" (the last n), the first
+   when there are several, b cut to the end. False when there is none
+   that can be given: the whole is answered. */
+static bool byte_range(const char *req, int64_t total, int64_t *first, int64_t *last) {
+    char v[64];
+    header_value(req, "Range", v, sizeof v);
+    if (strncasecmp(v, "bytes=", 6) != 0)
+        return false;
+    char *a = v + 6, *comma = strchr(a, ','), *dash;
+    if (comma)
+        *comma = '\0';
+    while (*a == ' ')
+        a++;
+    dash = strchr(a, '-');
+    if (!dash)
+        return false;
+    *dash = '\0';
+    char *b = dash + 1;
+    b[strcspn(b, " \t")] = '\0';
+    a[strcspn(a, " \t")] = '\0';
+    *last = total - 1;
+    if (a[0] == '\0') {
+        int64_t n = whole_number(b);
+        if (n <= 0)
+            return false;
+        *first = n >= total ? 0 : total - n;
+        return true;
+    }
+    *first = whole_number(a);
+    if (b[0]) {
+        *last = whole_number(b);
+        if (*last > total - 1)
+            *last = total - 1;
+    }
+    return *first >= 0 && *first <= *last;
+}
+
+/* Gives lwIP the next of a sound, as much as its share in flight allows:
+   read from the card here, copied by lwIP - nothing of the card's is
+   held while a player stands paused. */
+static err_t pump_slice(lconn_t *c) {
+    unsigned n = slices_going();
+    uint32_t share = SLICE_IN_FLIGHT / (n ? n : 1u);
+    if (share > SLICE_EACH)
+        share = SLICE_EACH;
+    while (c->part_left > 0) {
+        uint64_t flying = (uint64_t)c->head_len + c->part_sent - c->acked;
+        size_t room = tcp_sndbuf(c->pcb);
+        if (flying >= share || room == 0 || tcp_sndqueuelen(c->pcb) >= TCP_SND_QUEUELEN - 4)
+            break;
+        size_t want = share - (size_t)flying;
+        if (want < TCP_MSS && flying > 0 && c->part_left > want)
+            break;                       /* whole segments: the rest when more is acknowledged */
+        if (want > room)
+            want = room;
+        if (want > c->part_left)
+            want = (size_t)c->part_left;
+        const uint8_t *data;
+        int got = card_part_read(c->part, c->part_at, want, &data);
+        if (got <= 0) {
+            printf("link: a sound ended early - the card could not be read\n");
+            return end_conn(c, true);
+        }
+        if (tcp_write(c->pcb, data, (u16_t)got, TCP_WRITE_FLAG_COPY) != ERR_OK)
+            break;                       /* lwIP short of memory: read again later */
+        c->part_at += (uint64_t)got;
+        c->part_sent += (uint64_t)got;
+        c->part_left -= (uint64_t)got;
+    }
+    return ERR_OK;
+}
+
+/* GET /slice?path=P&offset=N&length=L[&type=T]: bytes N .. N+L-1 of the
+   book - an audio file lying in it - as a file of its own, which a player
+   asks for by Range, relative to it. Beside the one stream: a book can be
+   sent, and the reader's blocks, while it plays. */
+static __attribute__((noinline)) err_t do_slice(lconn_t *c, const char *query, bool head) {
+    char num[24], type[64];
+    query_value(query, "path", asked_path, sizeof asked_path);
+    if (!catalog_ready())
+        return answer_not_now(c);
+    int there = catalog_find(asked_path, &asked_book);
+    if (there < 0)
+        return answer_not_now(c);
+    if (!there)
+        return answer_error(c, 404, "Not Found", "no such book");
+    if (card_filling())
+        return answer_error(c, 503, "Service Unavailable", "the card is being filled for a test - try again after");
+    query_value(query, "offset", num, sizeof num);
+    int64_t from = whole_number(num), size = (int64_t)asked_book.size;
+    query_value(query, "length", num, sizeof num);
+    int64_t total = whole_number(num);
+    /* (a caller's two numbers are never added before they are checked) */
+    if (from < 0 || total <= 0 || from > size || total > size - from)
+        return answer_error(c, 416, "Range Not Satisfiable", "no such part of the book");
+    query_value(query, "type", type, sizeof type);
+    for (const char *p = type; *p; p++)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') ||
+              strchr("/+-._;= ", *p))) {
+            type[0] = '\0';
+            break;
+        }
+    int64_t first = 0, last = total - 1;
+    bool ranged = byte_range(c->req, total, &first, &last);
+    if (!ranged) {                       /* what it made of one that cannot be given is not used */
+        first = 0;
+        last = total - 1;
+    }
+    char id[ID_LEN];
+    header_value(c->req, "X-Link-Id", id, sizeof id);
+    if (!id[0])
+        query_value(query, "id", id, sizeof id);
+    lower(id);
+    /* room for one more: the same reader's sound that has moved least goes
+       first (a player that seeks leaves the old one), another's is never
+       taken from it */
+    if (!head && slices_going() >= SLICES_MAX) {
+        lconn_t *old = NULL;
+        for (int i = 0; i < CONNS_MAX; i++) {
+            lconn_t *o = &conns[i];
+            if (o != c && o->pcb && o->part && strcmp(o->part_id, id) == 0 &&
+                (!old || now_ms() - o->moved_ms > now_ms() - old->moved_ms))
+                old = o;
+        }
+        if (!old)
+            return answer_error(c, 503, "Service Unavailable", "others are listening already - try again");
+        end_conn(old, true);
+    }
+    card_part_t *part = head ? NULL : card_part_open(asked_book.path);
+    if (!head && !part)
+        return answer_error(c, 503, "Service Unavailable", "the book could not be opened - try again");
+    text_t x = {0};
+    text_printf(&x, "HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %lld\r\n",
+                ranged ? "206 Partial Content" : "200 OK", type[0] ? type : "audio/mp4",
+                (long long)(last - first + 1));
+    if (ranged)
+        text_printf(&x, "Content-Range: bytes %lld-%lld/%lld\r\n", (long long)first, (long long)last,
+                    (long long)total);
+    text_printf(&x, "Accept-Ranges: bytes\r\nConnection: close\r\n\r\n");
+    if (x.failed) {
+        free(x.t);
+        card_part_close(part);
+        return close_conn(c);
+    }
+    c->answered = true;
+    c->out = x.t;
+    c->out_len = x.len;
+    c->head_len = x.len;
+    c->out_pos = 0;
+    c->acked = 0;
+    if (part) {
+        c->part = part;
+        c->part_at = (uint64_t)(from + first);
+        c->part_left = (uint64_t)(last - first + 1);
+        c->part_sent = 0;
+        snprintf(c->part_id, sizeof c->part_id, "%s", id);
+        /* one line for a sound begun; its seeks, which are many, not said */
+        if (first == 0)
+            printf("link: the sound of %s asked by %s, %lld bytes\n", asked_book.path, ipaddr_ntoa(&c->pcb->remote_ip),
+                   (long long)total);
+    }
+    return pump(c);
+}
+
+/* ---- a reader that pairs itself (6a, delivery 60) ------------------------- */
+
+/* The code shown is there and not too old. */
+static bool offer_good(void) {
+    return offer.code[0] && now_ms() - offer.made_ms <= CODE_MINUTES * 60000u;
+}
+
+/* Seconds left of the wait after wrong codes, 0 when none. */
+static unsigned offer_wait(void) {
+    uint32_t gone = now_ms() - offer.burnt_ms;
+    if (offer.wait_ms == 0)
+        return 0;
+    if (gone < offer.wait_ms)
+        return (offer.wait_ms - gone) / 1000u + 1u;
+    if (gone - offer.wait_ms > OFFER_WAIT_MAX * 1000u) {   /* long over: the next begins at 30 s again */
+        offer.burnt = 0;
+        offer.wait_ms = 0;
+    }
+    return 0;
+}
+
+/* The caller's id of a pairing call: id= (webOS, beside its name in
+   client=), else client= when that is an id (Vega); "" when neither. */
+static void pair_caller(const char *query, char id[ID_LEN + 8]) {
+    query_value(query, "id", id, ID_LEN + 8);
+    if (!is_id(id))
+        query_value(query, "client", id, ID_LEN + 8);
+    if (!is_id(id))
+        id[0] = '\0';
+    lower(id);
+}
+
+/* The caller's name of a pairing call: X-Link-Client's, else client= when
+   that is no id, else "a reader". One line. */
+static void pair_name(const lconn_t *c, const char *query, char name[NAME_LEN]) {
+    header_value(c->req, "X-Link-Client", name, NAME_LEN);
+    unescape(name, false);
+    if (!name[0]) {
+        query_value(query, "client", name, NAME_LEN);
+        if (is_id(name))
+            name[0] = '\0';
+    }
+    tidy(name);
+    if (!name[0])
+        snprintf(name, NAME_LEN, "a reader");
+}
+
+/* POST /pair: a code is shown on the panel's screen - the one shown
+   already while it is good (never a fresh one for the asking: five more
+   guesses), none for a while after wrong ones. Needs the card: the
+   pairing is kept on it. */
+static __attribute__((noinline)) err_t do_pair(lconn_t *c, const char *query) {
+    char id[ID_LEN + 8];
+    pair_caller(query, id);
+    if (!id[0])
+        return answer_error(c, 403, "Forbidden", "the reader gave no id - it cannot be paired");
+    if (!card_mounted())
+        return answer_error(c, 403, "Forbidden", "no card in the panel - put it in, then ask again");
+    unsigned wait = offer_wait();
+    if (wait) {
+        char why[64];
+        snprintf(why, sizeof why, "too many wrong codes: ask again in %u s", wait);
+        return answer_error(c, 429, "Too Many Requests", why);
+    }
+    if (!offer_good()) {
+        uint32_t r;
+        do                               /* no digit likelier than another */
+            r = get_rand_32();
+        while (r >= 4294000000u);
+        snprintf(offer.code, sizeof offer.code, "%06lu", (unsigned long)(r % 1000000u));
+        snprintf(offer.id, sizeof offer.id, "%.36s", id);
+        pair_name(c, query, offer.name);
+        offer.made_ms = now_ms();
+        offer.wrong = 0;
+        /* (never the code itself: it is on the screen) */
+        printf("link: %s at %s asks to pair - its code is on the panel's screen, %d minutes\n", offer.name,
+               ipaddr_ntoa(&c->pcb->remote_ip), CODE_MINUTES);
+    }
+    text_t b = {0};
+    text_printf(&b, "{\"ok\":true,\"message\":\"Type the code the screen of %s shows\"}",
+                my_nick[0] ? my_nick : my_name);
+    err_t e = answer(c, 200, "OK", "application/json; charset=utf-8", &b);
+    free(b.t);
+    return e;
+}
+
+/* POST /pair/confirm with the code typed on the reader: a token made and
+   kept under the reader's id, answered this once. */
+static __attribute__((noinline)) err_t do_pair_confirm(lconn_t *c, const char *query) {
+    char id[ID_LEN + 8], code[16], name[NAME_LEN], token[33];
+    query_value(query, "code", code, sizeof code);
+    if (!offer_good()) {
+        offer.code[0] = '\0';
+        return answer_error(c, 403, "Forbidden", "no code is offered now: ask again");
+    }
+    if (!same_secret(code, offer.code)) {
+        if (++offer.wrong < OFFER_TRIES)
+            return answer_error(c, 403, "Forbidden", "wrong code");
+        offer.code[0] = '\0';
+        uint32_t s = offer.burnt < 7 ? OFFER_WAIT << offer.burnt : OFFER_WAIT_MAX;
+        offer.burnt++;
+        offer.burnt_ms = now_ms();
+        offer.wait_ms = (s < OFFER_WAIT_MAX ? s : OFFER_WAIT_MAX) * 1000u;
+        return answer_error(c, 403, "Forbidden", "wrong code five times: ask again");
+    }
+    pair_caller(query, id);              /* this call's id before /pair's, as bookmanagerd */
+    if (!id[0])
+        snprintf(id, sizeof id, "%s", offer.id);
+    pair_name(c, query, name);
+    if (strcmp(name, "a reader") == 0)
+        snprintf(name, sizeof name, "%s", offer.name);
+    if (!card_mounted())                 /* the code stays good */
+        return answer_error(c, 403, "Forbidden", "no card in the panel - put it in, then type the code again");
+    random_hex(token, 16);
+    if (!keep_pairing(id, token, name))
+        return answer_error(c, 500, "Internal Server Error",
+                            "the card could not be written - the pairing is not kept: ask again");
+    offer.code[0] = '\0';
+    offer.burnt = 0;
+    printf("link: paired with %s by the code on the screen - kept on the card\n", name);
+    text_t b = {0};
+    text_printf(&b, "{\"ok\":true,\"token\":\"%s\"}", token);
+    err_t e = answer(c, 200, "OK", "application/json; charset=utf-8", &b);
+    free(b.t);
+    return e;
+}
+
 /* The request is in: the call answered. */
 static err_t handle(lconn_t *c) {
     char method[8] = "", *target, *sp;
@@ -1269,16 +1737,27 @@ static err_t handle(lconn_t *c) {
 
     if (strcmp(doc, "/info") == 0)
         return do_info(c, q);
-    if (strncmp(doc, "/pair", 5) == 0)
-        return answer_error(c, 403, "Forbidden",
-                            "PicoPanel pairs from its side: open the reader's link panel and ask it from PicoPanel");
-    const char *why = check_call(c->req, method, tgt);
+    /* a reader that pairs itself (6a, delivery 60) */
+    if (strcmp(doc, "/pair") == 0 || strcmp(doc, "/pair/confirm") == 0) {
+        if (strcmp(method, "POST") != 0)
+            return answer_error(c, 405, "Method Not Allowed", "pairing is asked by POST");
+        return doc[5] ? do_pair_confirm(c, q) : do_pair(c, q);
+    }
+    if (strcmp(doc, "/pair/ticket") == 0)
+        return answer_error(c, 404, "Not Found", "this panel takes no tickets - pair by the code");
+    char in_address[2] = "", in_header[2];   /* a player's /slice is signed in its address (delivery 62) */
+    header_value(c->req, "X-Link-Id", in_header, sizeof in_header);
+    if (!in_header[0] && strcmp(doc, "/slice") == 0)
+        query_value(q, "session", in_address, sizeof in_address);
+    const char *why = in_address[0] ? check_slice(q) : check_call(c->req, method, tgt);
     if (why)
         return answer_error(c, 401, "Unauthorized", why);
     if (strcmp(doc, "/books") == 0)
         return do_books(c);
     if (strcmp(doc, "/book") == 0)
         return do_book(c, q);
+    if (strcmp(doc, "/slice") == 0)
+        return do_slice(c, q, strcmp(method, "HEAD") == 0);
     if (strcmp(doc, "/bye") == 0) {
         text_t b = {0};
         text_add(&b, "{\"ok\":true}", 11);
@@ -1297,7 +1776,8 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
     c->moved_ms = now_ms();
     if (c->book)                         /* the card's buffers the reader has */
         card_stream_acked(c->acked > c->head_len ? c->acked - c->head_len : 0);
-    if (!c->out && c->list_next < 0 && (!c->book || c->body_queued >= c->body_total)) {
+    if (!c->out && c->list_next < 0 && (!c->book || c->body_queued >= c->body_total) &&
+        (!c->part || c->part_left == 0)) {
         if (tcp_sndqueuelen(c->pcb) == 0) {   /* all acknowledged */
             if (c->book) {
                 double secs = (double)absolute_time_diff_us(c->t0, get_absolute_time()) / 1e6;
@@ -1376,6 +1856,10 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
     (void)arg;
     if (err != ERR_OK || !pcb)
         return ERR_VAL;
+    if (down) {                          /* /down: not one byte to a reader (delivery 60) */
+        tcp_abort(pcb);
+        return ERR_ABRT;
+    }
     for (int i = 0; i < CONNS_MAX; i++) {
         if (!conns[i].pcb) {
             lconn_t *c = &conns[i];
@@ -1397,13 +1881,17 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
 /* ---- announcements (3) --------------------------------------------------- */
 
 /* Sends the announcement to 255.255.255.255 and the network's own
-   broadcast address. */
-static void announce(void) {
+   broadcast address; with bye the goodbye (port 0, "bye":true), which
+   makes a listener drop this panel at once. Nothing while down, but the
+   goodbye. */
+static void announce(bool bye) {
     char msg[240];
+    if (down && !bye)
+        return;
     int n = snprintf(msg, sizeof msg,
-                     "{\"link\":2,\"app\":\"BookManager\",\"name\":\"%s\"%s%s%s,\"id\":\"%s\",\"port\":%d}",
+                     "{\"link\":2,\"app\":\"BookManager\",\"name\":\"%s\"%s%s%s,\"id\":\"%s\",\"port\":%d%s}",
                      my_name, my_nick[0] ? ",\"nick\":\"" : "", my_nick, my_nick[0] ? "\"" : "", my_id,
-                     LINK_HTTP_PORT);
+                     bye ? 0 : LINK_HTTP_PORT, bye ? ",\"bye\":true" : "");
     ip_addr_t to[2];
     ip_addr_set_ip4_u32(&to[0], 0xFFFFFFFFu);
     struct netif *nif = &cyw43_state.netif[CYW43_ITF_STA];
@@ -1425,6 +1913,10 @@ static void on_udp(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr
     (void)arg;
     (void)pcb;
     (void)port;
+    if (down) {                          /* /down: the readers are not heard (delivery 60) */
+        pbuf_free(p);
+        return;
+    }
     static char msg[512];                /* static: core 0's stack is 4 KB */
     size_t n = p->tot_len < sizeof msg - 1 ? p->tot_len : sizeof msg - 1;
     pbuf_copy_partial(p, msg, (u16_t)n, 0);
@@ -1518,8 +2010,14 @@ static void step_answered(void) {
         step_end(false, text);
         return;
     }
-    keep_pairing(step.asked.id, token, step.asked.name);
+    bool kept = keep_pairing(step.asked.id, token, step.asked.name);
     step.asked_ms = 0;
+    if (!kept) {                         /* the card pulled since the code was asked (delivery 59) */
+        snprintf(text, sizeof text, "paired with %s but NOT KEPT - the card could not be written: "
+                 "pair again with the card in", step.asked.name);
+        step_end(false, text);
+        return;
+    }
     snprintf(text, sizeof text, "paired with %s - kept on the card", step.asked.name);
     step_end(true, text);
 }
@@ -1608,7 +2106,7 @@ static bool step_start(const char *path, bool confirm, link_done_fn done) {
 
 /* Asks reader n (link.h). */
 bool link_pair_ask(int n, link_done_fn done) {
-    if (!running || step.busy)
+    if (!running || down || step.busy)
         return false;
     int k = 0;
     for (int i = 0; i < READERS_MAX; i++) {
@@ -1626,7 +2124,7 @@ bool link_pair_ask(int n, link_done_fn done) {
 
 /* Sends the code (link.h). */
 bool link_pair_confirm(const char *code, link_done_fn done) {
-    if (!running || step.busy || !step.asked_ms ||
+    if (!running || down || step.busy || !step.asked_ms ||
         now_ms() - step.asked_ms > CODE_MINUTES * 60000u)
         return false;
     size_t n = strlen(code);
@@ -1654,12 +2152,17 @@ bool link_nick_set(const char *escaped) {
     char t[NICK_LEN * 4];                /* as it came: %XX for a byte */
     if (!running)
         return false;
+    char was[NICK_LEN];
+    snprintf(was, sizeof was, "%s", my_nick);
     snprintf(t, sizeof t, "%s", escaped);
     unescape(t, false);
     nick_clean(t);
     snprintf(my_nick, sizeof my_nick, "%.*s", NICK_LEN - 1, t);
-    save_settings();                     /* now, or once no book is being sent (save_due) */
-    announce();                          /* the readers hear it at once */
+    if (!save_settings()) {              /* now, or once no book is being sent (save_due) */
+        snprintf(my_nick, sizeof my_nick, "%s", was);   /* not kept: not shown either (delivery 59) */
+        return false;
+    }
+    announce(false);                     /* the readers hear it at once */
     announced_ms = now_ms();
     printf("link: nick \"%s\" (the name stays %s)\n", my_nick, my_name);
     return true;
@@ -1713,7 +2216,7 @@ bool link_start(const char *version, link_book_fn on_book) {
     }
     udp_recv(udp, on_udp, NULL);
     running = true;
-    announce();
+    announce(false);
     announced_ms = now_ms();
     printf("link: BookManager \"%s\" (link 2), nick \"%s\", id %s, %d book%s, %d pairing%s; HTTP %d, UDP %d\n",
            my_name, my_nick, my_id, catalog_count(), catalog_count() == 1 ? "" : "s", pair_count,
@@ -1757,7 +2260,7 @@ static void watch_book(const lconn_t *c) {
 void link_card_changed(void) {
     if (!running)
         return;
-    no_card_said = false;                /* the next time the card is away is said again */
+    not_now_said = NULL;                 /* the next time the card is away is said again */
     /* only a file with an id in it is taken (delivery 51): an empty or
        damaged one is written over with what is in memory, as a card
        with none */
@@ -1777,19 +2280,98 @@ void link_card_changed(void) {
     }
 }
 
+/* Goes down (link_set_down): the readers told goodbye (twice, as the
+   link's programs do), every connection of theirs closed - a book being
+   sent stopped, its stream freed -, a pairing step ended, a code on the
+   screen taken away. From the main loop only. */
+static void go_down(void) {
+    announce(true);
+    announce(true);
+    for (int i = 0; i < CONNS_MAX; i++)
+        if (conns[i].pcb) {
+            book_ended_early(&conns[i], "stopped (/down)");
+            end_conn(&conns[i], true);
+        }
+    if (step.busy)
+        step_end(false, "the panel went down (/down)");
+    step.asked_ms = 0;
+    offer.code[0] = '\0';
+    memset(readers, 0, sizeof readers);
+}
+
+/* Down or up (link.h). */
+void link_set_down(bool want) {
+    if (want == down)
+        return;
+    down = want;
+    printf("link: %s\n", down ? "DOWN (/down) - readers are ignored until /up or a restart"
+                               : "up (/up) - announced to the readers again");
+    if (down) {
+        down_due = running;
+    } else {
+        down_due = false;
+        if (running) {
+            announce(false);
+            announced_ms = now_ms();
+        }
+    }
+}
+
+/* Down now (link.h). */
+bool link_is_down(void) {
+    return down;
+}
+
+/* A pairing code is on the screen (link.h). */
+bool link_code_shown(void) {
+    return offer_good();
+}
+
+/* The panel's line for the screen (link.h). */
+void link_panel_line(char *out, size_t cap) {
+    if (offer_good()) {
+        snprintf(out, cap, "Type %s on %.14s", offer.code, offer.name);
+        return;
+    }
+    if (down) {
+        snprintf(out, cap, "DOWN - readers ignored");
+        return;
+    }
+    if (!running || !card_mounted()) {
+        snprintf(out, cap, "%.29s", card_mounted() ? "the link is not started" : card_state());
+        return;
+    }
+    /* the nick when the screen's font has all of it, else the name */
+    const char *who = my_nick[0] ? my_nick : my_name;
+    for (const char *p = who; *p; p++)
+        if ((unsigned char)*p >= 0x80)
+            who = my_name;
+    char books[16];
+    int n = snprintf(books, sizeof books, "  %d book%s", catalog_count(), catalog_count() == 1 ? "" : "s");
+    snprintf(out, cap, "%.*s%s", 29 - n, who, books);
+}
+
 /* Each time round the main loop (link.h). */
 void link_poll(void) {
     if (!running)
         return;
-    if (now_ms() - announced_ms >= ANNOUNCE_MS) {
-        announce();
+    if (down_due) {                      /* /down, asked a moment ago (delivery 60) */
+        down_due = false;
+        go_down();
+    }
+    if (offer.code[0] && !offer_good()) {   /* nobody typed it */
+        offer.code[0] = '\0';
+        printf("link: the pairing code for %s ran out\n", offer.name);
+    }
+    if (!down && now_ms() - announced_ms >= ANNOUNCE_MS) {
+        announce(false);
         announced_ms = now_ms();
     }
     for (int i = 0; i < CONNS_MAX; i++) {
         lconn_t *c = &conns[i];
         /* nothing in or acknowledged for STALL_MS: given up, the card's
            stream freed (delivery 35) */
-        if (c->pcb && now_ms() - c->moved_ms >= STALL_MS) {
+        if (c->pcb && now_ms() - c->moved_ms >= (c->part ? SLICE_STALL_MS : STALL_MS)) {
             if (c->book) {
                 book_ended_early(c, "given up - nothing acknowledged for 30 s");
             } else {
@@ -1829,7 +2411,8 @@ void link_poll(void) {
            left it waiting for an acknowledgement that could not come (30
            s, then given up) - asked again here. With bytes in flight
            on_sent goes on, as before. */
-        else if (c->pcb && c->answered && (c->out || c->list_next >= 0) && tcp_sndqueuelen(c->pcb) == 0)
+        else if (c->pcb && c->answered && (c->out || c->list_next >= 0 || (c->part && c->part_left)) &&
+                 tcp_sndqueuelen(c->pcb) == 0)
             pump(c);
         /* a book's progress, each second, for the screen (a block of a
            streamed book under 1 MB: not told) */

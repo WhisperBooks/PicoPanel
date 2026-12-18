@@ -1,4 +1,4 @@
-# Handover - 2026-12-18 09:20, after delivery 58
+# Handover - 2026-12-18 15:50, after delivery 62
 
 For a session starting cold. Read README.md, CLAUDE.md (its rules; its
 "Where things stand" and delivery log have every step's why), then
@@ -6,7 +6,7 @@ notes/spike.md - this file only says where things stand, what is
 waiting, and (first) what the last deliveries left to be seen. Written
 anew at delivery 58 (the owner 09:18: "Update session handover is
 needed"): the session of 2026-12-17 23:45 - 2026-12-18 09:20 made
-deliveries 51 - 58.
+deliveries 51 - 58; the next one 59 - 62 (brought up to date here).
 
 ## Where things stand, in one screen
 
@@ -14,15 +14,23 @@ deliveries 51 - 58.
   delivery 51. 51 has run on the Plus 2 W: it starts, sent a whole book,
   kept its id and pairings through an emptied settings file, dates its
   files. Two of its fixes have not been tried on any board (below).
-- 56 AND 57 ARE CODE NOBODY HAS RUN ON A BOARD: each panel a name of
-  its own and a nick, 503 with no card (56); the panel's undated files
-  dated once the time is known (57). Whether the owner has applied and
-  built them is not known here - ASK WHICH BUILD EACH BOARD RUNS.
+- BOTH PANELS RUN 59 (the owner 10:54), and the two were measured side by
+  side in a bedroom (spike.md 26): cards read alike, the WiFi there far
+  slower than by the router until the Presto was moved a few metres and a
+  fan out of the way (0.13 to 0.96 MB/s). 60 - 62 ARE UNSEEN ON A BOARD:
+  /down and /up, the panel's line on the screen, a reader that pairs
+  itself (spike.md 27); the signal live on the screen (28); /slice,
+  a reader's player fed by the panel (29).
+- WAITING AS 62 WAS MADE: one book
+  to two readers (MONSTER from the Presto, the SHIELD from the ResTouch),
+  alone and at once; then the 128 GB card filled in the ResTouch
+  overnight. 60 goes onto the ResTouch only when its fill is done.
 - EVERY PAIRING MADE BEFORE BUILD 56 IS UNDER THE OLD NAME "PicoPanel":
   each reader pairs again with a panel once it runs 56 or later (the
   owner 09:06: "breaking pairings isn't an issue at this stage").
-- THE PRESTO'S FILL of the 128 GB card was due to end about 09:30
-  today; its card then goes to verify_fill on the PC.
+- THE PRESTO'S FILL IS DONE AND VERIFIED (09:29, 10:19): 127.97 GB, every
+  block right (spike.md 18's end). Its card is full: /format it or delete
+  the FILL files before books go on.
 - FOR EPUBUNUM'S SESSION: notes/handoff-epubunum.md 5 - 8. The owner
   means to work on the reader's library store next ("it should be
   possible to find out which server(s) had a book as there may be
@@ -40,13 +48,18 @@ deliveries 51 - 58.
 | 56 names-nick | link.c, link.h, main.c: the name from the id, the nick, 503 with no card. |
 | 57 file-dates | card.c, card.h, main.c, ffconf.h: undated "picopanel-" files dated once the time is known. |
 | 58 notes | This file. |
+| 62 slice | link.c, link.h, card.c, card.h: spike.md 29. |
+| 61 live-signal | main.c: spike.md 28. Sets B and C, the Presto's better place (26). |
+| 60 down-pair | link.c, link.h, main.c: spike.md 27. The side-by-side results (26). |
+| 59 read-failed | catalog.c, catalog.h, link.c, link.h, main.c: spike.md 24. The fill's end, exFAT's patents (25). |
 
 52 - 55 and 58 change no code (version.h only). None but 51 has
-CMakeLists.txt.
+CMakeLists.txt. 52 - 58 are applied and pushed (GitHub's head 82dae73,
+09:22, is 58): 59 goes on top of it.
 
 ## To see on a board, in this order
 
-On the Plus 2 W first (it has 51's history), with 57 built:
+On the Plus 2 W first (it has 51's history), with 62 built:
 
 1. IT STARTS. /log's link line now reads `link: BookManager
    "PicoPanel-xxxx" (link 2), nick "", id ...`. A restart at once with
@@ -70,12 +83,24 @@ On the Plus 2 W first (it has 51's history), with 57 built:
    BOOK GOES ON; and `curl.exe http://<panel>:8000/64/read` with a
    reader asking a book meanwhile - /log "held up to 5 s", then 503,
    the read ends as alone.
-7. TWO PANELS ON AT ONCE, each paired, each streaming to one reader -
+7. THE CARD OUT: `curl.exe http://<panel>:8000/nick/Test` - 409 "no card in
+   the panel"; the card back, `/nick` - the nick as it was (59).
+8. THE PANEL'S LINE on the screen, as the card goes out and in; `/down` with
+   a reader open - its books unavailable, not gone -, then `/up` (60).
+9. THE LG TV: Look on this network, the panel, the code from the PANEL'S
+   screen (60). Covers, text, and the book PLAYED: a seek deep in it, a pause of some
+   minutes (62). Then two readers playing at once, and one downloading
+   beside them.
+10. TWO PANELS ON AT ONCE, each paired, each streaming to one reader -
    what 56's names are for; never tried.
 
-Then the same start, a book and step 5 on the Presto (after its fill)
-and on the Pico 2 W (the least memory: 14 KB of C heap - the one to
-watch; 51 - 57 took 80 bytes of it).
+59's OWN FIX SHOWS ONLY ON THE PICO 2 W WITH 100 BOOKS OR MORE (the
+others, and 7 books, list from memory): a reader open, the card pulled
+several times, its books staying each time (spike.md 24).
+
+Then the same start, a book and step 5 on the Presto (59
+there since 10:54) and on the Pico 2 W (the least
+memory: 14 KB of C heap - the one to watch; 51 - 60 took some 270 bytes of it).
 
 ANY TEST THAT EMPTIES OR ERASES SOMETHING is written whole first, with
 a copy taken and the way back (CLAUDE.md's rule; spike.md 21 has the
@@ -156,20 +181,18 @@ empty-file test in seven steps as the pattern).
 
 | Board | Runs | State |
 |---|---|---|
-| Plus 2 W on the ResTouch 3.5 | build 51 as last seen (00:54); 56 / 57 not known | The 30 GB Harry Potter card: 7 books, and one added at 08:57. BY THE CODE A NEW ID since 01:23 (the old b304f604-... and its 3 pairings lost) - no /log of it seen; whether readers were paired again before the 08:44 test was not said. At his desk, rssi about -67. |
-| Presto | build 46 | ON /fill since 2026-12-17 17:04:56: the 128 GB card (formatted by the panel), 2.17 MB/s, about 16.3 h - due about 09:30 2026-12-18. At the end of the bed, weak WiFi. Its pairings are under "PicoPanel" (before 56). |
+| Plus 2 W on the ResTouch 3.5 | build 59 (the owner 10:54) | In the bedroom for the side-by-side test. THE CARDS WERE SWAPPED 11:58: it has the 30 GB Harry Potter card (8 books, PicoPanel-fc40, the SHIELD paired 12:59). To have the 128 GB card back for the fill. |
+| Presto | build 59 (the owner 10:54) | Beside it. Has the 128 GB card (7 books, two FILL files of a stopped fill, PicoPanel-08ea, MONSTER paired 12:55). |
 | Pico 2 W | - | To try after the Plus 2 W (it fits the ResTouch too). |
-| NVIDIA SHIELD | epubunum's reader | Was paired with both panels. The Presto's token was pasted into the chat 2026-12-17 15:40 - re-pairing was asked; 56 makes every reader pair again anyway. |
-| MONSTER (Windows, Win64) | epubunum's reader | Paired with the ResTouch 2026-12-17 only after its old reader config was moved aside (handoff-epubunum.md 6). |
+| NVIDIA SHIELD | epubunum's reader | Paired with PicoPanel-fc40 2026-12-18 12:59. |
+| MONSTER (Windows, Win64) | epubunum's reader | Paired with PicoPanel-08ea 2026-12-18 12:55; its library 28 books before that one's 7. |
+| An LG TV (webOS) | ReaderWebOS | Could not pair before 60 (spike.md 27). |
 | Ember32 (Amazon Ember 32" TV, Fire OS 8) | epubunum's reader, Android 32-bit | Named by the owner 00:49 as a reader that will not hold an 800 MB book - handoff-epubunum.md 7. Not known to have been paired with a panel. |
 
 ## Waiting on the owner
 
-0. WHICH BUILD EACH BOARD RUNS, then "To see on a board" above.
-1. THE FILL'S END (about 09:30 2026-12-18): /log says "fill:
-   COMPLETE"; the card to the PC; `verify_fill.exe <drive>` (sent at
-   delivery 43; tools/verify_fill.c; spike.md 18). A fake or failing
-   card shows as blocks that are not their own.
+0. "To see on a board" above, with build 62.
+1. The books to two readers, the fill in the ResTouch (spike.md 26).
 2. THE REST OF 49 ON THE RESTOUCH (spike.md 20): a /8/still partway
    through a book - its line ends "held gentle beside a book", nomem
    0; a refused call's why in /log (curl.exe
@@ -203,6 +226,10 @@ empty-file test in seven steps as the pattern).
   found set a bitmap, 1 KB pages on the Pico 2 W; checked on the PC to
   40000 books on the Pico 2 W's memory (19, 20). A path is UNIQUE in
   it: no book twice.
+- The 128 GB card is the size it says, and the panel's FAT32 and 16.4
+  hours of its writing are right to the last block (18).
+- exFAT: US patents seen run to 2028-06-24, and the OIN's cover is for
+  Linux packages - the rule stands (25).
 - The first open of a new catalogue on a card Windows had filled took
   10.3 s once (likely FatFs's free-cluster search) - not again after.
 - The ResTouch's card slot is wired for SPI as shipped; the card shares
@@ -220,18 +247,10 @@ empty-file test in seven steps as the pattern).
 
 ## Open, in no order (CLAUDE.md NEXT 3 - 4)
 
-- /slice IS WHAT A STREAMING-ONLY READER NEEDS FOR SOUND (the owner
-  00:49: the Ember32 TV "will not be able to download an antire 800M
-  book"; 00:52: webOS, Vega, tvOS the same). epubunum's reader leaves
-  1 GiB free - Download book wants about 1.8 GiB free for the 798 MB
-  book, the cache's copy about 2.6 - and the "other" readers keep no
-  copies at all; without a copy the audio is played through the
-  server's /slice, which PicoPanel does not have (link.h: "Not here
-  yet"). Read in epubunum's notes and code (3d47395), not tried on a
-  device. A DOWNLOAD THAT KEEPS NOTHING, to time a whole book to such a
-  device, is asked of the readers - handoff-epubunum.md 7. With no
-  code: the panel's /log already times each 512 KiB block a reader
-  asks.
+- /slice IS THERE SINCE 62 (spike.md 29), unseen on a board. STILL ASKED OF
+  THE READERS: a download that keeps nothing, to time a whole book to a
+  device that cannot hold it (the owner 00:49, the Ember32) - handoff-
+  epubunum.md 7.
 - WHICH SERVERS HAVE A BOOK (the owner 09:04, the reader's library
   store): /books gives path, name, folder, size, modified - no book id,
   no hash. A hash from the panel would cost some six minutes of card
@@ -244,7 +263,7 @@ empty-file test in seven steps as the pattern).
   passed, then the book asked from 0 four times while it was being
   sent - handoff-epubunum.md 5; since 49 /log says why a call fails.
 - The WiFi set by QR code at the first start, the time zone from the
-  phone (spike.md 13 - numbered delivery 59).
+  phone (spike.md 13 - numbered delivery 63).
 - A panel's id travels with its card: two panels given copies of one
   card share an id - and, since 56, a name. Whether the id should be
   the board's or the card's - for the owner (with the second copy in
@@ -258,7 +277,19 @@ empty-file test in seven steps as the pattern).
   create is never slow (19).
 - Duplicate books folded; the link's list paged or "changed since"
   (epubunum first); the signal meter; parental controls; OTP at the end
-  (11); audiobooks (his choice not given).
+  (11).
+- AUDIOBOOKS ARE TO BE LISTED AND SERVED TOO (the owner 2026-12-18 11:53:
+  "it should also see AudioBooks as we're going to allow serving those as
+  well" - "for later"). Nothing written yet. Today the panel lists .epub
+  files alone (catalog.c's is_epub, the one place that chooses), and /book
+  serves only what is listed. ASK: which files (.m4b alone, or .mp3 and
+  folders of .mp3 as one audiobook), and whether EPUB-wrapped ones are
+  wanted as well (the two ways set out 2026-12-16 20:32). THE LINK FIRST:
+  /books does not say what KIND a book is, and a reader that expects
+  EPUBs must not be given others unasked - epubunum's Link-protocol.md.
+  CLAUDE.md's rule "a path served only when it is an .epub" changes with
+  it. To look at then: the catalogue needs the kind kept, and FAT32's
+  4 GB a file.
 - C++ is allowed where something wants it (CLAUDE.md LANGUAGES).
 
 ## The cloud workspace (does not carry over)

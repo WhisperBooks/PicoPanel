@@ -936,7 +936,7 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 59 (19 went to the
+POSIX rule for clock.c (15). Proposed as delivery 63 (19 went to the
 sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips, 49 to the memory test gentle beside a book, 50 to the code review's handover, 51 to the review and its fixes, 52 to 51's first start, 53 to the hand-off of a download that keeps nothing, 54 to 51's first book, 55 to the pairings lost at the empty-file test, 56 to the panels' names and 503 with no card, 57 to the undated files, 58 to the handover written anew
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
@@ -1524,6 +1524,16 @@ TO TRY: the formatted 128 GB card, /fill (some 15 h; /fill/stop and
 <drive>. A quick look first: /fill, a few GB, /fill/stop, verify_fill
 <drive> 2.
 
+THE FILL'S END AND THE CHECK (the owner 2026-12-18 10:19), build 46 on
+the Presto, the 128 GB card the panel had formatted itself: 09:29:07
+"fill: ended - the card is full at 127968182272 bytes (128.0 GB, file
+59) - 59051 s this time, 2.17 MB/s", "fill: COMPLETE". On Windows,
+verify_fill: 60 files, 127968182272 bytes (127.97 GB) in 1317 s (97
+MB/s), 0.00 GB free, the fill covers 100.0 %, "PASSED: every block is
+the one written there". So: that card is the size it says; /format's
+FAT32 holds to its last cluster; 16.4 hours of writing by the panel's SPI
+put down no wrong block. The card is FULL: /format it, or delete its
+FILL files, before books go on - a catalogue needs room.
 
 ## 19. The card's books in SQLite (delivery 46, the owner 2026-12-17 16:04 - 16:20)
 
@@ -2122,3 +2132,324 @@ undated obviously".
 - SEEN HERE AND NOT: CLAUDE.md's delivery 57. On a board: a power-on
   with the card in; after the "time:" line, the "dated now" line; the
   card to the PC.
+
+## 24. A failed read of the catalogue is not "no books" (delivery 59)
+
+Found 2026-12-18 by the next session reading 56 and 57 (no board), then
+RUN on the PC: the real FatFs and SQLite, sqlport.c and catalog.c as they
+are, do_books cut out of link.c, on a card image that can be pulled or
+fail a read.
+
+- THE FAULT: catalog_list_next answered false at the list's end AND when
+  SQLite could not read the card; do_books took both for the end. So
+  /books was again 200 with no books (what 56 was to stop), and /book
+  404 "no such book". WHEN: (a) the card pulled and not yet noticed (up
+  to 3 s); (b) ONE read failed with the card still in - and then at every
+  call until the card was put in again, because FatFs refuses a file
+  object once a read of it has failed. (The driver tries a read again
+  itself first, so (b) should be rare.)
+- ONLY A CATALOGUE BIGGER THAN SQLITE'S CACHE SHOWS IT - a smaller one is
+  listed from memory, the card not read. Build 58's code, with titles of
+  some 55 characters:
+
+      | memory as                | books    | pulled, not noticed | one read failed      |
+      |--------------------------|----------|---------------------|----------------------|
+      | Pico 2 W (10 KB cache)   | 7        | whole list          | whole list           |
+      | Pico 2 W                 | 115, 540 | 200, 0 books        | 200, 0 books, always |
+      | Presto, Plus 2 W (1 MB)  | to 4000  | whole list          | whole list           |
+      | Presto, Plus 2 W         | 8000     | whole list          | 200, 0 books, always |
+
+  So 56's board test (the card out for a minute) passes on the Plus 2 W
+  with 7 books either way: the test for THIS is the Pico 2 W with 100 or
+  more.
+- NOW: 1, 0 and -1 (a book, the end, not read) kept apart; a failed read
+  answers 503 "the card's books cannot be read just now - they are not
+  gone", and the slot's next look (3 s) opens the catalogue again and
+  scans the card - three times at most, then /log says to take the card
+  out and put it in. A folder that could not be read during a scan had
+  closed the catalogue for good: opened again too. A DAMAGED catalogue
+  being made again is answered 503 until its scan has ended (it listed
+  the books found so far).
+- STILL SO: a card with NO catalogue yet (new, or the file deleted on the
+  PC) lists what its first scan has found so far, from 0 up.
+- RUN on the new code (7, 115, 540 books as the Pico 2 W; 115, 8000 as
+  the others; the address and undefined-behaviour sanitizers on): pulled,
+  one read failed, failed halfway through a list (the reader's connection
+  cut, its length not met), every read failing, a read failing in the
+  scan, the catalogue spoiled on the card - never 200 with 0 books, never
+  404 for a book that is there; the books back after the next look.
+
+A NICK THAT IS NOT UTF-8: /nick/Caf%E9 (an e-acute as one byte, as some
+Windows programs write it) was kept and sent as it came - no JSON, in
+the announcement and /info. Now such bytes are dropped ("Caf");
+/nick/Caf%C3%A9 is the right way to ask for it. What curl.exe sends for
+an e-acute TYPED in PowerShell is not known. 300000 random nicks against
+Python's own UTF-8 rules: no difference.
+
+KEPT ON THE CARD MEANS THE CARD IS IN: with the card out /nick/TEXT
+answered 200, and the card's own file took the nick away again when it
+was put back; a pairing made then went the same way. Now /nick/TEXT,
+/pair/N and /code/NNNNNN answer 409 "no card in the panel"; a nick that
+could not be written is not taken; a pairing that could not be written
+(the card pulled between the code and the reader's answer) says "paired
+... but NOT KEPT". LEFT: a nick or pairing made while a book is being
+sent is written at the book's end - a card pulled in between loses it,
+with a line in /log.
+
+TO SEE ON A BOARD: /nick/Test with the card out - 409, and /nick as
+before; on the Pico 2 W with 100 books or more and a reader open, the
+card pulled several times - the reader's books stay each time (/log may
+have "catalog: could not be read" before "card: taken out").
+
+## 25. exFAT's patents and the OIN, looked at again (2026-12-18)
+
+The owner 10:11: "exFat may become patent free in 2027 - check this. It
+was also released to OIN menbers in 2019, look into that as well". Read
+on the web, not a lawyer's opinion. THE RULE (CLAUDE.md: no exFAT) IS
+NOT CHANGED BY IT - the owner's to change.
+
+- NOT 2027 - MID-2028 AT THE EARLIEST, in the USA. Google Patents'
+  adjusted dates (it calls them an assumption; fees, and family members
+  not looked at, could move the answer either way):
+
+      | US patent  | What                                     | Ends       |
+      |------------|------------------------------------------|------------|
+      | 8,583,708  | extensible file system                   | 2026-01-31 |
+      | 8,606,830  | contiguous file allocation               | 2026-09-25 |
+      | 8,321,439  | file name looked up by its hash          | 2027-03-09 |
+      | 8,725,772  | extending cluster allocations            | 2027-05-23 |
+      | 10,614,032 | file name looked up by its hash          | 2028-01-27 |
+      | 7,873,596  | extending cluster allocations            | 2028-03-27 |
+      | 9,639,554  | extensible file system (the first filed) | 2028-04-14 |
+      | 10,585,868 | extending cluster allocations            | 2028-06-24 |
+
+  2027 is likely 8,321,439's date. The name's hash is a mandatory field
+  of the format, and 10,585,868's first claim is a file deleted by the
+  bitmap and the "contiguous" flag - not corners one can leave out.
+  Not looked at: 8,364,732, 8,433,677, 8,452,729, 8,805,780, 9,122,695,
+  9,558,223, 9,575,972, 10,303,650.
+- EUROPE: EP 1677214 B1 (extensible file system) ended 2025-12-01. No
+  other European one was seen, but none was searched for at the EPO or
+  the UK's office.
+- THE OIN: Microsoft said in August 2019 it supported exFAT's going into
+  the OIN's "Linux System"; it went in in October 2020. That is a list of
+  open source PACKAGES distributed with, or for use with, the Linux
+  kernel. Firmware on a Pico with FatFs is neither: joining the OIN would
+  not cover it. It does matter for fpcBookManager on a Raspberry Pi:
+  there the kernel's own exfat driver reads the card, and Microsoft's
+  licensing page says devices using that code (kernel 5.7 on) are
+  covered.
+- Sources: patents.google.com (each number above);
+  openinventionnetwork.com/linux-system and its news of 2020-10-13;
+  opensource.microsoft.com/blog/2019/08/28/exfat-linux-kernel;
+  microsoft.com/en-us/legal/intellectualproperty/tech-licensing/programs.
+
+## 26. The two panels side by side, build 59 (the owner 2026-12-18 11:15 - 13:15)
+
+The ResTouch (Plus 2 W) and the Presto in the upstairs bedroom, side by
+side, "realistic real-world placement by users"; a PC fetching by curl.
+59'S FIRST RUNS ON BOARDS: both started clean, no stack overflow, no
+restart.
+
+- WRITING (/fill on the 128 GB card in the ResTouch, 7 books on it): 2.10
+  MB/s at each of two marks and at the stop (2177597440 bytes, 1035 s) -
+  the Presto's whole fill was 2.17 (build 46). The whole card would take
+  some 16 h 55 min.
+- READING, both at once, /128/read, each twice, then the cards swapped:
+
+      | MB/s (s)          | ResTouch    | Presto      |
+      |-------------------|-------------|-------------|
+      | 128 GB card       | 2.37 (56.7) | 2.34 (57.4) |
+      | Harry Potter card | 2.42 (55.3) | 2.39 (56.2) |
+
+  Repeats within 0.02 s. The ResTouch 1 - 1.5 % faster with either card;
+  the Harry Potter card 2 - 2.5 % faster in either panel.
+- THE WIFI, SET A (/64/still, MB/s; 12:08 - 12:50, the readers closed but
+  for round 3, when the SHIELD was open):
+
+      |                       | 1    | 2    | 3    | rssi       |
+      |-----------------------|------|------|------|------------|
+      | ResTouch alone        | 0.23 | 0.23 | 0.28 | -65 to -66 |
+      | Presto alone          | 0.38 | 0.29 | 0.23 | -62        |
+      | ResTouch, both going  | 0.25 | 0.24 | 0.17 | -64 to -67 |
+      | Presto, both going    | 0.29 | 0.29 | 0.18 | -62 to -63 |
+      | together              | 0.53 | 0.52 | 0.35 |            |
+
+  Two panels together carried more than either alone, every round. (The
+  room's door probably closed.)
+- SET B, THEIR PLACES SWAPPED (13:10 - 14:17, the readers closed after the
+  first 90 s, the door open):
+
+      |                       | 1    | 2    | 3    | rssi       |
+      |-----------------------|------|------|------|------------|
+      | ResTouch alone        | 0.34 | 0.26 | 0.22 | -64 to -66 |
+      | Presto alone          | 0.12 | 0.13 | 0.18 | -66        |
+      | ResTouch, both going  | 0.17 | 0.19 | 0.22 | -65 to -66 |
+      | Presto, both going    | 0.09 | 0.08 | 0.21 | -61 to -65 |
+      | together              | 0.26 | 0.28 | 0.44 |            |
+
+  NEITHER PANEL IS SHOWN FASTER: the gap closed within the hour with
+  nothing moved. THE SIGNAL DOES NOT SAY THE SPEED: the Presto's
+  strongest, -61, was one of its slowest, 0.09.
+- BY THE ROUTER, straight after (14:20), the Presto, the same build, PC and
+  command: 1.73 and 1.65 MB/s. So not the panel, the build, the PC or
+  the network: THE BEDROOM'S AIR, some 6 (A) to 12 (B) times slower.
+- FAR UNDER THIS SIGNAL'S USUAL (0.86 at the desk, -67, the night before).
+  Ping with nothing sent: 7 and 5 ms, none lost. The Presto's 24 whole 512
+  KB blocks to MONSTER 12:55 - 12:58 took 0.45 to 12.11 s, the middle one
+  5.0: 1.16 MB/s at best, 0.04 at worst, in one place within two minutes -
+  it STALLS rather than being slow. Interference on 2.4 GHz in that room
+  is the guess, not shown: the channels there and what stands near the
+  panels were asked for.
+- SET C (14:25 - 14:40, /16/still, put back as in A by eye, the door closed;
+  the Presto turned before round 3 - no change):
+
+      |                       | 1    | 2    | 3    | rssi       |
+      |-----------------------|------|------|------|------------|
+      | ResTouch alone        | 0.84 | 1.02 | 0.86 | -58 to -61 |
+      | Presto alone          | 0.14 | 0.17 | 0.13 | -68 to -71 |
+      | ResTouch, both going  | 0.78 | 0.85 | 0.55 | -60 to -62 |
+      | Presto, both going    | 0.10 | 0.16 | 0.13 | -67 to -69 |
+
+  The same moment, the same room, 8 to 1: here the signal does say it. The
+  "same places" were not the same to the radio: 6 dB up, 7 down on set A.
+- THEN THE PRESTO MOVED (15:00): a few metres nearer the router, the same
+  wall between, a fan moved out of the way: -56 at best, 0.96 MB/s; the
+  ResTouch beside it in time 1.11. SEVEN TIMES THE SPEED FOR A FEW
+  METRES - which of the two did it is not known; he had worse figures in
+  that place too, switching it off and on (one access point or two:
+  asked, not answered).
+- SET C AGAIN WITH THE PRESTO THERE (15:05 - 15:09, /16/still), the panels
+  now apart - beside one another in all the sets before, which the owner
+  (15:08) thought might be the harm: "not what you'd expect in real
+  world". Nearer, apart, the fan gone - which of the three is not known.
+
+      |                       | 1    | 2    | 3    |
+      |-----------------------|------|------|------|
+      | ResTouch alone        | 1.03 | 1.08 | 1.02 |
+      | Presto alone          | 1.30 | 1.29 | 1.21 |
+      | ResTouch, both going  | 0.69 | 0.73 | 0.69 |
+      | Presto, both going    | 0.71 | 0.78 | 0.83 |
+      | together              | 1.39 | 1.51 | 1.53 |
+
+  rssi: the ResTouch -61 to -63, the Presto -52 to -54. THE SIGNAL IS NOT
+  ALL OF IT: the ResTouch did 1.04 at -63 here and 0.23 at -66 in A, the
+  Presto 0.30 at -62 in A; and 9 dB more gives the Presto only a fifth
+  more speed. Something besides the signal was worse until 14:25 - 15:00
+  (the panels side by side, the fan, the hour).
+  THE AIR IS THE LIMIT NOW: each falls by a third when both send, and the
+  two share some 1.5 MB/s nearly evenly - in A the two added up.
+- SET C3 (15:25 - 15:30, /16/still), the panels 4 feet apart on one desk
+  first (-69 against -61: A BIG MIRROR BEHIND THEM - its backing is metal:
+  strong and weak places some 6 cm apart), then the Presto back where it
+  was good, restarted:
+
+      |                       | 1    | 2    | 3    | rssi       |
+      |-----------------------|------|------|------|------------|
+      | ResTouch alone        | 0.54 | 0.57 | 0.56 | -64 to -66 |
+      | Presto alone          | 0.71 | 1.06 | 0.91 | -59 to -61 |
+      | ResTouch, both going  | 0.33 | 0.56 | 0.37 | -64 to -65 |
+      | Presto, both going    | 0.58 | 0.75 | 0.80 | -61 to -62 |
+      | together              | 0.90 | 1.31 | 1.17 |            |
+
+  Whether the mirror was behind them in A - C: asked, not answered. FOR
+  THE PRODUCT'S INSTRUCTIONS: away from mirrors and big metal things, not
+  beside other electronics; a few centimetres can be worth 8 dB.
+- 56 SEEN ON A BOARD: a reader asking /books with the cards out (11:58) had
+  503 from both panels, said once in each /log, and no book was sent again
+  after. THE CARD SWAP: each panel took the other card's name, id,
+  pairings and books. MONSTER paired with PicoPanel-08ea and the SHIELD
+  with PicoPanel-fc40 by the new names.
+- ONE READER WITH BOTH PANELS SHOWS A BOOK ONCE, however many have it - by
+  design (epubunum's ui-design-1.md 6a, 7; BookKey: the EPUB's identifier
+  and title, else the file name): it reads it from the panel it was first
+  listed from while that answers. Read in its code, not run. A book only
+  one panel has is what shows that both are read.
+- FOUND: a /N/read longer than 30 s had its answer given up as it was sent
+  (five of eight; the answers arrived all the same) - fixed in 60.
+
+## 27. /down and /up; the panel's line; a reader that pairs itself (delivery 60)
+
+- /down AND /up (the owner 13:37: "ignore all traffic except those, log,
+  reset and fill (and maybe some other dev endpoints) - basically
+  specifically ignore anything to do with readers while state = down"):
+  down, the readers are told goodbye (the link's own "bye", twice),
+  nothing is announced, readers are not heard, every connection to port
+  47821 is refused; a book being sent is stopped and said so. All of port
+  8000 goes on but /readers, /pair/N and /code/N (409). "DOWN - readers
+  ignored" stays on the screen. A restart is always up. By what the
+  readers' code and notes say a book of a server that does not answer is
+  shown as unavailable, not dropped - not seen.
+- THE PANEL'S LINE (the owner 12:00: "Card swap should update UI"), in the
+  row that was blank: "PicoPanel-08ea  7 books" (the nick instead, when
+  the font has its letters), "no card" or what is in the slot, "DOWN -
+  readers ignored", or a pairing's code. Drawn within a quarter second of
+  its changing, but not beside a timing. The results and the graph of the
+  card before are cleared when the card changes.
+- A READER THAT PAIRS ITSELF (Link-protocol.md 6a): the LG TV's reader and
+  Vega's cannot listen, so the panel could not ask them - it answered
+  their /pair 403. Now POST /pair puts "Type 123456 on LG TV (webOS)" on
+  the panel's screen (lit if it was off), 5 minutes; POST /pair/confirm
+  makes the token and keeps the pairing on the card. bookmanagerd's
+  rules: the same code when asked again, five wrong end it, then none for
+  30 s, doubled each time up to an hour. Refused with no card in.
+  THERE IS NO SOUND ON SUCH A READER YET: it plays through /slice, which
+  is delivery 62's (29).
+- /grab IS REFUSED WHILE A CODE IS ON THE SCREEN: port 8000 has no
+  password, and the picture would give the code to anyone on the network.
+  The same for /format's code, which it did give away until now.
+- TO SEE ON A BOARD: the line on both screens, changing as a card goes out
+  and in; /down with a reader open (its books unavailable, not gone), /up
+  (back within seconds); the LG TV: Look on this network, the panel
+  chosen, the code from the panel's screen - covers and text, no sound.
+
+## 28. The signal live on the screen (delivery 61)
+
+The owner 2026-12-18 15:02: "But I also had worse figues there - need an
+updating rssi". The figure was read at a test's start and end only: a
+panel carried about the room went on saying the old one, and one reading
+may be some 5 dB off the next.
+
+- NOW, third line of the screen: "rssi -57 dBm ####. -61..-55". Read each
+  second while nothing is sent or read: the mean of the newest three; bars
+  (5 from -55, 4 from -60, 3 from -65, 2 from -70 - by that day's bedroom:
+  some 0.9 MB/s at -60, 0.1 - 0.3 from -65 down); the lowest and highest of
+  the last ten seconds. A GOOD PLACE IS ONE WHOSE WHOLE RANGE IS GOOD.
+  Stands still during a test, a book and a fill.
+- IT SAYS HOW THE PANEL HEARS THE ROUTER, not how the router hears the
+  panel: the speed is the judge (/1/still).
+- /log's "joined:" line adds the channel and the last two bytes of the
+  access point's address: two different ones for one network name (a
+  mesh, an extender) would explain one place giving -56 and far worse.
+- TO SEE ON A BOARD: the figure moving as the panel is carried about; the
+  channel not 0; switched off and on a few times in one place, whether the
+  access point is always the same.
+
+## 29. /slice: a reader's player fed by the panel (delivery 62)
+
+A TV's reader keeps no copy of a book: its text it asks in blocks (/book),
+its sound its PLAYER asks itself, as a file of its own - /slice, a part of
+the book (an audio file stored in it) by its offset and length, with a
+Range for every seek (Link-protocol.md 5, 7, 12b). Without it such a
+reader shows a book and is silent.
+
+- BESIDE THE ONE STREAM, not by it: the read-ahead on core 1 is one, for
+  the book being sent; a player holds its connection as long as it plays
+  and takes nothing for minutes when paused. So a sound has a file object
+  of its own, read by core 0 only as lwIP has room (12 KB at most at a
+  time, the card's lock held for it), copied by lwIP - paused, it holds
+  nothing of the card's. 128 kbit/s is 16 KB a second.
+- WHO MAY: the proof in the address (12b: id, session, proof of "link2
+  slice <session> <path> <offset> <length>") - the player sets no headers.
+  Each asking keeps the session.
+- HOW MANY: three at a time for a panel; one reader's fourth ends its own
+  that has moved least (a player that seeks leaves the old one), another
+  reader is answered 503. Six connections in all on the Presto and the
+  Plus 2 W, four on the Pico 2 W. More listeners is memory: 3 KB a
+  connection, most of it the request's room, and lwIP's 48 KB heap.
+- WHAT IT COSTS A BOOK BEING SENT beside it is not known: small at a
+  sound's rate, more while a player fills its buffer at the start.
+- TO SEE ON A BOARD: the LG TV (or any reader streaming) plays; how long
+  till the first sound, and after a seek near the end of a big book; paused
+  five minutes, then on; two readers playing and a third downloading -
+  no break in the sound, "nomem" in the book's line of /log.

@@ -22,7 +22,13 @@
      sends it (POST /pair/confirm): the token the reader answers is kept
      under the reader's id, ON THE CARD (/picopanel-link.txt), with the
      Presto's own id.
-   Not here yet: /slice (streaming a book's audio), the link site
+   - a reader that cannot listen pairs itself (6a, delivery 60): POST
+     /pair puts a code on the panel's screen, typed on the reader (POST
+     /pair/confirm);
+   - /slice (delivery 62): a part of a book - an audio file lying in it -
+     as a file of its own for a reader's player, by Range, signed in its
+     address; up to three at a time, beside the one stream of /book.
+   Not here yet: the link site
    (tickets), 6a (a reader asking for a code), Bonjour. Core 0's: called
    from lwIP's callbacks and the main loop. */
 
@@ -60,6 +66,27 @@ void link_poll(void);
    paired with. */
 void link_card_changed(void);
 
+/* DOWN (true) or up (delivery 60 - port 8000's /down and /up): down, the
+   readers are told goodbye, nothing is announced, readers are not heard
+   and every connection to the link's port is refused; a book being sent
+   is stopped. Everything on port 8000 goes on. Up at every start. The
+   closing is done by link_poll. */
+void link_set_down(bool want);
+
+/* The link is down. */
+bool link_is_down(void);
+
+/* A pairing code is on the panel's screen (delivery 60): no picture of
+   the screen is given meanwhile (/grab). */
+bool link_code_shown(void);
+
+/* The panel's line for its screen, 29 characters at most, into out (cap
+   bytes): "Type 123456 on LG TV (webOS)" while a reader pairs itself,
+   "DOWN - readers ignored", what is in the slot when no card is
+   mounted, else "Kitchen  115 books" (the nick, or the name). FOR THE
+   SCREEN ONLY - it may hold the code: never printed. */
+void link_panel_line(char *out, size_t cap);
+
 /* True while a /books list is going to a reader (delivery 46): the
    catalogue's scan waits, so the list's two walks agree. */
 bool link_listing(void);
@@ -89,9 +116,10 @@ void link_names(char *out, size_t cap);
 
 /* Gives the panel its nick: escaped is the text as a request's path has
    it (%XX for a byte; NUL-closed); "" takes the nick away. Control
-   characters, quotes and backslashes are dropped, 32 bytes kept. Kept on
-   the card with the id and announced at once. Returns false when the
-   link is not started (no card yet). */
+   characters, quotes, backslashes and what is not UTF-8 are dropped, 32
+   bytes kept. Kept on the card with the id and announced at once.
+   Returns false, the nick as it was, when the link is not started (no
+   card yet) or the card could not be written (delivery 59). */
 bool link_nick_set(const char *escaped);
 
 /* The readers heard now, one a line ("1 SHIELD (192.168.1.40)"), into
@@ -104,7 +132,8 @@ void link_readers_text(char *out, size_t cap);
 bool link_pair_ask(int n, link_done_fn done);
 
 /* Sends the code the reader shows to the reader last asked. done is
-   called with the result: ok when the pairing is made and kept. Returns
+   called with the result: ok when the pairing is made and kept on the
+   card. Returns
    false (done not called) when none was asked or a step is going. */
 bool link_pair_confirm(const char *code, link_done_fn done);
 
