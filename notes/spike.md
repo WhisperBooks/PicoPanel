@@ -929,8 +929,8 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 51 (19 went to the
-sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips, 49 to the memory test gentle beside a book, 50 to the code review's handover
+POSIX rule for clock.c (15). Proposed as delivery 52 (19 went to the
+sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips, 49 to the memory test gentle beside a book, 50 to the code review's handover, 51 to the review and its fixes
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
 to scan.
@@ -1554,8 +1554,8 @@ WHAT IS BUILT:
   SRAM and FatFs's FILs in SRAM (the card's driver moves data by DMA;
   PSRAM is behind the XIP cache); a truncate synced at once; memsys5 over
   4 MB of PSRAM (SQLITE_CONFIG_HEAP); SQLITE'S OWN 16 KB STACK in SRAM -
-  core 0's is 2 KB in a 4 KB scratch bank beside core 1's and cannot
-  grow; sqlport_call moves the stack pointer onto it and sets the
+  core 0's is 2 KB in a 4 KB scratch bank beside core 1's (4 KB, the
+  whole bank, since delivery 51 - section 21) and cannot grow; sqlport_call moves the stack pointer onto it and sets the
   M33's MSPLIM at its bottom (an overflow faults - the crash handler,
   35 - CFSR bit 20). SQLite's reads and writes feed the watchdog (a long
   commit is not a stopped loop). The map: sql_heap 4 MB at 0x11000000,
@@ -1854,3 +1854,50 @@ tests; the same card and book, back to back):
   1.22 against 47's still 1.48 at 18:42 (rssi -21 to -24): the hour
   and the signal, as spike.md 10 found - not the build.
 - 49's cap (a /N/ beside a book) and the refusal lines: not yet run.
+
+## 21. The code review's fixes (delivery 51, the owner 2026-12-18 00:07 "fix all")
+
+The review itself - the findings, how each is known, what was left for
+the product, what was run - is notes/code-review.md. What changed on a
+board, for whoever tests it:
+
+- /N/card BESIDE A BOOK is refused ("the card is in use (a book to a
+  reader, or a fill) - try again after") and THE BOOK GOES ON. Until 51
+  the refusal's close stopped the book's stream (30 s, then "given up").
+- /N/read HOLDS THE CARD as a stream does: a reader's /book meanwhile
+  waits 5 s ("held up to 5 s" in /log) and is refused 503. Until 51 the
+  book started over the read - one file read by both cores.
+- EACH CORE'S STACK IS 4 KB (PICO_STACK_SIZE 0x1000 - the scratch banks
+  whole; no SRAM from the heap). Core 0's has a limit (MSPLIM): going
+  past it is a crash, and the next start's first /log line reads
+  "restarted after A CRASH on core 0: ... cfsr 0x00100000 - A STACK
+  OVERFLOWED". The same line now comes for SQLite's own stack (it did
+  not before: the handler faulted again on the stack that had
+  overflowed). Reckoned here from gcc 13.2's -fstack-usage: 1.7 KB at
+  a book's end, 2.4 KB at a /fill's start, the worst found - 3.1 KB at a
+  book's end in build 50.
+- picopanel-link.txt IS WRITTEN AS picopanel-link.txt.new, THEN RENAMED
+  (FILL.TXT too - the same call). A card pulled between the two has the
+  .new: "card: /picopanel-link.txt taken from its .new" at its next
+  mount. A card whose file has no valid id line (emptied, damaged) is
+  treated as one with no file: "link: the card has no id (none, or its
+  file empty or damaged) - ... written to it".
+- THE CARD'S FILES ARE DATED once NTP has answered (local time, the
+  UK's rule as clock.c's), and a card made by /format after that has a
+  serial number of its own. The SDK's always-on timer is started for
+  it (aon_timer_start: the RP2350's POWMAN timer from the crystal).
+- BOOKS LEFT OUT are said: "catalog: LEFT OUT <path> - a book's path is
+  too long for the link" (over 319 bytes), "- a book's name is over 255
+  bytes (its short name shown)", "- its path is too long to walk", "- a
+  folder deeper than the walk goes" (8); the first 8 of a scan, then
+  "catalog: N LEFT OUT of it - ...".
+- A PAIRING'S ANSWER goes only to the PC connection that asked for it;
+  a reader's token with a blank or a control character in it is
+  refused ("no token in the answer of ...").
+- Port 8000's other calls, the link's calls and every timing are as
+  they were: a send is asked again from the main loop only when
+  nothing of it is in flight.
+
+SEEN HERE AND NOT: CLAUDE.md's delivery 51. First on a board: that it
+starts (the stack limit), a book end to end, /64/card and /64/read
+beside a book, a file's date on the PC.

@@ -653,6 +653,10 @@ bool card_stream_start(uint64_t total) {
 
 /* Starts a stream of the file at path from offset (card.h). */
 bool card_stream_start_at(const char *path, uint64_t offset, uint64_t total) {
+    if (file_open && !streaming) {       /* core 0's read has the file (delivery 51): not taken from it */
+        printf("card: %s not streamed - the card's file is being read (/N/read)\n", path);
+        return false;
+    }
     card_stream_stop();
     if (!mounted_ok)
         return false;
@@ -783,16 +787,60 @@ void card_stream_stats(card_stream_stats_t *out) {
     memcpy(out, (const void *)&stats, sizeof *out);
 }
 
-/* True while a stream is going (card.h). */
+/* True while the card's one file is in use (card.h): a stream, the
+   fill (delivery 43), or core 0's own read (/N/read - delivery 51: it
+   was not counted, so a link book could start over it - the read's file
+   closed under it, then one FIL read by both cores at once). */
 bool card_stream_busy(void) {
-    return streaming || filling;         /* the fill holds the card too (delivery 43) */
+    return streaming || filling || file_open;
+}
+
+/* A TEXT FILE WRITTEN WHOLE OR NOT AT ALL (delivery 51, the code
+   review): card_write_text emptied the file and then wrote it, so a card
+   pulled (or the power gone) between the two left it empty - for
+   /picopanel-link.txt the panel's id and every pairing. Now the text is
+   written to "<path>.new" and closed, then the old file is deleted and
+   the new one given its name; a card pulled between those two last
+   steps has only the .new, which card_read_text takes. A card with no
+   room for the second copy is written the old way. */
+
+/* Bytes of a text file's path with ".new" after it, the NUL included. */
+#define TEXT_PATH 64
+
+/* path with ".new" after it into out (TEXT_PATH bytes); false when it
+   does not fit. */
+static bool new_name(const char *path, char *out) {
+    int n = snprintf(out, TEXT_PATH, "%s.new", path);
+    return n > 0 && n < TEXT_PATH;
+}
+
+/* Writes text as the whole of the file at path, emptied first. */
+static bool write_whole(const char *path, const char *text) {
+    FIL f;
+    UINT put = 0;
+    size_t len = strlen(text);
+    if (f_open(&f, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
+        return false;
+    FRESULT r = f_write(&f, text, (UINT)len, &put);
+    FRESULT c = f_close(&f);
+    return r == FR_OK && c == FR_OK && put == len;
 }
 
 /* Reads a text file (card.h). */
 bool card_read_text(const char *path, char *buf, size_t cap) {
     FIL f;
     UINT got = 0;
-    if (!mounted_ok || streaming || cap == 0 || f_open(&f, path, FA_READ) != FR_OK)
+    if (!mounted_ok || streaming || cap == 0)
+        return false;
+    FRESULT o = f_open(&f, path, FA_READ);
+    if (o == FR_NO_FILE) {               /* a write cut between its last two steps (above) */
+        char fresh[TEXT_PATH];
+        if (new_name(path, fresh) && f_rename(fresh, path) == FR_OK) {
+            printf("card: %s taken from its .new - a write had been cut short\n", path);
+            o = f_open(&f, path, FA_READ);
+        }
+    }
+    if (o != FR_OK)
         return false;
     FRESULT r = f_read(&f, buf, (UINT)(cap - 1), &got);
     f_close(&f);
@@ -800,16 +848,20 @@ bool card_read_text(const char *path, char *buf, size_t cap) {
     return r == FR_OK;
 }
 
-/* Writes a text file (card.h). */
+/* Writes a text file (card.h; above). */
 bool card_write_text(const char *path, const char *text) {
-    FIL f;
-    UINT put = 0;
-    size_t len = strlen(text);
-    if (!mounted_ok || streaming || f_open(&f, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
+    char fresh[TEXT_PATH];
+    if (!mounted_ok || streaming)
         return false;
-    FRESULT r = f_write(&f, text, (UINT)len, &put);
-    FRESULT c = f_close(&f);
-    return r == FR_OK && c == FR_OK && put == len;
+    if (new_name(path, fresh)) {
+        if (write_whole(fresh, text)) {
+            FRESULT u = f_unlink(path);
+            if ((u == FR_OK || u == FR_NO_FILE) && f_rename(fresh, path) == FR_OK)
+                return true;
+        }
+        f_unlink(fresh);                 /* no room for a second copy, or it could not be renamed */
+    }
+    return write_whole(path, text);      /* the old way: emptied, then written */
 }
 
 /* The card is mounted (card.h). */

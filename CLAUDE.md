@@ -145,7 +145,7 @@ one).
 
 ## Where things stand
 
-HANDOVER: notes/handover.md (2026-12-17, after delivery 47) - read it
+HANDOVER: notes/handover.md (2026-12-18, after delivery 51) - read it
 first; it says where everything stands. Below, the running record; the
 delivery log has each step's why.
 
@@ -297,6 +297,17 @@ THE SPEED QUESTION (notes/spike.md 10 - its end has tonight's table):
   about 14 % against memory (the card's and the WiFi's transfers likely
   compete in the chip).
 
+2026-12-18 00:07 (delivery 51): THE CODE REVIEW of build 50
+(notes/code-review.md - ten findings, the owner "fix all") AND ITS
+FIXES: a refused /N/card no longer stops a link book's stream; /N/read
+and a link book no longer share the card's file; core 0's stack 4 KB
+with a limit, the crash handler able to say a stack overflowed; the
+card's settings file written whole or not at all and taken only with
+a valid id; a pairing's answer only to the PC that asked; a send
+asked again when lwIP ran short; a reader's token checked; the card's
+files dated from NTP; books left out of the catalogue named in /log.
+UNSEEN ON A BOARD - code-review.md 6 says what to look at first.
+
 NEXT (the owner set himself a reminder for noon 2026-12-17):
 1. DONE 2026-12-17 09:28 - 10:10 (delivery 34): 32, 11, 32 by the
    router - 17 - 32 cost nothing (spike.md 10's end). The ResTouch's
@@ -347,7 +358,7 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    After a loop: /1/still, then /grab (spike.md 14).
 3. Then, offered and waiting: the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13 - delivery 51); the signal meter (bars by
+   phone (notes/spike.md 13 - delivery 52); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -371,7 +382,13 @@ LESSONS OF THIS SESSION (the owner caught each):
   (the graph's width 0 until a second book - delivery 23).
 - Read the library before building on it: TX_SINGLE_PBUF forced the copy
   (19 did nothing).
-- Core 0's stack is 2 KB (StackSize 0x800): big arrays static.
+- Core 0's stack is 4 KB since delivery 51 (PICO_STACK_SIZE 0x1000 in
+  CMakeLists.txt; 2 KB before, and the code review found it at some 3.1
+  KB - notes/code-review.md 1.3), with MSPLIM at its bottom: big arrays
+  static still, and NO BIG ARRAY IN A FUNCTION THAT GETS INLINED into
+  main or a callback (noinline where it would be). Check with
+  -fstack-usage (CFLAGS in the environment, not -DCMAKE_C_FLAGS) when
+  a function with a buffer is added.
 - -DCMAKE_C_FLAGS on the command line replaces the SDK's flags - use a
   CMake option.
 - Compare builds back to back in one sitting: the hour moves the WiFi by
@@ -1299,4 +1316,53 @@ version.h (50).
   code as 49's; version.h only).
 - NOT SEEN: nothing new to see on a board.
 
-Last number used: 50
+Delivery 51 (on top of 50): THE CODE REVIEW AND ITS FIXES. SWITCH BOARD
+(CMakeLists.txt changed). Files: notes/code-review.md (new),
+spike/speedtest_c/main.c, link.c, link.h, card.c, card.h, catalog.c,
+sqlport.c and sqlport.h (comments only), CMakeLists.txt; notes/spike.md
+(13: the WiFi setup renumbered 52; 21 new), notes/handover.md,
+README.md, CLAUDE.md, version.h (51).
+- WHY (the owner 2026-12-17 23:39 "I want Fable to do Code Review";
+  2026-12-18 00:07, to the short list: "fix all"). The findings, how
+  each is known and what was left for the product: notes/code-review.md.
+  One zip for the review and its fixes - he had chosen before the
+  review's own zip was made.
+- NOW: main.c - conn.stream_mine (a stream stopped only by the
+  connection that started it); the card asked before card_open;
+  conn.serial and pair_asker (a pairing's answer only to its asker);
+  the main loop pumps an answer with nothing in flight, the stall check
+  covers a body not all given; stack_guard (MSPLIM at core 0's stack
+  bottom), crash_isr takes the limit off first, the restart's line says
+  "A STACK OVERFLOWED" for CFSR bit 20; show_status, post_status,
+  read_step, report and the answer functions never inlined,
+  stream_waits prints directly; NTP's time starts and sets the SDK's
+  always-on timer (the vendored get_fattime reads it), TZ set to
+  clock.h's rule. card.c - card_stream_busy counts core 0's open file,
+  card_stream_start_at refuses over it; card_write_text by "<path>.new"
+  and a rename, card_read_text takes a .new left alone. link.c - only a
+  settings file with a valid id is taken at a card's change
+  (settings_has_id, take_settings); is_token; link_poll pumps an answer
+  or list with nothing in flight; the book's line printed directly;
+  check_call, do_info, do_books, do_book never inlined. catalog.c -
+  leave_out: paths and names too long and folders too deep counted and
+  named in /log. CMakeLists.txt - PICO_STACK_SIZE=0x1000.
+- NOT CHANGED, on purpose (code-review.md 2): port 8000's calls with no
+  code (/fill, /reset) - the spike's decision; /info's sessions - the
+  link's text is epubunum's; CARD_BOOK_PATH and FF_LFN_BUF - SRAM.
+- SEEN HERE: the three firmwares built (gcc 13.2), -Wall -Wextra, no
+  warnings; in each .elf core 0's stack 0x20081000 - 0x20082000, core
+  1's 0x20080000 - 0x20081000, crash_isr's first instructions the
+  limit's; 16 bytes more SRAM (the Pico 2 W's heap). On the PC, with
+  the real FatFs and our ffconf.h on a FAT32 image in memory: the text
+  file's write cut at each point and on a full card, the settings, token
+  and 8.3-name checks - all right. The stack reckoned from
+  -fstack-usage: 1.7 KB at a book's end (3.1 before), 2.4 KB at its
+  worst.
+- NOT SEEN: anything on a board - above all that it starts with the
+  stack limit set, and the always-on timer started from NTP (new on
+  these boards); the two stream faults were read in the code, never
+  made to happen. NOT DONE: the build by the extension's layout (the
+  workspace refused the made-up home folder it needs) - CMakeLists.txt
+  changed below the extension's block only.
+
+Last number used: 51

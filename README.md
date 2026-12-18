@@ -17,7 +17,7 @@ where this began.
 | `spike/` | The timing tests: `speedtest.py` (MicroPython, throwaway) and `speedtest_c/` (the same test in C on the Pico SDK, with the board's screen off, still or drawing: the Presto's, or the ResTouch's under a W board). |
 | `lib/` | Third-party code, vendored with its licence: `no-OS-FatFS-SD-SDIO-SPI-RPi-Pico` (Carl Kugler's SD driver and ChaN's FatFs - `VENDORED.txt`); `sqlite` (SQLite 3.55.0, public domain - the card's book catalogue, `VENDORED.txt`). |
 | `tools/` | `make_splash.py` (the splash's picture); `verify_fill.c` - checks a card filled by the Presto's `/fill` on Windows (notes/spike.md 18; built as `verify_fill.exe`). |
-| `notes/` | `spike.md` - the boards, the questions, the order, the results; `toolchain.md` - VS Code's Pico extension, Thonny and the Debug Probe, on Windows. |
+| `notes/` | `spike.md` - the boards, the questions, the order, the results; `toolchain.md` - VS Code's Pico extension, Thonny and the Debug Probe, on Windows; `code-review.md` - the review of build 50 and what delivery 51 fixed. |
 | `version.h` | The build number: the delivery that last changed the repository. |
 | `wifi.cmake.example` | The WiFi for C builds: copied to `wifi.cmake`, which git ignores. |
 
@@ -90,7 +90,10 @@ watchdog, and a crash handler over the card library's (which locked the
 core up); `/log` keeps the lines from before, and its first line after
 says why and where (notes/spike.md 16). A reader silent for 30 s is
 given up; refusals are logged, with why (since delivery 49). A book asked while another is being
-sent waits up to 5 s for the card (since delivery 36), then 503.
+sent waits up to 5 s for the card (since delivery 36), then 503 - the
+same while a `/N/read` has the card (since delivery 51). Each core's
+stack is 4 KB, core 0's with a limit: a stack overflowing is a crash
+too, and `/log` says so (since delivery 51, notes/code-review.md).
 
 **The card comes and goes** (since delivery 39): STREAMING IS THE MAIN
 JOB, AND BOOKS GET ON BY COPYING THEM TO THE CARD on a computer (the
@@ -100,7 +103,11 @@ read is named (exFAT, NTFS, ...), and `/format` then `/format/NNNN` (a
 code on the panel's screen) makes it FAT32 - erasing it (notes/spike.md
 17). Each card's books are in its own SQLite catalogue,
 `picopanel-books.db`, brought up to date after the card is put in
-(notes/spike.md 19).
+(notes/spike.md 19); a book left out of it - its path or name too long
+- is named in `/log` (since delivery 51). The files the panel writes
+are dated once NTP has the time, and the card's id and pairings
+(`picopanel-link.txt`) are written whole or not at all (since
+delivery 51).
 
 ## The MicroPython test
 

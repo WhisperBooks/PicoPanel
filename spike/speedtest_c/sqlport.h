@@ -30,7 +30,7 @@ int sqlport_page_max(void);
 bool sqlport_ready(void);
 
 /* Runs fn(arg) on SQLite's own stack and returns its value - EVERY call
-   into SQLite goes through this (core 0's own stack is 2 KB). Calls made
+   into SQLite goes through this (core 0's own stack is 4 KB). Calls made
    from inside fn go straight through. */
 int sqlport_call(int (*fn)(void *), void *arg);
 

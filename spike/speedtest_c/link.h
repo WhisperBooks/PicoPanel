@@ -50,8 +50,9 @@ void link_poll(void);
 
 /* The card was put in, swapped or formatted (delivery 39): a card with
    its own id and pairings brings them (delivery 42); one with none
-   (new, formatted) gets those in memory - a formatted card keeps the
-   BookManager the readers paired with. */
+   (new, formatted, or its file empty or damaged - delivery 51) gets
+   those in memory - a formatted card keeps the BookManager the readers
+   paired with. */
 void link_card_changed(void);
 
 /* True while a /books list is going to a reader (delivery 46): the

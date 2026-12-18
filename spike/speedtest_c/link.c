@@ -281,6 +281,18 @@ static bool is_id(const char *t) {
     return is_nonce(t);
 }
 
+/* True for a token that may be kept: visible ASCII only, no blank and no
+   control character (delivery 51, the code review: a reader's token went
+   into the settings file as it came - a blank or a line end in it, which
+   json_str makes of \n, broke its line or added lines: another id,
+   other pairings). A reader's own are 32 hex digits. */
+static bool is_token(const char *t) {
+    for (; *t; t++)
+        if ((unsigned char)*t < 0x21 || (unsigned char)*t > 0x7E)
+            return false;
+    return true;
+}
+
 /* Makes t lower case. */
 static void lower(char *t) {
     for (; *t; t++)
@@ -525,39 +537,73 @@ static void save_settings(void) {
     free(x.t);
 }
 
-/* Reads the id and pairings from the card; a new id is made (and kept)
-   when there is none. */
-static void load_settings(void) {
-    static char buf[4096];
+/* The settings file as it was read (load_settings, link_card_changed).
+   Static: 4 KB is not for core 0's stack. */
+static char settings_text[4096];
+
+/* True when text has a line "id <an id>" - a settings file that can be
+   taken (delivery 51, the code review: link_card_changed took any file
+   that was there - an empty or damaged one put a new id and no pairings
+   over the good ones in memory, and wrote that back). text is not
+   changed. */
+static bool settings_has_id(const char *text) {
+    for (const char *line = text; line && *line;) {
+        const char *end = strchr(line, '\n');
+        size_t len = end ? (size_t)(end - line) : strlen(line);
+        if (len > 0 && line[len - 1] == '\r')
+            len--;
+        if (len > 3 && len - 3 < ID_LEN && strncmp(line, "id ", 3) == 0) {
+            char id[ID_LEN];
+            memcpy(id, line + 3, len - 3);
+            id[len - 3] = '\0';
+            if (is_id(id))
+                return true;
+        }
+        line = end ? end + 1 : NULL;
+    }
+    return false;
+}
+
+/* Takes the id and pairings written in text (a settings file's, cut
+   into its lines here) in place of those in memory; my_id is "" after
+   when text had none. */
+static void take_settings(char *text) {
     my_id[0] = '\0';
     pair_count = 0;
-    if (card_read_text(SETTINGS_PATH, buf, sizeof buf)) {
-        for (char *line = strtok(buf, "\n"); line; line = strtok(NULL, "\n")) {
-            char *r = strchr(line, '\r');
-            if (r)
-                *r = '\0';
-            if (strncmp(line, "id ", 3) == 0 && is_id(line + 3)) {
-                snprintf(my_id, sizeof my_id, "%s", line + 3);
-                lower(my_id);
-            } else if (strncmp(line, "pair ", 5) == 0 && pair_count < PAIRS_MAX) {
-                pairing_t *p = &pairs[pair_count];
-                char *id = line + 5, *token = strchr(id, ' ');
-                if (!token)
-                    continue;
-                *token++ = '\0';
-                char *name = strchr(token, ' ');
-                if (name)
-                    *name++ = '\0';
-                if (!is_id(id) || strlen(token) < 16 || strlen(token) >= TOKEN_LEN)
-                    continue;
-                snprintf(p->id, sizeof p->id, "%s", id);
-                lower(p->id);
-                snprintf(p->token, sizeof p->token, "%s", token);
-                snprintf(p->name, sizeof p->name, "%s", name ? name : "");
-                pair_count++;
-            }
+    for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
+        char *r = strchr(line, '\r');
+        if (r)
+            *r = '\0';
+        if (strncmp(line, "id ", 3) == 0 && is_id(line + 3)) {
+            snprintf(my_id, sizeof my_id, "%s", line + 3);
+            lower(my_id);
+        } else if (strncmp(line, "pair ", 5) == 0 && pair_count < PAIRS_MAX) {
+            pairing_t *p = &pairs[pair_count];
+            char *id = line + 5, *token = strchr(id, ' ');
+            if (!token)
+                continue;
+            *token++ = '\0';
+            char *name = strchr(token, ' ');
+            if (name)
+                *name++ = '\0';
+            if (!is_id(id) || strlen(token) < 16 || strlen(token) >= TOKEN_LEN || !is_token(token))
+                continue;
+            snprintf(p->id, sizeof p->id, "%s", id);
+            lower(p->id);
+            snprintf(p->token, sizeof p->token, "%s", token);
+            snprintf(p->name, sizeof p->name, "%s", name ? name : "");
+            pair_count++;
         }
     }
+}
+
+/* Reads the id and pairings from the card (the link's start); a new id
+   is made (and kept) when there is none. */
+static void load_settings(void) {
+    my_id[0] = '\0';
+    pair_count = 0;
+    if (card_read_text(SETTINGS_PATH, settings_text, sizeof settings_text))
+        take_settings(settings_text);
     if (!my_id[0]) {                     /* the first start: an id of its own */
         char h[33];
         random_hex(h, 16);
@@ -636,8 +682,10 @@ static char refused_detail[128];
 
 /* Why a call is refused (401's "error"), or NULL when it is good: link 2's
    headers checked (12b), else link 1's X-Link-Token. refused_detail
-   gets the failure itself. */
-static const char *check_call(const char *req, const char *method, const char *target) {
+   gets the failure itself. Never inlined (delivery 51, as do_info,
+   do_books and do_book): its buffers are then on core 0's stack only
+   while it runs, not added to the others' in on_recv's frame. */
+static __attribute__((noinline)) const char *check_call(const char *req, const char *method, const char *target) {
     char id[ID_LEN], s[NONCE_LEN + 1], nonce[NONCE_LEN + 1], proof[SHA256_HEX_LEN + 1];
     header_value(req, "X-Link-Id", id, sizeof id);
     if (!id[0]) {                        /* link 1: the token sent */
@@ -866,7 +914,7 @@ static err_t answer_error(lconn_t *c, int status, const char *reason, const char
 
 /* GET /info (5; 12a): who this is, and with ?client=&nonce= the pairing
    proved, bound to the address the call came in on, and a session. */
-static err_t do_info(lconn_t *c, const char *query) {
+static __attribute__((noinline)) err_t do_info(lconn_t *c, const char *query) {
     char client[ID_LEN + 8], nonce[NONCE_LEN + 8];
     query_value(query, "client", client, sizeof client);
     query_value(query, "nonce", nonce, sizeof nonce);
@@ -919,7 +967,7 @@ static void book_entry(text_t *x, const card_book_t *k, bool first) {
 }
 
 /* A book of the catalogue's, read for a list (static: core 0's stack is
-   2 KB; core 0 only, one at a time). */
+   4 KB; core 0 only, one at a time). */
 static card_book_t list_book;
 
 /* GET /books (5): the card's books, from its catalogue (catalog.h,
@@ -928,7 +976,7 @@ static card_book_t list_book;
    out and pump gives lwIP the entries of a second walk as there is
    room, then the end. The catalogue's scan waits while a list is going
    (link_listing), so both walks agree. */
-static err_t do_books(lconn_t *c) {
+static __attribute__((noinline)) err_t do_books(lconn_t *c) {
     void *it = catalog_list_open();
     size_t body = 10 + strlen(LIST_END);   /* {"books":[ and the end */
     int count = 0;
@@ -1017,8 +1065,8 @@ bool link_listing(void) {
 /* GET /book?path=P&offset=N[&length=L] (5): the book from N to its end,
    or exactly min(L, 16 MiB, size - N) bytes - from the card, read ahead
    by core 1. */
-static err_t do_book(lconn_t *c, const char *query) {
-    static char path[CARD_BOOK_PATH + 8];    /* static: core 0's stack is 2 KB */
+static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
+    static char path[CARD_BOOK_PATH + 8];    /* static: core 0's stack is 4 KB */
     static card_book_t found;                /* the book, from the catalogue (delivery 46) */
     char num[24];
     query_value(query, "path", path, sizeof path);
@@ -1113,7 +1161,7 @@ static err_t handle(lconn_t *c) {
     if (!sp)
         return answer_error(c, 400, "Bad Request", "not a request");
     *sp = '\0';                          /* the target, as sent */
-    static char tgt[REQ_MAX];            /* static: core 0's stack is 2 KB */
+    static char tgt[REQ_MAX];            /* static: core 0's stack is 4 KB */
     snprintf(tgt, sizeof tgt, "%s", target);
     *sp = ' ';
     char *query = strchr(tgt, '?');
@@ -1160,10 +1208,10 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
             if (c->book) {
                 double secs = (double)absolute_time_diff_us(c->t0, get_absolute_time()) / 1e6;
                 double rate = secs > 0 ? (double)c->body_total / secs / 1e6 : 0;
-                char line[CARD_BOOK_PATH + 80];
-                snprintf(line, sizeof line, "link: %s - %llu bytes in %.2f s = %.2f MB/s", c->book_path,
-                         (unsigned long long)c->body_total, secs, rate);
-                printf("%s\n", line);
+                /* printed as it is made (delivery 51: 400 bytes of line
+                   stood on core 0's stack here, under book_done) */
+                printf("link: %s - %llu bytes in %.2f s = %.2f MB/s\n", c->book_path,
+                       (unsigned long long)c->body_total, secs, rate);
                 if (book_done && c->body_total >= 1024u * 1024u)
                     book_done(c->book_path, (unsigned long long)c->body_total,
                               (unsigned long long)c->body_total, secs, true);
@@ -1282,7 +1330,7 @@ static void on_udp(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr
     (void)arg;
     (void)pcb;
     (void)port;
-    static char msg[512];                /* static: core 0's stack is 2 KB */
+    static char msg[512];                /* static: core 0's stack is 4 KB */
     size_t n = p->tot_len < sizeof msg - 1 ? p->tot_len : sizeof msg - 1;
     pbuf_copy_partial(p, msg, (u16_t)n, 0);
     msg[n] = '\0';
@@ -1370,7 +1418,7 @@ static void step_answered(void) {
         step_end(true, text);
         return;
     }
-    if (!json_str(body, "token", token, sizeof token) || strlen(token) < 16) {
+    if (!json_str(body, "token", token, sizeof token) || strlen(token) < 16 || !is_token(token)) {
         snprintf(text, sizeof text, "no token in the answer of %s", step.asked.name);
         step_end(false, text);
         return;
@@ -1584,23 +1632,26 @@ static void watch_book(const lconn_t *c) {
 /* The card was put in, swapped or formatted (link.h). A card with its
    own settings file brings its id and pairings - taken (delivery 42:
    written over before, a card put back while running lost them); a card
-   with none (new, formatted) gets the id and pairings in memory. */
+   with none (new, formatted), or whose file has no id in it (empty,
+   damaged - delivery 51), gets the id and pairings in memory. */
 void link_card_changed(void) {
     if (!running)
         return;
-    char probe[8];
-    if (card_read_text(SETTINGS_PATH, probe, sizeof probe)) {
+    /* only a file with an id in it is taken (delivery 51): an empty or
+       damaged one is written over with what is in memory, as a card
+       with none */
+    if (card_read_text(SETTINGS_PATH, settings_text, sizeof settings_text) && settings_has_id(settings_text)) {
         char was[ID_LEN];
         snprintf(was, sizeof was, "%s", my_id);
-        load_settings();
+        take_settings(settings_text);
         if (strcmp(was, my_id) != 0)
             memset(sessions, 0, sizeof sessions);   /* proved to the other id */
         printf("link: the card's own id and pairings taken - id %s, %d pairing%s\n", my_id, pair_count,
                pair_count == 1 ? "" : "s");
     } else {
         save_due = true;
-        printf("link: the card has no id - id %s and %d pairing%s written to it\n", my_id, pair_count,
-               pair_count == 1 ? "" : "s");
+        printf("link: the card has no id (none, or its file empty or damaged) - id %s and %d pairing%s "
+               "written to it\n", my_id, pair_count, pair_count == 1 ? "" : "s");
     }
 }
 
@@ -1650,6 +1701,13 @@ void link_poll(void) {
         if (c->pcb && c->book)
             watch_book(c);
         if (c->pcb && c->book && !c->out && c->body_queued < c->body_total)
+            pump(c);
+        /* an answer's text or a /books list with more to give and NOTHING
+           in flight (delivery 51): lwIP short of memory at a tcp_write
+           left it waiting for an acknowledgement that could not come (30
+           s, then given up) - asked again here. With bytes in flight
+           on_sent goes on, as before. */
+        else if (c->pcb && c->answered && (c->out || c->list_next >= 0) && tcp_sndqueuelen(c->pcb) == 0)
             pump(c);
         /* a book's progress, each second, for the screen (a block of a
            streamed book under 1 MB: not told) */

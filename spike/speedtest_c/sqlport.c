@@ -14,13 +14,16 @@
    - ITS MEMORY: memsys5 over SQL_HEAP_BYTES of PSRAM (SQLITE_CONFIG_HEAP)
      - nothing from the C heap's small SRAM; on the Pico 2 W, with no
      PSRAM, a smaller pool in SRAM (SQL_PSRAM 0, delivery 47);
-   - ITS OWN STACK: core 0's is 2 KB in a 4 KB scratch bank beside core
-     1's and cannot grow; SQLite's deepest frames are some 750 bytes and
-     it recurses, so every call into it goes through sqlport_call, which
-     moves the stack pointer onto sql_stack (SQL_STACK_BYTES of SRAM) and
-     sets the Cortex-M33's stack limit (MSPLIM) at its bottom - an
-     overflow is a fault (the crash handler says it: CFSR bit 20), not
-     memory overwritten. */
+   - ITS OWN STACK: core 0's is 4 KB, the whole of its scratch bank
+     (2 KB until delivery 51), and cannot grow; SQLite's deepest frames
+     are some 750 bytes and it recurses, so every call into it goes
+     through sqlport_call, which moves the stack pointer onto sql_stack
+     (SQL_STACK_BYTES of SRAM) and sets the Cortex-M33's stack limit
+     (MSPLIM) at its bottom - an overflow is a fault, not memory
+     overwritten: the crash handler says it (CFSR bit 20) since it
+     takes the limit off before it uses the stack itself (main.c's
+     crash_isr, delivery 51). The caller's own limit (main.c's
+     stack_guard) is kept and put back. */
 
 #include <stdio.h>
 #include <string.h>

@@ -1,98 +1,40 @@
-# Handover - 2026-12-17 23:45, after delivery 50
+# Handover - 2026-12-18 00:30, after delivery 51
 
 For a session starting cold. Read README.md, CLAUDE.md (its rules; its
 "Where things stand" and delivery log have every step's why), then
 notes/spike.md - this file only says where things stand, what is
-waiting, and (first) the job the owner has asked for next.
+waiting, and (first) what the last delivery left to be seen.
 
-## FIRST: A CODE REVIEW (the owner 2026-12-17 23:39)
+## THE CODE REVIEW IS DONE; ITS FIXES ARE DELIVERY 51 (unseen on a board)
 
-"I want Fable to do Code Review." Nobody has reviewed this code as a
-whole: it grew delivery by delivery, each checked for what it changed.
-The review is that look at the whole.
+The owner 2026-12-17 23:39: "I want Fable to do Code Review"; to its
+short list, 2026-12-18 00:07: "fix all". notes/code-review.md has the
+whole of it: ten findings (how each is known - read, reasoned or run),
+what 51 did about each, what was left for the product on purpose (port
+8000 with no code, /info's sessions, the tokens on the card), what was
+looked at and found right, what was run on the PC.
 
-WHAT: our own code - spike/speedtest_c/ (main.c, link.c, card.c,
-catalog.c, sqlport.c, clock.c, restouch_screen.c, presto_screen.c,
-sha256.c, their headers, lwipopts.h, ffconf.h, CMakeLists.txt,
-presto_st7701.pio) and tools/verify_fill.c, tools/make_splash.py -
-about 10,000 lines. NOT lib/ (vendored: FatFs and Carl Kugler's SD
-driver, SQLite - VENDORED.txt in each), except where our code leans on
-them (crash.c takes the HardFault vector - main.c puts its own over it;
-the SD driver's spi_t mutex, which the ResTouch's LCD shares; FatFs's
-settings are ours). Not the splash and font headers (data), not
-spike/speedtest.py (MicroPython, throwaway).
+THE TWO THAT MATTERED: a /N/card refused beside a book stopped the
+book's stream; a /N/read and a link book read one file from both cores.
+Both were the test port breaking the link - neither seen on a board,
+both read in the code. THE ONE TO WATCH: core 0's stack is now 4 KB
+WITH A LIMIT (it was 2 KB with none, and reckoned at 3.1 KB at a book's
+end). If 51 restarts at once, /log's first line says "A STACK
+OVERFLOWED" and where - then PICO_STACK_SIZE and stack_guard (main.c)
+are the two places.
 
-WHAT IT IS: a spike that is turning into the product - the link (a
-BookManager to epubunum's readers), the card's SQLite catalogue, the
-card watched and formatted are product code now; the test port 8000
-(/N/mode timings, /grab, /log, /reset, /format, /fill, /readers,
-/pair/N, /code/NNNNNN) is the spike's tooling. Review for correctness
-and safety first, then for what would hurt as a product.
+TO SEE ON A BOARD, in this order (code-review.md 6; spike.md 21 has
+each new /log line): it starts and sends a book as 50 did; /64/card
+beside a book is refused and the book goes on; /64/read beside a
+reader's /book - the book waits 5 s, 503; a file the panel made after
+NTP has a date on the PC; a card with picopanel-link.txt emptied keeps
+the panel's id and pairings.
 
-WHERE TO LOOK HARDEST (where this code can go wrong on a board - areas
-to check, NOT findings; nothing here has been reviewed):
-1. TWO CORES. Core 0 runs lwIP by polling, the link, port 8000, SQLite;
-   core 1 draws the screen and reads the card ahead into a ring
-   (card.c: CARD_SLOTS slots of 32 KB; card_stream_get / _acked,
-   card_core1_step). lwIP sends from the ring's slots without its own
-   copy flag (a slot given back when acknowledged - on_sent). Shared:
-   the ring, card_lock (both cores), the SPI1 bus mutex on the ResTouch
-   (card_bus_take/give - the lock order is in spike.md 20), the screen's
-   frame. Look for: missing barriers or volatile, a slot reused before
-   lwIP is done with it, a card swapped or pulled mid-stream, the lock
-   order kept everywhere.
-2. UNTRUSTED INPUT. The link's HTTP on 47821 (link.c: on_recv, handle,
-   check_call, do_book's path / offset / length, query_value, unescape,
-   header_value), its UDP on 47820 (on_udp, json_str), port 8000
-   (main.c: parse_request, the pairing calls, /format's code). CLAUDE.md:
-   "what a caller says is checked before it is used" - a path served
-   only when it is an .epub inside the book folder. Port 8000 has no
-   authentication at all, by design for the spike on a home LAN (/format
-   erases the card after an on-screen code; /fill, /reset do not ask):
-   say what a product must change, not as a bug.
-3. PAIRING AND AUTH. sha256.c and hmac, same_secret, sessions and
-   nonces (new_session, find_session, SESSIONS_MAX's eviction,
-   SESSION_NONCES), link 1's X-Link-Token, the pairing steps
-   (link_pair_ask / _confirm, step_*), tokens kept on the card
-   (picopanel-link.txt). Rule: a token, pairing code or key is never
-   logged or printed (delivery 49's refused_detail prints an id's first
-   8 characters at most).
-4. MEMORY. Core 0's stack is 2 KB - so big buffers are static inside
-   functions: check none is used again before its first use ends
-   (lwIP's callbacks, the two cores). lwIP's heap 48 KB, every send
-   copied into it (TX_SINGLE_PBUF); two senders at once ran it out
-   (delivery 49). The Pico 2 W: no PSRAM, 14 KB of C heap left - every
-   malloc's failure handled? SQLite's memsys5 pools (sqlport.c).
-5. THE CARD AND ITS FILES. FatFs over SPI; SQLite's VFS over FatFs
-   (sqlport.c: locking, sync, the journal, a card pulled mid-write);
-   the catalogue's scan and rollback (catalog.c); /format and /fill's
-   writes (card.c, fill_pattern.h, tools/verify_fill.c); the card
-   watched every 3 s, swapped while running, its id and pairings taken
-   from it.
-6. STAYING UP. The watchdog (main.c WATCH_MS) - every long loop or wait
-   must feed it or be short; the crash handler; a silent reader given
-   up (STALL_MS, 30 s); lwIP callbacks after tcp_abort returning
-   ERR_ABRT, and nothing touched after (on_err frees the connection).
-7. NUMBERS. Books up to 4 GB: uint64 offsets and sizes; casts to u16_t
-   for tcp_write; strtoull on a caller's text; ms counters wrapping
-   (now_ms differences; 49.7 days).
-
-HOW TO REPORT: findings first, before any fix - most serious first, each
-with file:line, what goes wrong, when it would on a board, and how it
-is known: read in the code, reasoned, or run (a PC harness here). Say
-plainly which need a board to show. Write them into notes/code-review.md
-(new) and deliver it as the next zip; a short list in the chat as well.
-THE OWNER CHOOSES WHAT IS FIXED; fixes come after, as deliveries (the
-rules below). Do not argue settled decisions again - CLAUDE.md's
-LANGUAGES, NO EXFAT, the SDK's libraries only, STREAMING FIRST, the
-link's texts belong to epubunum - but a risk they carry may be named.
-
-HELPS: the workspace builds the firmware (CLAUDE.md's recipe; the end
-of this file); the PC checks of the catalogue in spike.md 19 - 20 show
-how FatFs, sqlport.c and catalog.c were run on a card image here
-(those programs were not kept). -Wall -Wextra are clean today; more
-warnings (-Wshadow, -Wconversion, cppcheck, gcc -fanalyzer) are a
-cheap first pass - say which you ran.
+NOT DONE: the build by the extension's layout (CLAUDE.md's check when
+CMakeLists.txt changes) - the workspace refused the made-up home
+folder; the three firmwares were built the plain way. CMakeLists.txt
+changed (one compile definition, below the extension's block): SWITCH
+BOARD after this zip.
 
 ## How the owner works
 
@@ -105,7 +47,7 @@ cheap first pass - say which you ran.
   since the one before, paths from the repository's root. He applies
   it, builds, tests, and commits and pushes himself (48 is pushed,
   8f577f6 "0.0.48"; check GitHub's head against the delivery log). The
-  session never commits or pushes. Every delivery sets PICOPANEL_BUILD
+  session never commits or pushes (50 was pushed, 4210b25 "0.0.50"). Every delivery sets PICOPANEL_BUILD
   in version.h and adds its entry to CLAUDE.md's delivery log.
 - A zip with CMakeLists.txt resets the extension's board choice: say
   SWITCH BOARD at the top of the delivery (his scripts are not affected).
@@ -130,6 +72,7 @@ cheap first pass - say which you ran.
 
 ## Waiting on the owner
 
+0. BUILD 51 ON A BOARD (above) - before anything else is built on it.
 1. THE FILL'S END (about 09:30 2026-12-18): /log says "fill: COMPLETE";
    the card to the PC; `verify_fill.exe <drive>` (sent at delivery 43;
    tools/verify_fill.c; spike.md 18). A fake or failing card shows as
@@ -183,7 +126,7 @@ cheap first pass - say which you ran.
   (18:39 - 18:41) - notes/handoff-epubunum.md 5; 49's /log will say why
   such a call fails.
 - The WiFi set by QR code at the first start, the time zone from the
-  phone (spike.md 13 - numbered delivery 51).
+  phone (spike.md 13 - numbered delivery 52).
 - A panel's id travels with its card: two panels given copies of one
   card share an id (seen 17:55). Whether the id should be the board's
   or the card's - for the owner.

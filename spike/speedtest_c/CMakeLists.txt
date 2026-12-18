@@ -120,6 +120,15 @@ function(speedtest_firmware name)
         CYW43_HOST_NAME=\"speedtest\"
     )
 
+    # Each core's stack 4 KB, the whole of its scratch bank (the SDK's
+    # own 2 KB until delivery 51; core 1's follows this unless
+    # PICO_CORE1_STACK_SIZE says otherwise). The code review reckoned
+    # core 0 at some 3.1 KB at a book's end - past its 2 KB, held only by
+    # the unused half of the bank below. No SRAM is taken from the heap:
+    # the banks are the stacks' own. main.c sets core 0's stack limit at
+    # its bottom (stack_guard).
+    target_compile_definitions(${name} PRIVATE PICO_STACK_SIZE=0x1000)
+
     # lwipopts.h here; version.h at the repository's root.
     target_include_directories(${name} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}

@@ -105,11 +105,14 @@ void card_close(void);
 bool card_stream_start(uint64_t total);
 
 /* Core 0: the same for the file at path, from byte offset (the link's
-   /book, delivery 15). Returns false when it cannot be opened or sought. */
+   /book, delivery 15). Returns false when it cannot be opened or sought,
+   or while core 0's own read has the file (delivery 51). */
 bool card_stream_start_at(const char *path, uint64_t offset, uint64_t total);
 
-/* True while a stream is going (one at a time: the link's /book and
-   /N/card share the ring). */
+/* True while the card's one file is in use: a stream (one at a time:
+   the link's /book and /N/card share the ring), the fill, or core 0's
+   own read (card_open ... card_close, /N/read - counted since delivery
+   51). Asked BEFORE card_open or a stream's start, never after. */
 bool card_stream_busy(void);
 
 /* Core 0: the next full buffer of the stream - data points at it and
@@ -187,11 +190,16 @@ void card_lock(void);
 void card_unlock(void);
 
 /* Reads the text file at path (up to cap - 1 bytes) into buf, closed
-   with a NUL. Returns false when there is none. Core 0, no stream going. */
+   with a NUL. Returns false when there is none. Core 0, no stream going.
+   When only "<path>.new" is there (a write cut short) it is renamed and
+   read. */
 bool card_read_text(const char *path, char *buf, size_t cap);
 
-/* Writes text as the whole of the file at path (made or replaced).
-   Returns false when it could not. Core 0, no stream going. */
+/* Writes text as the whole of the file at path (made or replaced) - to
+   "<path>.new" first, then renamed over it, so a card pulled meanwhile
+   keeps the old text or has the new, never an empty file (delivery 51;
+   card_read_text takes a .new left alone). Returns false when it could
+   not. Core 0, no stream going. */
 bool card_write_text(const char *path, const char *text);
 
 /* THE CARD'S SPI SHARED (delivery 47 - the ResTouch's: SPI1 with its

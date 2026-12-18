@@ -88,6 +88,14 @@ static char path[CAT_PATH];
 static FILINFO info;
 /* This scan's counts. */
 static uint32_t looked, added, changed, unchanged;
+/* Books and folders this scan left out - a path or a name too long, a
+   folder too deep (delivery 51, the code review: they were passed over
+   with nothing said, so a book missing from a reader's list had no
+   reason anywhere). */
+static uint32_t left_out;
+/* How many of them a scan names in /log (the log keeps 8 KB); the rest
+   are only counted. */
+#define CAT_LEFT_SAID 8
 /* The biggest file seen, any kind (/N/card's). */
 static char largest[CAT_PATH];
 /* Its size. */
@@ -395,7 +403,7 @@ bool catalog_open(void) {
             return false;
         }
     }
-    looked = added = changed = unchanged = 0;
+    looked = added = changed = unchanged = left_out = 0;
     largest[0] = '\0';
     largest_size = 0;
     path[0] = '\0';
@@ -441,6 +449,25 @@ static bool skip_name(const char *name) {
     return name[0] == '.' || strcmp(name, "System Volume Information") == 0;
 }
 
+/* An entry left out of the catalogue: counted, and the first
+   CAT_LEFT_SAID of a scan named with why. */
+static void leave_out(const char *what, const char *why) {
+    if (left_out++ < CAT_LEFT_SAID)
+        printf("catalog: LEFT OUT %s - %s\n", what, why);
+}
+
+/* True for the 8.3 name FatFs gives in place of a long name it could not
+   hand over (over FF_LFN_BUF, 255 bytes of UTF-8 - some 85 Chinese or
+   Japanese characters, 127 Cyrillic) when that name ended in .epub:
+   "ABCDEF~1.EPU". Such a book is not seen as one (delivery 51: said). */
+static bool is_cut_epub(const char *name) {
+    size_t n = strlen(name);
+    if (n < 5 || n > 12 || !strchr(name, '~'))
+        return false;
+    const char *e = name + n - 4;
+    return e[0] == '.' && (e[1] | 0x20) == 'e' && (e[2] | 0x20) == 'p' && (e[3] | 0x20) == 'u';
+}
+
 /* True for a name that ends in .epub (any case). */
 static bool is_epub(const char *name) {
     size_t n = strlen(name);
@@ -479,8 +506,10 @@ int catalog_step(void) {
         if (skip_name(info.fname))
             continue;
         size_t len = path_end[level], name_len = strlen(info.fname);
-        if (len + 1 + name_len + 1 > sizeof path)
+        if (len + 1 + name_len + 1 > sizeof path) {
+            leave_out(info.fname, "its path is too long to walk");
             continue;                    /* too long a path: left out */
+        }
         path[len] = '/';
         memcpy(path + len + 1, info.fname, name_len + 1);
         if (info.fattrib & AM_DIR) {
@@ -493,6 +522,9 @@ int catalog_step(void) {
                     path_end[level] = len + 1 + name_len;
                     continue;            /* into it */
                 }
+                leave_out(path, "the folder could not be opened");
+            } else {
+                leave_out(path, "a folder deeper than the walk goes");
             }
         } else {
             if ((uint64_t)info.fsize > largest_size) {
@@ -513,6 +545,10 @@ int catalog_step(void) {
                     printf("catalog: %d book%s still listed as they were\n", book_total, book_total == 1 ? "" : "s");
                     return -1;
                 }
+            } else if (is_epub(info.fname)) {
+                leave_out(path, "a book's path is too long for the link");
+            } else if (is_cut_epub(info.fname)) {
+                leave_out(path, "a book's name is over 255 bytes (its short name shown)");
             }
         }
         path[len] = '\0';
@@ -535,6 +571,10 @@ int catalog_step(void) {
     printf("catalog: %d book%s - %lu new, %lu changed, %lu as they were, %d gone; %lu entries looked at in %.1f s\n",
            book_total, book_total == 1 ? "" : "s", (unsigned long)added, (unsigned long)changed,
            (unsigned long)unchanged, removed, (unsigned long)looked, (double)(time_us_64() - scan_t0) / 1e6);
+    if (left_out)
+        printf("catalog: %lu LEFT OUT of it - a path over %d bytes, a name over 255, or a folder over %d deep "
+               "(the first %d named above)\n", (unsigned long)left_out, CARD_BOOK_PATH - 1, CAT_DEPTH,
+               CAT_LEFT_SAID);
     return 1;
 }
 

@@ -47,6 +47,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "pico/stdlib.h"
 #include "pico/stdio_usb.h"
@@ -96,6 +97,7 @@
 #endif
 #if CARD
 #include "pico/rand.h"
+#include "pico/aon_timer.h"
 #include "card.h"
 #include "catalog.h"
 #include "link.h"
@@ -184,10 +186,19 @@ typedef struct {
     /* The memory test was held to GRAB_IN_FLIGHT beside a link book for
        some of its time (delivery 49) - its speed not the WiFi's own. */
     bool gentle;
+    /* This connection started the card's stream (/N/card) - only then is
+       the stream its own to stop or to give buffers back to (delivery
+       51: a refused /N/card stopped a link book's stream). */
+    bool stream_mine;
+    /* Which connection this is: on_accept's count (delivery 51 - a
+       pairing step's answer goes only to the connection that asked). */
+    uint32_t serial;
 } conn_t;
 
 /* The connection: one at a time; a second is refused. */
 static conn_t conn;
+/* Connections taken so far (conn.serial). */
+static uint32_t conn_count;
 
 /* The screen is running (the Presto's started at power-on). */
 static bool screen_on;
@@ -338,7 +349,7 @@ static void graph_add(uint64_t have, double secs, uint8_t seen) {
    owner 20:46 "Maybe max + min values?") and the time; and, at the
    book's end (to_serial), every column's rate on the serial port. */
 static void graph_show(bool to_serial) {
-    static uint8_t bars[SCREEN_GRAPH_MAX];   /* static: core 0's stack is 2 KB */
+    static uint8_t bars[SCREEN_GRAPH_MAX];   /* static: core 0's stack is 4 KB */
     static uint8_t kinds[SCREEN_GRAPH_MAX];
     static double rates[SCREEN_GRAPH_MAX];
     double top = 0, low = -1;
@@ -375,18 +386,19 @@ static void graph_show(bool to_serial) {
 #endif
 
 #if CARD
-/* The last stream's waits (card.h), as a line for the serial port and,
-   on the screen, result lines 2 and 3: how long the WiFi waited for the
-   card (the ring empty) and the card for the WiFi (the ring full). */
-static void stream_waits(char *line, size_t len) {
+/* The last stream's waits (card.h), printed as a line on the serial
+   port and, on the screen, result line 2: how long the WiFi waited for
+   the card (the ring empty) and the card for the WiFi (the ring full).
+   Printed here, not into a caller's 300 bytes (delivery 51: core 0's
+   stack). */
+static void stream_waits(void) {
     card_stream_stats_t st;
     card_stream_stats(&st);
     double read_s = (double)st.read_us / 1e6;
-    snprintf(line, len,
-             "ring: empty %lu times, %.1f s (the WiFi waiting for the card); full %lu times, "
-             "%.1f s (the card waiting for the WiFi); card reading %.1f s, %.2f MB/s while reading",
-             (unsigned long)st.empty_count, (double)st.empty_us / 1e6, (unsigned long)st.full_count,
-             (double)st.full_us / 1e6, read_s, read_s > 0 ? (double)st.bytes / read_s / 1e6 : 0);
+    printf("ring: empty %lu times, %.1f s (the WiFi waiting for the card); full %lu times, "
+           "%.1f s (the card waiting for the WiFi); card reading %.1f s, %.2f MB/s while reading\n",
+           (unsigned long)st.empty_count, (double)st.empty_us / 1e6, (unsigned long)st.full_count,
+           (double)st.full_us / 1e6, read_s, read_s > 0 ? (double)st.bytes / read_s / 1e6 : 0);
 #if SCREEN
     snprintf(result_lines[2], SCREEN_LINE_LEN, "empty %.1f s  full %.1f s", (double)st.empty_us / 1e6,
              (double)st.full_us / 1e6);
@@ -443,8 +455,10 @@ static int build_status(char lines[][SCREEN_LINE_LEN], const char *doing, bool f
 
 /* Shows on the screen (when there is one) the board, its address, the
    signal, the mode, what it is doing and the last timing, and waits
-   until core 1 has drawn it. */
-static void show_status(const char *doing) {
+   until core 1 has drawn it. Never inlined (delivery 51): its 320 bytes
+   of lines are then on the stack only while it runs, not for the whole
+   of a caller - main's above all. */
+static void __attribute__((noinline)) show_status(const char *doing) {
 #if SCREEN
     char lines[SCREEN_LINES][SCREEN_LINE_LEN];
     if (doing != last_doing)             /* the minute's redraw passes it back */
@@ -462,8 +476,8 @@ static void show_status(const char *doing) {
 #if SCREEN
 /* The same, without waiting and without asking the radio (a download's
    progress; the clock each minute): dropped when core 1 has not drawn
-   the one before. */
-static void post_status(const char *doing) {
+   the one before. Never inlined, as show_status. */
+static void __attribute__((noinline)) post_status(const char *doing) {
     char lines[SCREEN_LINES][SCREEN_LINE_LEN];
     if (doing != last_doing)             /* the minute's redraw passes it back */
         snprintf(last_doing, sizeof last_doing, "%s", doing);
@@ -557,17 +571,20 @@ static const char *modes_text(const char *number) {
    when it aborted - a callback of lwIP's must then return that. */
 static err_t finish_conn(bool abort_it) {
     err_t result = ERR_OK;
-#if CARD
-    if (conn.source == SRC_CARD)
-        card_stream_stop();
-#endif
-    struct tcp_pcb *pcb = conn.pcb;
-    conn.pcb = NULL;
     /* the card's bytes not all acknowledged: lwIP may still hold them,
        pointing into buffers the next stream reads into - aborted, not
        closed, so nothing more is sent from them (delivery 19) */
-    bool card_unsent = CARD && conn.source == SRC_CARD && conn.started && !conn.refused &&
+    bool card_unsent = conn.stream_mine && conn.started && !conn.refused &&
                        conn.acked < (uint64_t)conn.header_len + conn.total;
+#if CARD
+    /* only the stream this connection started (delivery 51): a /N/card
+       refused while a link book was going stopped the book's stream */
+    if (conn.stream_mine)
+        card_stream_stop();
+    conn.stream_mine = false;
+#endif
+    struct tcp_pcb *pcb = conn.pcb;
+    conn.pcb = NULL;
     if (pcb) {
         tcp_arg(pcb, NULL);
         tcp_recv(pcb, NULL);
@@ -663,7 +680,7 @@ static int grab_w, grab_h;
 /* The row made last (-1: none yet), and its bytes. */
 static int grab_row = -1;
 /* A row as red, green, blue (BMP wants blue, green, red - swapped when
-   made). Static: core 0's stack is 2 KB. */
+   made). Static: core 0's stack is 4 KB. */
 static uint8_t grab_buf[480 * 3];
 /* The BMP's headers. */
 static uint8_t grab_head[BMP_HEAD];
@@ -678,7 +695,7 @@ static void put32(uint8_t *p, uint32_t v) {
 
 /* Starts /grab: the headers made, the answer's header sent; the main
    loop's pump sends the rest. */
-static err_t start_grab(void) {
+static err_t __attribute__((noinline)) start_grab(void) {
     screen_grab_size(&grab_w, &grab_h);
     if (grab_w * 3 > (int)sizeof grab_buf)
         return refuse("the screen is wider than /grab takes");
@@ -884,6 +901,9 @@ static absolute_time_t reset_at;
 #define WHY_CRASH 0x46415500u
 /* The Cortex-M33's Configurable Fault Status Register. */
 #define CFSR_ADDR 0xE000ED28u
+/* Its bit 20 (UFSR.STKOF): a stack went below its limit (MSPLIM) - core
+   0's own (stack_guard, delivery 51) or SQLite's (sqlport.c). */
+#define CFSR_STKOF (1u << 20)
 /* The SRAM's range, for a crash's stacked frame (main SRAM, 520 KB). */
 #define SRAM_FROM 0x20000000u
 /* The end of the SRAM's range. */
@@ -940,9 +960,15 @@ void __attribute__((used, noreturn)) crash_note(const uint32_t *frame) {
 
 /* The HardFault's entry: the stack the fault used (MSP or PSP, bit 2 of
    the exception return value) checked against the SRAM's range and
-   given to crash_note. */
+   given to crash_note. THE STACK LIMIT IS TAKEN OFF FIRST (delivery 51):
+   after a stack overflow (CFSR bit 20) the stack pointer is at or near
+   MSPLIM, and this handler's own pushes below it would be a second
+   fault inside the HardFault - a locked-up core, the crash never noted
+   (the watchdog's restart then said only that the main loop stopped). */
 static void __attribute__((naked)) crash_isr(void) {
     __asm volatile(
+        "movs r0, #0\n"
+        "msr msplim, r0\n"
         "tst lr, #4\n"
         "ite eq\n"
         "mrseq r0, msp\n"
@@ -958,6 +984,23 @@ static void __attribute__((naked)) crash_isr(void) {
         "2:\n"
         "b crash_note\n"
         ".ltorg\n");
+}
+
+/* The linker's: the bottom of core 0's stack (its top less
+   PICO_STACK_SIZE - 4 KB since delivery 51, CMakeLists.txt). */
+extern char __StackBottom;
+
+/* CORE 0'S STACK GUARDED (delivery 51): the SDK's start-up leaves the
+   Cortex-M33's stack limit (MSPLIM) at 0 - no limit - so a stack grown
+   past its room wrote over what lies below it and nothing said so (the
+   code review: with 2 KB reserved, a book's end was reckoned at some 3.1
+   KB - it worked only because the 4 KB below happened to be empty). The
+   limit is set at the stack's bottom: an overflow is now a fault, and
+   the next start's first line says so (CFSR bit 20). sqlport.c's switch
+   to SQLite's stack keeps and puts back this limit. Core 1's stack has
+   no limit set. */
+static void stack_guard(void) {
+    __asm volatile("msr msplim, %0" : : "r"(&__StackBottom));
 }
 
 /* Puts crash_isr into the HardFault's place in the vector table (both
@@ -986,9 +1029,10 @@ static void restart_why(char *why, size_t cap) {
         snprintf(why, cap, "restarted by /reset");
     else if ((s0 & 0xFFFFFF00u) == WHY_CRASH)
         snprintf(why, cap,
-                 "restarted after A CRASH on core %lu: pc 0x%08lx, lr 0x%08lx, cfsr 0x%08lx "
+                 "restarted after A CRASH on core %lu: pc 0x%08lx, lr 0x%08lx, cfsr 0x%08lx%s "
                  "(core 0 at %s, core 1 at %s)",
                  (unsigned long)(s0 & 0xFFu), (unsigned long)s1, (unsigned long)s2, (unsigned long)s3,
+                 (s3 & CFSR_STKOF) ? " - A STACK OVERFLOWED (pc and lr may be noise)" : "",
                  at_name(core0_at_names, count_of(core0_at_names), c0),
                  at_name(core1_at_names, count_of(core1_at_names), c1));
     else if (s0 == WHY_CORE1)
@@ -1065,7 +1109,7 @@ static err_t answer_reset(void) {
 
 /* Starts /log: the ring's last bytes from the start of a whole line (the
    oldest, cut by the ring, left out); the main loop's pump sends them. */
-static err_t answer_log(void) {
+static err_t __attribute__((noinline)) answer_log(void) {
     uint32_t end = log_written;
     uint32_t from = end > LOG_BYTES ? end - LOG_BYTES : 0;
     if (from > 0) {                      /* skip the cut line */
@@ -1211,8 +1255,12 @@ static struct {
 } reading;
 
 /* Reads the next chunk of a SRC_READ; at its end, the timing printed,
-   shown and sent as the answer's text. */
-static void read_step(void) {
+   shown and sent as the answer's text. Never inlined (delivery 51, as
+   start_grab, answer_log, answer_format, answer_fill, pairing_request
+   and report): a function's buffers are then on core 0's stack only
+   while it runs - inlined, read_step's stood in main's frame for good,
+   the answers' all together in start_answer's. */
+static void __attribute__((noinline)) read_step(void) {
     if (!reading.active)
         return;
     const uint8_t *data;
@@ -1247,11 +1295,8 @@ static void read_step(void) {
 #if SCREEN
     clear_results();
 #endif
-    if (reading.stream) {
-        char waits[300];
-        stream_waits(waits, sizeof waits);
-        printf("%s\n", waits);
-    }
+    if (reading.stream)
+        stream_waits();
 #if SCREEN
     snprintf(result_lines[0], SCREEN_LINE_LEN, "card %s %.2f MB/s", reading.stream ? "stream" : "read", rate);
     snprintf(result_lines[1], SCREEN_LINE_LEN, "%lu MB from the card",
@@ -1264,16 +1309,24 @@ static void read_step(void) {
 #endif
 
 #if CARD
-/* A pairing step's end (link.h): its line answered to the PC waiting,
-   and shown on the screen. */
+/* The connection (conn.serial) that asked the pairing step going, 0 when
+   none waits (delivery 51: the answer went to whatever connection was
+   there at the step's end - into another request's answer when the PC
+   that asked had gone). */
+static uint32_t pair_asker;
+
+/* A pairing step's end (link.h): its line answered to the PC waiting -
+   only if it is still the connection that asked - and shown on the
+   screen. */
 static void pair_done(bool ok, const char *text) {
 #if SCREEN
     clear_results();
     snprintf(result_lines[0], SCREEN_LINE_LEN, "%s", ok ? "pairing: ok" : "pairing: refused");
     snprintf(result_lines[1], SCREEN_LINE_LEN, "%.29s", text);
 #endif
-    if (conn.pcb)
+    if (conn.pcb && pair_asker != 0 && conn.serial == pair_asker)
         answer_text(ok ? "200 OK" : "409 Conflict", text);
+    pair_asker = 0;
     show_status("waiting");
 }
 
@@ -1307,9 +1360,7 @@ static void book_done(const char *path, unsigned long long have, unsigned long l
     char seen[SCREEN_LINE_LEN];
     seen_line(seen, sizeof seen, &signs);
     printf("seen: %s\n", seen);
-    char waits[300];
-    stream_waits(waits, sizeof waits);   /* the stream is not started again until this returns */
-    printf("%s\n", waits);
+    stream_waits();                      /* the stream is not started again until this returns */
     card_stream_stats_t st;
     card_stream_stats(&st);
     if (have < total) {                  /* the reader stopped (delivery 24) */
@@ -1336,7 +1387,7 @@ static void book_done(const char *path, unsigned long long have, unsigned long l
 /* The PC's pairing addresses (/readers, /pair/N, /code/NNNNNN): true
    when the request was one of them (answered, or answered when the
    reader has). */
-static bool pairing_request(err_t *result) {
+static bool __attribute__((noinline)) pairing_request(err_t *result) {
     const char *r = conn.req;
     static char text[600];
     if (strncmp(r, "GET /readers ", 13) == 0) {
@@ -1347,10 +1398,12 @@ static bool pairing_request(err_t *result) {
     if (strncmp(r, "GET /pair/", 10) == 0) {
         int n = atoi(r + 10);
         conn.started = true;
-        if (!link_pair_ask(n, pair_done))
+        if (!link_pair_ask(n, pair_done)) {
             *result = answer_text("409 Conflict", "no such reader now (see /readers), or a step is going");
-        else
-            *result = ERR_OK;            /* answered when the reader has */
+        } else {
+            pair_asker = conn.serial;    /* answered when the reader has */
+            *result = ERR_OK;
+        }
         return true;
     }
     if (strncmp(r, "GET /code/", 10) == 0) {
@@ -1360,10 +1413,12 @@ static bool pairing_request(err_t *result) {
             code[n++] = *p;
         code[n] = '\0';
         conn.started = true;
-        if (!link_pair_confirm(code, pair_done))
+        if (!link_pair_confirm(code, pair_done)) {
             *result = answer_text("409 Conflict", "ask a reader first (/pair/N), then type the code it shows");
-        else
+        } else {
+            pair_asker = conn.serial;
             *result = ERR_OK;
+        }
         return true;
     }
     return false;
@@ -1422,7 +1477,7 @@ static void card_changed(void) {
 
 /* /format: a code on the panel's screen; /format/NNNN with it erases the
    card and makes it FAT32 - only someone who sees the panel can. */
-static err_t answer_format(void) {
+static err_t __attribute__((noinline)) answer_format(void) {
     const char *r = conn.req + 11;       /* after "GET /format" */
     if (*r != '/') {
         if (!card_in_slot())
@@ -1462,8 +1517,8 @@ static err_t answer_format(void) {
 /* /fill: the card filled to the brim with blocks each its own, checked
    on Windows by tools/verify_fill (delivery 43; card.h); /fill/stop
    stops it (/fill resumes). */
-static err_t answer_fill(void) {
-    static char msg[200];                /* static: core 0's stack is 2 KB */
+static err_t __attribute__((noinline)) answer_fill(void) {
+    static char msg[200];                /* static: core 0's stack is 4 KB */
     if (strncmp(conn.req + 9, "/stop", 5) == 0) {
         if (!card_filling())
             return answer_text("200 OK", "no fill is going");
@@ -1527,14 +1582,15 @@ static err_t start_answer(void) {
     }
     conn.source = source;
 #if CARD
-    if ((source == SRC_READ || source == SRC_STREAM) && card_stream_busy())
-        return refuse("the card is sending a book to a reader - try again after");
-    if (source == SRC_READ && !(card_ready() && card_open()))
-        return refuse("no card here, or no file on it to read");
-    if (source == SRC_CARD && !card_ready())
-        return refuse("no card here, or no file on it to read");
+    /* the card asked first of all, before anything of it is opened
+       (delivery 51: card_stream_busy now counts core 0's own read too, so
+       it is asked before card_open) */
     if (source != SRC_MEMORY && card_stream_busy())
-        return refuse("the card is sending a book to a reader - try again after");
+        return refuse("the card is in use (a book to a reader, or a fill) - try again after");
+    if (source != SRC_MEMORY && !card_ready())
+        return refuse("no card here, or no file on it to read");
+    if (source == SRC_READ && !card_open())
+        return refuse("the card's file could not be opened");
     if (source == SRC_READ || source == SRC_STREAM) {   /* the card alone: the main loop reads */
         uint64_t want = (uint64_t)mb * 1024 * 1024;
         if (!card_ready())
@@ -1568,6 +1624,7 @@ static err_t start_answer(void) {
         conn.avail = 0;
         if (!card_stream_start(conn.total))   /* core 1 starts reading ahead */
             return refuse("the card's file could not be opened");
+        conn.stream_mine = true;         /* its own to stop from here (delivery 51) */
     }
 #endif
     conn.queued = 0;
@@ -1598,7 +1655,7 @@ static err_t start_answer(void) {
 }
 
 /* The timing is done: printed, and shown on the screen. */
-static void report(void) {
+static void __attribute__((noinline)) report(void) {
     int64_t us = absolute_time_diff_us(conn.t0, get_absolute_time());
     double secs = (double)us / 1e6;
     double rate = secs > 0 ? (double)conn.total / secs / 1e6 : 0;
@@ -1628,11 +1685,8 @@ static void report(void) {
            secs, rate, rate * 8, rssi, screen_text,
            conn.gentle ? " - held gentle beside a book, not the WiFi's own speed" : "");
 #if CARD
-    if (conn.source == SRC_CARD) {
-        char waits[300];
-        stream_waits(waits, sizeof waits);
-        printf("%s\n", waits);
-    }
+    if (conn.source == SRC_CARD)
+        stream_waits();
 #endif
     show_status("waiting");
 }
@@ -1644,7 +1698,7 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
     conn.acked += len;
     conn.moved_ms = to_ms_since_boot(get_absolute_time());
 #if CARD
-    if (conn.source == SRC_CARD)         /* the card's buffers the reader has */
+    if (conn.stream_mine)                /* the card's buffers the reader has */
         card_stream_acked(conn.acked > conn.header_len ? conn.acked - conn.header_len : 0);
 #endif
     if (conn.refused)
@@ -1695,8 +1749,9 @@ static err_t on_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) 
 static void on_err(void *arg, err_t err) {
     (void)arg;
 #if CARD
-    if (conn.source == SRC_CARD)
+    if (conn.stream_mine)                /* its own stream only (delivery 51) */
         card_stream_stop();
+    conn.stream_mine = false;
 #endif
     printf("dropped (lwIP error %d) after %llu bytes\n", err,
            (unsigned long long)conn.acked);
@@ -1724,6 +1779,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
     }
     memset(&conn, 0, sizeof conn);
     conn.pcb = pcb;
+    conn.serial = ++conn_count;
     conn.moved_ms = to_ms_since_boot(get_absolute_time());
     tcp_arg(pcb, NULL);
     tcp_recv(pcb, on_recv);
@@ -1735,10 +1791,31 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
 /* Starts the screen, joins the WiFi, listens, and runs lwIP. */
 /* ---- the time (delivery 30) ---------------------------------------------- */
 
+#if CARD
+/* THE CARD'S FILES DATED (delivery 51, the code review): FatFs asks the
+   vendored driver for the time (get_fattime, my_rtc.c), which reads the
+   SDK's always-on timer - never started here, so it answered 0: every
+   file the panel wrote had no date, and every card of one size made by
+   /format the same volume serial number (FatFs makes it from the size
+   and the time). NTP's time now starts that timer, and sets it again at
+   each answer. Local time, as FAT keeps it: the C library's zone is set
+   to clock.h's rule at the start (main). */
+static void card_clock_set(unsigned long secs, unsigned long us) {
+    struct timespec ts = {.tv_sec = (time_t)secs, .tv_nsec = (long)us * 1000L};
+    if (aon_timer_is_running())
+        aon_timer_set_time(&ts);
+    else
+        aon_timer_start(&ts);
+}
+#endif
+
 /* lwIP's SNTP has the time (lwipopts.h): kept by clock.c against the
    board's count since power-on; said on the serial port the first time
    and when it moved more than a second. */
 void speedtest_time_set(unsigned long secs, unsigned long us) {
+#if CARD
+    card_clock_set(secs, us);            /* the card's files dated (delivery 51) */
+#endif
     uint64_t now = time_us_64();
     char before[40];
     clock_format(now, true, before, sizeof before);
@@ -1857,10 +1934,11 @@ static void join_wifi(bool again) {
 int main(void) {
     log_start();                         /* the log kept over a /reset, or emptied */
     bool crash_noted = crash_start();    /* a crash restarts the board (delivery 35) */
+    stack_guard();                       /* core 0's stack overflowing is a crash (delivery 51) */
     stdio_init_all();
     stdio_set_driver_enabled(&log_driver, true);   /* every line kept for /log too */
     if (log_kept) {
-        static char why[200];            /* static: core 0's stack is 2 KB */
+        static char why[200];            /* static: core 0's stack is 4 KB */
         restart_why(why, sizeof why);
         printf("\n---- %s - the lines above kept ----\n", why);
     } else {
@@ -1887,6 +1965,8 @@ int main(void) {
     }
 #endif
 #if CARD
+    setenv("TZ", CLOCK_TZ_UK, 1);        /* the C library's zone: FAT's dates are local (delivery 51) */
+    tzset();
     card_bus_init();                     /* the ResTouch's LCD shares the card's SPI (delivery 47) */
 #endif
 #if SCREEN
@@ -2010,7 +2090,8 @@ int main(void) {
            acknowledged, or its request not all come: given up (delivery
            35) - a reader gone without a word held the port for good */
         if (conn.pcb && now - conn.moved_ms >= STALL_MS &&
-            (!conn.started || tcp_sndqueuelen(conn.pcb) > 0)) {
+            (!conn.started || tcp_sndqueuelen(conn.pcb) > 0 ||
+             (!conn.refused && conn.queued < conn.total))) {   /* or its body stuck (delivery 51) */
             core0_at = CORE0_AT_GIVE_UP;
             printf("port %d: nothing came or was acknowledged for %u s - given up after %llu bytes\n", PORT,
                    STALL_MS / 1000u, (unsigned long long)conn.acked);
@@ -2053,7 +2134,7 @@ int main(void) {
         }
         /* the slot looked at - never while the card is in use */
         if (now - card_watched_ms >= CARD_WATCH_MS && !card_stream_busy() && !reading.active &&
-            !(conn.pcb && conn.source == SRC_CARD)) {
+            !(conn.pcb && conn.stream_mine)) {
             card_watched_ms = now;
             core0_at = CORE0_AT_CARD;
             if (card_watch())
@@ -2063,11 +2144,15 @@ int main(void) {
         read_step();
         core0_at = CORE0_AT_LINK;
         link_poll();
-        /* /N/card: what core 1 has read since is given to lwIP. */
-        core0_at = CORE0_AT_PUMP;
-        if (conn.pcb && conn.source == SRC_CARD && conn.started && !conn.refused &&
-            conn.queued < conn.total)
-            pump();
 #endif
+        /* /N/card: what core 1 has read since is given to lwIP. And any
+           answer with body left and NOTHING in flight (delivery 51): lwIP
+           short of memory at a tcp_write left it waiting for an
+           acknowledgement that could not come - asked again here. With
+           bytes in flight on_sent goes on, as before. */
+        core0_at = CORE0_AT_PUMP;
+        if (conn.pcb && conn.started && !conn.refused && conn.queued < conn.total &&
+            (conn.stream_mine || tcp_sndqueuelen(conn.pcb) == 0))
+            pump();
     }
 }
