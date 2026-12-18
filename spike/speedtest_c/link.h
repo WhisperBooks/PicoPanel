@@ -4,12 +4,17 @@
 
    The Presto is a BookManager to a reader, as bookmanagerd is, LINK 2
    (the owner 2026-12-16 17:03: what the Zero does with the code on):
-   - announced every 2 s on UDP 47820 ("app":"BookManager", "link":2);
+   - announced every 2 s on UDP 47820 ("app":"BookManager", "link":2),
+     under a NAME OF ITS OWN - "PicoPanel-" and the last four digits of
+     its id (delivery 56: readers find their token by the name) - and,
+     when its owner gave one, a NICK the readers show in its place
+     (Link-protocol.md 2; link_nick_set);
    - HTTP on 47821, one call a connection: /info (with ?client=&nonce= it
      proves the pairing, bound to the address the call came in on, and
      gives a session - 12a), /books and /book - signed calls (12b: X-Link-
      Id, -Session, -Nonce, -Proof; link 1's X-Link-Token still taken),
-     /bye; the books are the card's .epub files (card.h);
+     /bye; the books are the card's .epub files (card.h) - with no card
+     in, /books and /book answer 503, not an empty list (delivery 56);
    - pairing BY THE READER'S CODE (6): readers heard announcing on 47820
      are listed; the Presto asks one (POST /pair to the reader's server),
      the reader shows a code, the code is typed - FROM THE PC for now
@@ -77,6 +82,17 @@ typedef struct {
 
 /* Copies the signs into out and clears the two "since the last call". */
 void link_book_signs(link_signs_t *out);
+
+/* The panel's name, nick and id, a line each, into out (cap bytes) -
+   port 8000's /nick. */
+void link_names(char *out, size_t cap);
+
+/* Gives the panel its nick: escaped is the text as a request's path has
+   it (%XX for a byte; NUL-closed); "" takes the nick away. Control
+   characters, quotes and backslashes are dropped, 32 bytes kept. Kept on
+   the card with the id and announced at once. Returns false when the
+   link is not started (no card yet). */
+bool link_nick_set(const char *escaped);
 
 /* The readers heard now, one a line ("1 SHIELD (192.168.1.40)"), into
    out (cap bytes). */

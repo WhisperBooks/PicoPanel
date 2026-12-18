@@ -181,3 +181,38 @@ reader) can read a PicoPanel's book but, as read there, not play its
 sound. Read in the protocol and the reader's code, not tried on a
 device: what the reader does when /slice answers 404 is epubunum's to
 say (5 asks the same of a 401).
+
+## 8. PicoPanel's name, nick and "no card" since its build 56 (2026-12-18)
+
+What a reader now sees of a PicoPanel - done in PicoPanel at the
+owner's word (09:06 "go ahead"), for epubunum's notes to take or put
+right:
+
+- ITS NAME IS ITS OWN: "PicoPanel-" and the last four digits of its id
+  ("PicoPanel-f204"), where every panel was "PicoPanel". Why: Link-
+  protocol.md 6 has the reader find its token by the NAME - two panels
+  of one name were one to it. A pairing made with a panel before its
+  build 56 is under the old name. To look at there: whether the Delphi
+  reader's linkIds (zip 649) carries such a pairing over by the id, and
+  what two BookManagers of ONE name do to it at all (bookmanagerd on
+  two machines of one name would be the same case).
+- ITS NICK: "nick" in its announcements and /info when its owner gave
+  one (port 8000's /nick/TEXT) - as Link-protocol.md 2 has it. Up to 32
+  bytes of UTF-8, no control character, quote or backslash.
+- NO CARD IS NOT "NO BOOKS": /books and /book answer 503 {"ok":false,
+  "error":"no card in the panel now - its books are not gone"} while
+  the panel has no card (or cannot read it). Until build 56 /books
+  answered 200 with an empty list. The owner 08:57: "every ejection/
+  insertion cycle causes the reader to re-fetch the books even if none
+  have changed". To look at there: that a 503 to /books leaves the
+  reader's books as they are (7: "a failed list does not undo that"),
+  how they are shown meanwhile, and WHAT IS READ AGAIN when books come
+  back that the reader has seen before - their details are known by
+  server id, path and size, and nothing of those changed.
+- NOT CHANGED: /books' entries - path, name, folder, size, modified; no
+  book id, no hash. The owner 09:04, on the reader's library store: "it
+  should be possible to find out which server(s) had a book as there
+  may be multiple copies". If the reader wants more from a server to
+  know one book on two of them (a hash of the file, the EPUB's own
+  identifier), PicoPanel can give it - a hash costs it some six minutes
+  of card reading for an 800 MB book, once, kept in its catalogue.

@@ -1003,6 +1003,13 @@ static void stack_guard(void) {
     __asm volatile("msr msplim, %0" : : "r"(&__StackBottom));
 }
 
+#if CARD
+/* The panel's own files on the card are still to be looked at for a
+   missing date (card_date_files, delivery 57): from the start and from
+   each card put in, until the look has been made with the time known. */
+static bool dates_due = true;
+#endif
+
 /* Puts crash_isr into the HardFault's place in the vector table (both
    cores use the one in SRAM); false when the table is not in SRAM. */
 static bool crash_start(void) {
@@ -1395,6 +1402,24 @@ static bool __attribute__((noinline)) pairing_request(err_t *result) {
         *result = answer_text("200 OK", text);
         return true;
     }
+    /* /nick shows the panel's name, nick and id; /nick/TEXT gives it the
+       nick TEXT (%20 for a blank), /nick/ takes it away (delivery 56) */
+    if (strncmp(r, "GET /nick", 9) == 0 && (r[9] == ' ' || r[9] == '/')) {
+        if (r[9] == '/') {
+            char nick[140];
+            size_t n = 0;
+            for (const char *p = r + 10; *p && *p != ' ' && *p != '?' && n < sizeof nick - 1; p++)
+                nick[n++] = *p;
+            nick[n] = '\0';
+            if (!link_nick_set(nick)) {
+                *result = answer_text("409 Conflict", "the link is not started (no card yet) - no nick kept");
+                return true;
+            }
+        }
+        link_names(text, sizeof text);
+        *result = answer_text("200 OK", text);
+        return true;
+    }
     if (strncmp(r, "GET /pair/", 10) == 0) {
         int n = atoi(r + 10);
         conn.started = true;
@@ -1458,7 +1483,8 @@ static void start_link(void) {
              PICOPANEL_BUILD);
     link_on = link_start(version, book_done);
     if (link_on)
-        printf("pairing from the PC: /readers, /pair/N, /code/NNNNNN on port %d\n", PORT);
+        printf("pairing from the PC: /readers, /pair/N, /code/NNNNNN on port %d; the panel's nick: /nick, "
+               "/nick/TEXT\n", PORT);
 }
 
 /* The slot changed (card_watch, a format): said on the screen, and the
@@ -1469,6 +1495,7 @@ static void card_changed(void) {
     show_status(text);
     if (!card_mounted())
         return;
+    dates_due = true;                    /* this card's files looked at too (delivery 57) */
     if (!link_on)
         start_link();
     else
@@ -2139,6 +2166,10 @@ int main(void) {
             core0_at = CORE0_AT_CARD;
             if (card_watch())
                 card_changed();
+            /* the panel's files with no date given one, once the time is
+               known and the catalogue's scan is over (delivery 57) */
+            if (dates_due && card_mounted() && !catalog_scanning() && card_date_files() >= 0)
+                dates_due = false;
         }
         core0_at = CORE0_AT_READ;
         read_step();

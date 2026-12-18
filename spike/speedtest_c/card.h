@@ -195,6 +195,14 @@ void card_unlock(void);
    read. */
 bool card_read_text(const char *path, char *buf, size_t cap);
 
+/* Gives each of the panel's own files in the card's top folder (a name
+   that begins "picopanel-") that has NO DATE the date and time of now,
+   as its "modified" (FatFs cannot write "created"). Returns how many it
+   dated; -1 when it could not look yet (no card, a stream going, or the
+   time not known - asked again later). Core 0, no stream going, no
+   catalogue scan going. */
+int card_date_files(void);
+
 /* Writes text as the whole of the file at path (made or replaced) - to
    "<path>.new" first, then renamed over it, so a card pulled meanwhile
    keeps the old text or has the new, never an empty file (delivery 51;

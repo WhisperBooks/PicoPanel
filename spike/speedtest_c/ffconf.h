@@ -50,7 +50,9 @@
 /* This option switches f_expand function. (0:Disable or 1:Enable) */
 
 
-#define FF_USE_CHMOD	0
+/* PicoPanel: 1 since delivery 57 - card.c's card_date_files gives the
+   panel's own undated files their date with f_utime. */
+#define FF_USE_CHMOD	1
 /* This option switches attribute manipulation functions, f_chmod() and f_utime().
 /  (0:Disable or 1:Enable) Also FF_FS_READONLY needs to be 0 to enable this option. */
 

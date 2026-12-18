@@ -82,7 +82,12 @@ lwIP short of memory) and its line says so: not the WiFi's own speed.
 ResTouch boards' since 47): `/64/read` times the card alone, `/64/card`
 card and WiFi; and the board is a BookManager to readers (epubunum's
 link 2, ports 47820 / 47821), paired from the PC with `/readers`,
-`/pair/N`, `/code/NNNNNN` (notes/spike.md 9, 10). On the ResTouch the
+`/pair/N`, `/code/NNNNNN` (notes/spike.md 9, 10). Each panel has a name
+of its own, `PicoPanel-` and the last four digits of its id, and may be
+given a nick the readers show instead: `/nick` shows both, `/nick/TEXT`
+sets it (`%20` for a blank), `/nick/` takes it away. With no card in,
+the readers' `/books` and `/book` are answered 503, not "no books"
+(since delivery 56, notes/spike.md 22). On the ResTouch the
 card shares the LCD's SPI bus (notes/spike.md 20).
 
 **A crash or a hang restarts the board** (since delivery 35): the chip's
@@ -105,7 +110,8 @@ code on the panel's screen) makes it FAT32 - erasing it (notes/spike.md
 `picopanel-books.db`, brought up to date after the card is put in
 (notes/spike.md 19); a book left out of it - its path or name too long
 - is named in `/log` (since delivery 51). The files the panel writes
-are dated once NTP has the time, and the card's id and pairings
+are dated once NTP has the time (those it wrote before that, at a
+power-on, are dated then - since delivery 57), and the card's id and pairings
 (`picopanel-link.txt`) are written whole or not at all (since
 delivery 51).
 

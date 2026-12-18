@@ -826,6 +826,57 @@ static bool write_whole(const char *path, const char *text) {
     return r == FR_OK && c == FR_OK && put == len;
 }
 
+/* THE PANEL'S OWN FILES DATED AFTERWARDS (delivery 57, the owner
+   2026-12-18 09:14: "it's why DB is undated obviously"). 51 gave FatFs
+   the time from NTP - but at a power-on the card is mounted and the
+   catalogue made or brought up to date some seconds BEFORE the WiFi is
+   joined and NTP answers, so what was written then had the date 0
+   (Windows shows none), as had every file of a build before 51. Once
+   the time is known, each file in the top folder whose name begins with
+   OWN_PREFIX and whose date is 0 is given now's (f_utime: "modified"
+   only - FatFs has no call for "created", which stays empty). A file
+   SQLite has open is dated the same: f_utime writes the folder's entry,
+   which an open file reads again when it is next written. */
+
+/* What the names of the panel's own files begin with. */
+#define OWN_PREFIX "picopanel-"
+
+/* True when name begins with OWN_PREFIX, any case. */
+static bool is_own(const char *name) {
+    const char *p = OWN_PREFIX;
+    for (; *p; p++, name++)
+        if ((*name | 0x20) != *p)
+            return false;
+    return true;
+}
+
+/* Dates the panel's undated files (card.h; above). */
+int card_date_files(void) {
+    DIR dir;
+    FILINFO info, when;
+    DWORD now = get_fattime();           /* 0 until NTP has answered (main.c's card_clock_set) */
+    if (!mounted_ok || streaming || now == 0)
+        return -1;
+    if (f_opendir(&dir, "/") != FR_OK)
+        return 0;
+    memset(&when, 0, sizeof when);
+    when.fdate = (WORD)(now >> 16);
+    when.ftime = (WORD)now;
+    int dated = 0;
+    while (f_readdir(&dir, &info) == FR_OK && info.fname[0]) {
+        char path[TEXT_PATH];
+        if ((info.fattrib & AM_DIR) || info.fdate != 0 || !is_own(info.fname))
+            continue;
+        int n = snprintf(path, sizeof path, "/%s", info.fname);
+        if (n > 0 && n < (int)sizeof path && f_utime(path, &when) == FR_OK) {
+            dated++;
+            printf("card: %s had no date - dated now\n", path);
+        }
+    }
+    f_closedir(&dir);
+    return dated;
+}
+
 /* Reads a text file (card.h). */
 bool card_read_text(const char *path, char *buf, size_t cap) {
     FIL f;

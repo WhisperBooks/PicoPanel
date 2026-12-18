@@ -299,3 +299,25 @@ Everything in 51 is unseen on a board. In the order it matters:
    the SDK's aon_timer_start) - new on these boards.
 6. A card with picopanel-link.txt emptied on the PC keeps the panel's
    id and pairings and gets them written back (1.5).
+
+## 7. Found after the review, in use (2026-12-18)
+
+- MISSED BY THE REVIEW: /books answered 200 with an empty list while
+  the card was out (link.c's do_books, no catalogue open), and /book
+  404 "no such book" - true to the code, wrong for a reader: its books
+  went and came back as new at every card change (the owner 08:57).
+  Section 4's "what a caller sends" looked at what is served, not at
+  what "nothing to serve" tells a reader. Fixed in delivery 56 (503).
+- MISSED BY THE REVIEW: every panel announced the one name "PicoPanel",
+  and the readers find their token by the name (epubunum's Link-
+  protocol.md 6 - not read until 2026-12-18). Section 2 had the
+  readers' list and the tokens, not this. Fixed in delivery 56 (a name
+  from the id; a nick).
+- 51 ON THE PLUS 2 W (the owner's results, spike.md 21): it starts; a
+  book to its end at the desk; the empty settings file kept the id and
+  pairings; the settings file dated, no .new left. A gap of 1.9's fix:
+  what is written at a power-on before NTP answers was still undated
+  - delivery 57 dates such files once the time is known.
+- THE EMPTY-FILE TEST'S FIRST TRY LOST THE PAIRINGS - the session's
+  instructions, not the code (spike.md 21; CLAUDE.md's rule for a test
+  that can destroy something).

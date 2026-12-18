@@ -156,7 +156,7 @@ one).
 
 ## Where things stand
 
-HANDOVER: notes/handover.md (2026-12-18, after delivery 55) - read it
+HANDOVER: notes/handover.md (2026-12-18, after delivery 58) - read it
 first; it says where everything stands. Below, the running record; the
 delivery log has each step's why.
 
@@ -326,6 +326,14 @@ the card, SQLite, the WiFi and the link; the fixes' own paths not yet
 run (spike.md 21). And the rule above: a weak signal is a real
 placement.
 
+2026-12-18 09:06 (delivery 56): 51's EMPTY-FILE TEST PASSED on the
+Plus 2 W and its files are dated (the owner 08:44 - 08:57, spike.md
+21's end). EACH PANEL A NAME OF ITS OWN ("PicoPanel-" and its id's
+last four) AND A NICK (/nick/TEXT); /books AND /book ANSWER 503 WITH NO
+CARD IN (an empty list made the readers fetch every book again at each
+card change) - spike.md 22. EVERY PAIRING MADE BEFORE 56 IS UNDER THE
+OLD NAME: pair again. Unseen on a board.
+
 NEXT (the owner set himself a reminder for noon 2026-12-17):
 1. DONE 2026-12-17 09:28 - 10:10 (delivery 34): 32, 11, 32 by the
    router - 17 - 32 cost nothing (spike.md 10's end). The ResTouch's
@@ -376,7 +384,7 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    After a loop: /1/still, then /grab (spike.md 14).
 3. Then, offered and waiting: the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13 - delivery 56); the signal meter (bars by
+   phone (notes/spike.md 13 - delivery 59); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -1477,4 +1485,98 @@ this), version.h (55).
 - NOT SEEN: the panel's /log after the card went in - what it has now
   is by the code, not seen.
 
-Last number used: 55
+Delivery 56 (on top of 55): A NAME OF ITS OWN FOR EACH PANEL, A NICK;
+503 WITH NO CARD. No CMakeLists.txt - no Switch Board. Files:
+spike/speedtest_c/link.c, link.h, main.c; notes/spike.md (13: the WiFi
+setup renumbered 57; 21: the morning's results; 22 new),
+notes/handoff-epubunum.md (8 new), notes/handover.md,
+notes/code-review.md (7 new), README.md, CLAUDE.md, version.h (56).
+- WHY (the owner 2026-12-18): 08:44 "Test completed and passed" (51's
+  empty-file test, as written in 55); 08:46 "No .new file date set
+  correctly. Note - the sqlite db files have no dates at all when seen
+  in windows explorer"; 08:57 "The db is timestamped after adding a
+  book" and "every ejection/insertion cycle causes the reader to
+  re-fetch the books even if none have changed - makes me wonder if its
+  recorded each book multiple times"; 09:04 "if you have multiple
+  PicoPanels they are all listed as PicoPanel, there is no way to
+  rename them ATM"; 09:06, to the offer of both changes with "changing
+  the name breaks existing pairings": "breaking pairings isn't an issue
+  at this stage so go ahead".
+- NOW: link.c - my_name ("PicoPanel-" and the last four digits of the
+  id; made at the link's start and when a card's settings are taken) in
+  the announcement, /info, X-Link-Client and the pairing calls, where
+  the constant "PicoPanel" was; my_nick (32 bytes; no control
+  character, quote or backslash - nick_clean), "nick" in the
+  announcement and /info only when given, a "nick ..." line in
+  picopanel-link.txt, link_nick_set and link_names; answer_no_card -
+  /books and /book 503 "no card in the panel now - its books are not
+  gone" when no catalogue is open, in the log once for each time the
+  card is away. main.c - /nick, /nick/TEXT, /nick/ on port 8000.
+- NOT CHANGED: what /books lists (no book id, no hash - the owner's
+  work on the reader's library store comes first; handoff 8).
+- SEEN HERE: the three firmwares built, -Wall -Wextra, no warnings; 60
+  bytes more SRAM (the Presto's .elf). On the PC, the code's own nick_clean and
+  name_from_id and the announcement's line: nicks with quotes,
+  backslashes, control characters, blanks at the ends, 40 ASCII, 18 e-
+  acute and 12 CJK characters (cut at 32 bytes, never inside a
+  character); each announcement read as JSON by Python, 147 bytes the
+  longest of the 240. The stack reckoned for /nick/TEXT: 2.7 KB of the
+  4 (the settings written under it) - the deepest path now.
+- NOT SEEN: anything on a board or with a reader - that a reader pairs
+  with the new name, shows the nick, and keeps its books through a card
+  taken out and put back. What the reader does with a 503 to /books is
+  read in Link-protocol.md 7, not tried.
+
+Delivery 57 (on top of 56): THE PANEL'S UNDATED FILES DATED ONCE THE
+TIME IS KNOWN. No CMakeLists.txt - no Switch Board. Files:
+spike/speedtest_c/card.c, card.h, main.c, ffconf.h (FF_USE_CHMOD 1);
+notes/spike.md (13: the WiFi setup renumbered 58; 23 new),
+notes/handover.md, notes/code-review.md (7), README.md, CLAUDE.md,
+version.h (57).
+- WHY (the owner 2026-12-18 09:14, to "files written at power-on
+  before NTP answers get no date"): "Yes, do that - it's why DB is
+  undated obviously".
+- NOW: card.c's card_date_files - each FILE in the card's top folder
+  whose name begins "picopanel-" and whose date is 0 gets now's, by
+  FatFs's f_utime (ffconf.h: FF_USE_CHMOD 1 - ours to set); -1 while
+  there is no card, a stream is going or the time is not known. main.c
+  - dates_due, true from the start and at each card put in; asked in
+  the slot's 3 s look, once the catalogue's scan is over, until the
+  look has been made with the time known. /log: "card:
+  /picopanel-books.db had no date - dated now".
+- ONLY "modified": FatFs has no call that writes "created" - Windows'
+  "Date created" stays empty for a file made before the time was known.
+- SEEN HERE: the three firmwares built, -Wall -Wextra, no warnings. On
+  the PC, the code's own card_date_files with the real FatFs and our
+  ffconf.h on a FAT32 image in memory: nothing done while the time is 0;
+  then three undated files dated - one of them open for writing, as
+  SQLite has the catalogue - a dated file, a book and a folder left
+  alone; the open file written afterwards whole and dated by that
+  write; nothing done while a stream goes.
+- NOT SEEN: anything on a board. To see: a power-on with the card in,
+  NTP's "time:" line, then within some seconds "card: ... had no date
+  - dated now" for the catalogue (and never again for it); the date in
+  Windows Explorer.
+
+Delivery 58 (on top of 57): THE HANDOVER WRITTEN ANEW. Notes only (no
+CMakeLists.txt - no Switch Board). Files: notes/handover.md (whole),
+notes/spike.md (13: the WiFi setup renumbered 59), CLAUDE.md,
+version.h (58).
+- WHY (the owner 2026-12-18 09:18): "Update session handover is
+  needed". Deliveries 52 - 57 had each put a piece on top of 50's
+  handover: its first sections contradicted one another (a test "to
+  run" above, "done" below).
+- NOW: one account - where things stand in a screen; the session's
+  eight zips; what to see on a board, in order, for 51's two untried
+  fixes, 56 and 57; what the owner saw of 51; what the review left for
+  the product and what use added; how he works (his scripts' options,
+  UTF-16 logs, the two rules of this session); the boards (the Ember32
+  added); waiting, settled and open brought up to date; the workspace
+  (the toolchain's three packages, -fstack-usage by CFLAGS, how the PC
+  checks were made so they can be made again).
+- SEEN HERE: the three firmwares built, -Wall -Wextra, no warnings
+  (the code as 57's; version.h only).
+- NOT KNOWN, and said so in it: which build each board runs now; the
+  Plus 2 W's id and pairings since 01:23; whether the fill has ended.
+
+Last number used: 58

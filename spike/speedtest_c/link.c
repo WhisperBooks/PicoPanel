@@ -26,8 +26,15 @@
 #define LINK_UDP_PORT 47820
 /* The link's HTTP port. */
 #define LINK_HTTP_PORT 47821
-/* The name the Presto is announced and pairs by. */
-#define LINK_NAME "PicoPanel"
+/* What every panel's NAME begins with; the last four digits of its id
+   follow ("PicoPanel-f204" - my_name, delivery 56). */
+#define LINK_NAME_STEM "PicoPanel"
+/* Bytes of the panel's name, the NUL included. */
+#define MY_NAME_LEN 24
+/* Bytes of the panel's nick, the NUL included (32 of text: a listener
+   makes one line of at most 80 characters of the id, app, name and
+   nick - Link-protocol.md 3). */
+#define NICK_LEN 33
 /* The file on the card that keeps the Presto's id and its pairings. */
 #define SETTINGS_PATH "/picopanel-link.txt"
 /* The most pairings kept. */
@@ -177,6 +184,21 @@ typedef struct {
 
 /* The Presto's id (a UUID, made once and kept on the card). */
 static char my_id[ID_LEN];
+/* The panel's NAME, announced and paired by: LINK_NAME_STEM, "-" and the
+   last four digits of my_id (name_from_id). ITS OWN FOR EACH PANEL since
+   delivery 56 (the owner 2026-12-18 09:04: "if you have multiple
+   PicoPanels they are all listed as PicoPanel"): a reader finds its
+   token for a BookManager BY THE NAME (Link-protocol.md 6) - two panels
+   of one name were one to it. Made from the id, so it goes with the id
+   and the pairings on the card. */
+static char my_name[MY_NAME_LEN];
+/* The panel's NICK, "" when none: the name its owner gives it ("Kitchen"),
+   which a reader shows in place of the name and nothing is found by
+   (Link-protocol.md 2). In announcements and /info only when given; kept
+   on the card ("nick ..." in the settings file); set by port 8000's
+   /nick/TEXT or in the file (delivery 56). Never a control character, a
+   quote or a backslash in it (nick_clean): it goes into JSON as it is. */
+static char my_nick[NICK_LEN];
 /* The version, for /info. */
 static char my_version[24];
 /* The pairings. */
@@ -529,12 +551,45 @@ static void save_settings(void) {
     }
     text_t x = {0};
     text_printf(&x, "id %s\n", my_id);
+    if (my_nick[0])
+        text_printf(&x, "nick %s\n", my_nick);
     for (int i = 0; i < pair_count; i++)
         text_printf(&x, "pair %s %s %s\n", pairs[i].id, pairs[i].token, pairs[i].name);
     save_due = false;
     if (x.failed || !card_write_text(SETTINGS_PATH, x.t))
         printf("link: the pairings could not be written to the card\n");
     free(x.t);
+}
+
+/* Makes my_name from my_id (above). */
+static void name_from_id(void) {
+    size_t n = strlen(my_id);
+    snprintf(my_name, sizeof my_name, "%s-%.4s", LINK_NAME_STEM, n >= 4 ? my_id + n - 4 : my_id);
+}
+
+/* Makes of t a nick that may be kept, in place: no control character,
+   quote or backslash (it is sent in JSON as it is), no blank at either
+   end, at most NICK_LEN - 1 bytes and not cut inside a UTF-8 character. */
+static void nick_clean(char *t) {
+    size_t n = 0;
+    const char *p = t;
+    for (; *p; p++) {
+        unsigned char ch = (unsigned char)*p;
+        if (ch < 0x20 || ch == 0x7F || ch == '"' || ch == '\\' || (n == 0 && ch == ' '))
+            continue;
+        if (n >= NICK_LEN - 1)
+            break;
+        t[n++] = (char)ch;
+    }
+    if (*p && ((unsigned char)*p & 0xC0) == 0x80) {   /* cut inside a character: all of it off */
+        while (n > 0 && ((unsigned char)t[n - 1] & 0xC0) == 0x80)
+            n--;
+        if (n > 0)
+            n--;
+    }
+    while (n > 0 && t[n - 1] == ' ')
+        n--;
+    t[n] = '\0';
 }
 
 /* The settings file as it was read (load_settings, link_card_changed).
@@ -564,11 +619,12 @@ static bool settings_has_id(const char *text) {
     return false;
 }
 
-/* Takes the id and pairings written in text (a settings file's, cut
-   into its lines here) in place of those in memory; my_id is "" after
-   when text had none. */
+/* Takes the id, nick and pairings written in text (a settings file's,
+   cut into its lines here) in place of those in memory; my_id is ""
+   after when text had none. */
 static void take_settings(char *text) {
     my_id[0] = '\0';
+    my_nick[0] = '\0';
     pair_count = 0;
     for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
         char *r = strchr(line, '\r');
@@ -577,6 +633,9 @@ static void take_settings(char *text) {
         if (strncmp(line, "id ", 3) == 0 && is_id(line + 3)) {
             snprintf(my_id, sizeof my_id, "%s", line + 3);
             lower(my_id);
+        } else if (strncmp(line, "nick ", 5) == 0) {
+            nick_clean(line + 5);
+            snprintf(my_nick, sizeof my_nick, "%.*s", NICK_LEN - 1, line + 5);
         } else if (strncmp(line, "pair ", 5) == 0 && pair_count < PAIRS_MAX) {
             pairing_t *p = &pairs[pair_count];
             char *id = line + 5, *token = strchr(id, ' ');
@@ -601,6 +660,7 @@ static void take_settings(char *text) {
    is made (and kept) when there is none. */
 static void load_settings(void) {
     my_id[0] = '\0';
+    my_nick[0] = '\0';
     pair_count = 0;
     if (card_read_text(SETTINGS_PATH, settings_text, sizeof settings_text))
         take_settings(settings_text);
@@ -613,6 +673,7 @@ static void load_settings(void) {
         save_settings();
         printf("link: a new id made and kept on the card\n");
     }
+    name_from_id();
 }
 
 /* Keeps a pairing (the newest for that id replaces an older one). */
@@ -895,6 +956,10 @@ static void req_path(const lconn_t *c, char *out, size_t cap) {
     out[n] = '\0';
 }
 
+/* The card's being away has been said in the log (answer_no_card); put
+   back to false when a card is there again (link_card_changed). */
+static bool no_card_said;
+
 /* Sends {"ok":false,"error":why} with status - and says so on the serial
    port and in the log (delivery 35: a refusal left no line). */
 static err_t answer_error(lconn_t *c, int status, const char *reason, const char *why) {
@@ -912,6 +977,28 @@ static err_t answer_error(lconn_t *c, int status, const char *reason, const char
     return r;
 }
 
+/* /books and /book with no catalogue open - the card out, or not
+   readable: 503, NOT an empty list and not "no such book" (delivery 56,
+   the owner 2026-12-18 08:57: "every ejection/insertion cycle causes
+   the reader to re-fetch the books"). Until 56 /books answered 200 with
+   no books while the card was out: a reader asking every 20 s took the
+   books as gone, and as new ones when the card was back. A list that
+   FAILS does not undo what a reader has (Link-protocol.md 7). Said in
+   the log once for each time the card is away - a reader asks again
+   every 20 s. */
+static err_t answer_no_card(lconn_t *c) {
+    static const char why[] = "no card in the panel now - its books are not gone";
+    if (!no_card_said) {
+        no_card_said = true;
+        return answer_error(c, 503, "Service Unavailable", why);
+    }
+    text_t b = {0};
+    text_printf(&b, "{\"ok\":false,\"error\":\"%s\"}", why);
+    err_t r = answer(c, 503, "Service Unavailable", "application/json; charset=utf-8", &b);
+    free(b.t);
+    return r;
+}
+
 /* GET /info (5; 12a): who this is, and with ?client=&nonce= the pairing
    proved, bound to the address the call came in on, and a session. */
 static __attribute__((noinline)) err_t do_info(lconn_t *c, const char *query) {
@@ -922,7 +1009,10 @@ static __attribute__((noinline)) err_t do_info(lconn_t *c, const char *query) {
     lower(client);
     lower(nonce);
     text_t b = {0};
-    text_printf(&b, "{\"link\":2,\"app\":\"BookManager\",\"name\":\"%s\",\"id\":\"%s\"", LINK_NAME, my_id);
+    text_printf(&b, "{\"link\":2,\"app\":\"BookManager\",\"name\":\"%s\"", my_name);
+    if (my_nick[0])                      /* only when given (Link-protocol.md 2) */
+        text_printf(&b, ",\"nick\":\"%s\"", my_nick);
+    text_printf(&b, ",\"id\":\"%s\"", my_id);
     if (client[0]) {
         const char *token = is_nonce(nonce) ? token_of(client) : NULL;
         text_printf(&b, ",\"paired\":%s", token ? "true" : "false");
@@ -977,6 +1067,8 @@ static card_book_t list_book;
    room, then the end. The catalogue's scan waits while a list is going
    (link_listing), so both walks agree. */
 static __attribute__((noinline)) err_t do_books(lconn_t *c) {
+    if (!catalog_ready())                /* no card: not "no books" (delivery 56) */
+        return answer_no_card(c);
     void *it = catalog_list_open();
     size_t body = 10 + strlen(LIST_END);   /* {"books":[ and the end */
     int count = 0;
@@ -1070,6 +1162,8 @@ static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
     static card_book_t found;                /* the book, from the catalogue (delivery 46) */
     char num[24];
     query_value(query, "path", path, sizeof path);
+    if (!catalog_ready())                /* no card: not "no such book" (delivery 56) */
+        return answer_no_card(c);
     if (!catalog_find(path, &found))
         return answer_error(c, 404, "Not Found", "no such book");
     if (card_filling())
@@ -1305,10 +1399,11 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
 /* Sends the announcement to 255.255.255.255 and the network's own
    broadcast address. */
 static void announce(void) {
-    char msg[200];
+    char msg[240];
     int n = snprintf(msg, sizeof msg,
-                     "{\"link\":2,\"app\":\"BookManager\",\"name\":\"%s\",\"id\":\"%s\",\"port\":%d}",
-                     LINK_NAME, my_id, LINK_HTTP_PORT);
+                     "{\"link\":2,\"app\":\"BookManager\",\"name\":\"%s\"%s%s%s,\"id\":\"%s\",\"port\":%d}",
+                     my_name, my_nick[0] ? ",\"nick\":\"" : "", my_nick, my_nick[0] ? "\"" : "", my_id,
+                     LINK_HTTP_PORT);
     ip_addr_t to[2];
     ip_addr_set_ip4_u32(&to[0], 0xFFFFFFFFu);
     struct netif *nif = &cyw43_state.netif[CYW43_ITF_STA];
@@ -1488,7 +1583,7 @@ static bool step_start(const char *path, bool confirm, link_done_fn done) {
     snprintf(step.request, sizeof step.request,
              "POST %s HTTP/1.1\r\nHost: %s:%u\r\nX-Link-Client: %s\r\nContent-Length: 0\r\n"
              "Connection: close\r\n\r\n",
-             path, host, step.asked.port, LINK_NAME);
+             path, host, step.asked.port, my_name);
     step.len = 0;
     step.answer[0] = '\0';
     step.confirm = confirm;
@@ -1522,7 +1617,7 @@ bool link_pair_ask(int n, link_done_fn done) {
         if (++k == n) {
             step.asked = readers[i];
             char path[200];
-            snprintf(path, sizeof path, "/pair?client=%s&id=%s", LINK_NAME, my_id);
+            snprintf(path, sizeof path, "/pair?client=%s&id=%s", my_name, my_id);
             return step_start(path, false, done);
         }
     }
@@ -1541,8 +1636,33 @@ bool link_pair_confirm(const char *code, link_done_fn done) {
         if (code[i] < '0' || code[i] > '9')
             return false;
     char path[220];
-    snprintf(path, sizeof path, "/pair/confirm?client=%s&id=%s&code=%s", LINK_NAME, my_id, code);
+    snprintf(path, sizeof path, "/pair/confirm?client=%s&id=%s&code=%s", my_name, my_id, code);
     return step_start(path, true, done);
+}
+
+/* The panel's names (link.h). */
+void link_names(char *out, size_t cap) {
+    if (!running)
+        snprintf(out, cap, "the link is not started (no card yet): no name to show\n");
+    else
+        snprintf(out, cap, "name %s (readers pair by it)\nnick %s\nid   %s\n", my_name,
+                 my_nick[0] ? my_nick : "(none: readers show the name) - /nick/TEXT gives one", my_id);
+}
+
+/* Gives the panel its nick (link.h). */
+bool link_nick_set(const char *escaped) {
+    char t[NICK_LEN * 4];                /* as it came: %XX for a byte */
+    if (!running)
+        return false;
+    snprintf(t, sizeof t, "%s", escaped);
+    unescape(t, false);
+    nick_clean(t);
+    snprintf(my_nick, sizeof my_nick, "%.*s", NICK_LEN - 1, t);
+    save_settings();                     /* now, or once no book is being sent (save_due) */
+    announce();                          /* the readers hear it at once */
+    announced_ms = now_ms();
+    printf("link: nick \"%s\" (the name stays %s)\n", my_nick, my_name);
+    return true;
 }
 
 /* The readers heard (link.h). */
@@ -1595,9 +1715,9 @@ bool link_start(const char *version, link_book_fn on_book) {
     running = true;
     announce();
     announced_ms = now_ms();
-    printf("link: BookManager \"%s\" (link 2), id %s, %d book%s, %d pairing%s; HTTP %d, UDP %d\n", LINK_NAME,
-           my_id, catalog_count(), catalog_count() == 1 ? "" : "s", pair_count, pair_count == 1 ? "" : "s",
-           LINK_HTTP_PORT, LINK_UDP_PORT);
+    printf("link: BookManager \"%s\" (link 2), nick \"%s\", id %s, %d book%s, %d pairing%s; HTTP %d, UDP %d\n",
+           my_name, my_nick, my_id, catalog_count(), catalog_count() == 1 ? "" : "s", pair_count,
+           pair_count == 1 ? "" : "s", LINK_HTTP_PORT, LINK_UDP_PORT);
     return true;
 }
 
@@ -1637,6 +1757,7 @@ static void watch_book(const lconn_t *c) {
 void link_card_changed(void) {
     if (!running)
         return;
+    no_card_said = false;                /* the next time the card is away is said again */
     /* only a file with an id in it is taken (delivery 51): an empty or
        damaged one is written over with what is in memory, as a card
        with none */
@@ -1644,10 +1765,11 @@ void link_card_changed(void) {
         char was[ID_LEN];
         snprintf(was, sizeof was, "%s", my_id);
         take_settings(settings_text);
+        name_from_id();
         if (strcmp(was, my_id) != 0)
             memset(sessions, 0, sizeof sessions);   /* proved to the other id */
-        printf("link: the card's own id and pairings taken - id %s, %d pairing%s\n", my_id, pair_count,
-               pair_count == 1 ? "" : "s");
+        printf("link: the card's own id and pairings taken - \"%s\", nick \"%s\", id %s, %d pairing%s\n",
+               my_name, my_nick, my_id, pair_count, pair_count == 1 ? "" : "s");
     } else {
         save_due = true;
         printf("link: the card has no id (none, or its file empty or damaged) - id %s and %d pairing%s "

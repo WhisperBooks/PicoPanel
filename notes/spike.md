@@ -936,8 +936,8 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 56 (19 went to the
-sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips, 49 to the memory test gentle beside a book, 50 to the code review's handover, 51 to the review and its fixes, 52 to 51's first start, 53 to the hand-off of a download that keeps nothing, 54 to 51's first book, 55 to the pairings lost at the empty-file test
+POSIX rule for clock.c (15). Proposed as delivery 59 (19 went to the
+sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips, 49 to the memory test gentle beside a book, 50 to the code review's handover, 51 to the review and its fixes, 52 to 51's first start, 53 to the hand-off of a download that keeps nothing, 54 to 51's first book, 55 to the pairings lost at the empty-file test, 56 to the panels' names and 503 with no card, 57 to the undated files, 58 to the handover written anew
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
 to scan.
@@ -2022,3 +2022,103 @@ INSTRUCTIONS (2026-12-18 01:22 - 01:25; no /log of it seen here):
 - WHAT IT SHOWS UP: the id and pairings have ONE copy, on a card that
   is taken out and edited by design. A second in the board's flash is
   in notes/code-review.md 2 - this is the case for it.
+
+THE MORNING ON THE PLUS 2 W, BUILD 51 (the owner 2026-12-18 08:44 -
+08:57; his words, no /log seen here):
+- THE EMPTY-FILE TEST, as written above: "Test completed and passed"
+  (08:44). At its step 7: "No .new file date set correctly" (08:46) -
+  picopanel-link.txt written by 51 after NTP HAS ITS DATE; the write by
+  a .new and a rename left nothing behind. 51's settings fix and its
+  dates are seen on the Plus 2 W.
+- "the sqlite db files have no dates at all when seen in windows
+  explorer" (08:46). As the code has it: they were made by builds
+  before 51 (FAT's "created" is never written again); "modified" is
+  written only when the file is, and a scan that finds "0 new, 0
+  changed" writes nothing; and AT A POWER-ON THE CARD IS SCANNED BEFORE
+  THE TIME IS KNOWN (the card at 5.7 s, the WiFi at 12.7 s, NTP after)
+  - what that scan writes has no date either. That last is a gap 51
+  left: a catalogue made or changed at a power-on stays undated (only
+  to the eye - nothing reads the dates). Offered, not made: the panel
+  dating its own undated files at NTP's first answer.
+- "The db is timestamped after adding a book" (08:57): a book added,
+  the card into the running panel - the catalogue's "modified" set.
+- "every ejection/insertion cycle causes the reader to re-fetch the
+  books even if none have changed - makes me wonder if its recorded
+  each book multiple times" (08:57). NOT IN THE PANEL'S CATALOGUE: a
+  path is UNIQUE there, and each scan's line counts ("N books - 0 new,
+  0 changed, N as they were, 0 gone"). THE PANEL'S PART, read in
+  link.c: with no card in, /books answered 200 with NO BOOKS - a reader
+  asks every 20 s, so a card out for longer told it the books were
+  gone; back, they were new to it. Section 22 (delivery 56). The
+  reader's part (what it reads again - blocks, or whole books) is not
+  known here: asked in the hand-off (8).
+
+## 22. Each panel a name of its own, a nick; 503 with no card (delivery 56)
+
+The owner 2026-12-18 09:04: "if you have multiple PicoPanels they are
+all listed as PicoPanel, there is no way to rename them ATM"; 09:06
+"breaking pairings isn't an issue at this stage so go ahead".
+
+- WHY IT IS MORE THAN THE LIST: epubunum's Link-protocol.md 6 - "the
+  reader finds the token for a BookManager BY ITS NAME ... the last
+  line whose value is the name heard". Every panel announced itself as
+  "PicoPanel": to a reader two panels were one name with two tokens,
+  the newer given to both. (The Delphi reader also keeps tokens by id
+  since its zip 649; ReaderTVOS and ReaderVega by the name alone - its
+  notes.) Not tried with two panels here.
+- THE NAME: "PicoPanel-" and the last four digits of the panel's id -
+  the Plus 2 W's old id b304f604-...-4d60909cf204 would be
+  "PicoPanel-f204". Made from the id, so it is on the card with the id
+  and the pairings and moves with them. In the announcement, /info,
+  X-Link-Client and the pairing calls. EVERY PAIRING MADE BEFORE 56 IS
+  UNDER "PicoPanel": pair each reader again.
+- THE NICK (Link-protocol.md 2, epubunum's zip 650: what a reader
+  SHOWS, found by nothing): on port 8000, `curl.exe http://<panel>:8000
+  /nick` shows the name, the nick and the id; `/nick/Kitchen` sets it
+  (`%20` for a blank: `/nick/Bed%20room`), `/nick/` takes it away. 32
+  bytes; control characters, quotes and backslashes dropped. Kept as a
+  "nick ..." line in picopanel-link.txt (it may be written there on the
+  PC too), sent as "nick" in the announcement and /info only when
+  given, announced at once. /log: "link: nick "Kitchen" (the name stays
+  PicoPanel-f204)"; the link's start line has both.
+- 503 WITH NO CARD: /books and /book, when no catalogue is open (the
+  card out, or not readable), answer 503 {"ok":false,"error":"no card
+  in the panel now - its books are not gone"} - until 56 /books was 200
+  with an empty list and /book 404 "no such book". Link-protocol.md 7:
+  a list that fails does not undo what a reader has. /log has "link:
+  refused 503 (no card in the panel now ...)" ONCE for each time the
+  card is away (a reader asks every 20 s).
+- TO SEE ON A BOARD: `/nick` after a start; a reader's list of servers
+  showing the nick; pairing under the new name; with a reader open,
+  the card out for a minute and back - the books stay, none fetched
+  again (/log: no "link: sending" lines but those the owner asks for);
+  two panels on at once, each paired and each streaming.
+- SEEN HERE AND NOT: CLAUDE.md's delivery 56.
+
+## 23. The panel's undated files dated once the time is known (delivery 57)
+
+The owner 2026-12-18 08:46: "the sqlite db files have no dates at all
+when seen in windows explorer"; 09:14: "Yes, do that - it's why DB is
+undated obviously".
+
+- WHY THEY HAD NONE: 51 gives FatFs the time from NTP, but at a
+  power-on the card is mounted and the catalogue opened and scanned at
+  5.7 s, the WiFi joined at 12.7 s and NTP after (21's log) - what is
+  written before has the date 0; and so has every file made by a build
+  before 51.
+- NOW: once the time is known and the catalogue's scan is over, at the
+  slot's next 3 s look, every FILE in the card's top folder whose name
+  begins "picopanel-" (any case) and whose date is 0 is given the date
+  and time of that moment - the catalogue even while SQLite has it
+  open, picopanel-link.txt, a journal left there. Books, folders and
+  the fill's files are not touched; a file that has a date keeps it.
+  Asked again for each card put in. /log, once a file: "card:
+  /picopanel-books.db had no date - dated now".
+- "MODIFIED" ONLY: Windows' "Date modified" (Explorer's usual column)
+  has it; "Date created" stays empty for a file made before the time
+  was known - FatFs has no call to write it.
+- BY f_utime, so ffconf.h's FF_USE_CHMOD is 1 (ours to set; FatFs
+  compiled again).
+- SEEN HERE AND NOT: CLAUDE.md's delivery 57. On a board: a power-on
+  with the card in; after the "time:" line, the "dated now" line; the
+  card to the PC.
