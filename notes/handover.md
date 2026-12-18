@@ -1,11 +1,39 @@
-# Handover - 2026-12-18 00:30, after delivery 51
+# Handover - 2026-12-18 01:00, after delivery 54
 
 For a session starting cold. Read README.md, CLAUDE.md (its rules; its
 "Where things stand" and delivery log have every step's why), then
 notes/spike.md - this file only says where things stand, what is
 waiting, and (first) what the last delivery left to be seen.
 
-## THE CODE REVIEW IS DONE; ITS FIXES ARE DELIVERY 51 (unseen on a board)
+## BUILD 51 ON THE PLUS 2 W: STARTED (00:32), A BOOK TO ITS END (00:54); THE FIXES' OWN PATHS NOT YET RUN
+
+THE OWNER'S /LOG, 2026-12-18 00:32 (spike.md 21's end has it whole):
+build 51 from his own script - his map shows core 0's stack at 4 KB -
+starts clean on the Plus 2 W and ResTouch: the card, the catalogue (7
+books, nothing left out), the WiFi (rssi -71, where the panel sits
+now), the link (the same id, 3 pairings), NTP. The stack limit held
+through all of it. A BOOK TO ITS END, 00:37 - 00:54 (spike.md 21's end;
+4): 797 MB in 972.8 s = 0.86 MB/s at the owner's desk, rssi -67,
+resent 201, nomem 0, no restart - the deepest stack path passed with
+the limit set; one clean transfer; the card as 49's. STILL TO RUN, in
+this order: a
+/64/card beside a book (refused, the book goes on); a /64/read beside
+a reader's /book (the book waits 5 s, 503); a file's date on the PC
+(nothing was written yet - a pairing or a new book makes one); a card
+with picopanel-link.txt EMPTIED, not deleted, put back into a running
+panel (the owner 00:57: the file "was deleted prior to this run to
+re-link" - this start's log has it there, the same id and 3 pairings,
+so that was before an earlier start or another card: to ask). Then the Presto (after its fill) and
+the Pico 2 W.
+
+A WEAK SIGNAL IS A REAL PLACEMENT (the owner 00:42; CLAUDE.md's
+MEASURING has his words): the session said -71 was "fine for these
+checks, but not for timings" and was put right - a panel beside a TV
+in a room far from the router is home use. Never call such a timing
+invalid; keep it apart from the by-the-router numbers, with its place
+and rssi, two or three rounds. It is also the harder test of 51.
+
+## The code review is done; its fixes are delivery 51
 
 The owner 2026-12-17 23:39: "I want Fable to do Code Review"; to its
 short list, 2026-12-18 00:07: "fix all". notes/code-review.md has the
@@ -65,14 +93,16 @@ BOARD after this zip.
 | Board | Runs | State |
 |---|---|---|
 | Presto | build 46 | ON /fill since 17:04:56: the 128 GB card (formatted by the panel), 2.17 MB/s, about 16.3 h - due about 09:30 2026-12-18. At the end of the bed, weak WiFi (fine for a fill). |
-| Plus 2 W on the ResTouch 3.5 | build 49 | The 30 GB Harry Potter card, its own id b304f604-..., 3 pairings at 23:10 (1 at 18:13; the SHIELD and MONSTER among them - the third not said). 23:10 - 23:36 by the router: the same book in DRAW 1.21 MB/s, STILL 1.22, back to back (47's DRAW 0.33) - spike.md 20. |
+| Plus 2 W on the ResTouch 3.5 | build 51 (00:32 started clean; 00:54 a book to its end at the desk, 0.86 MB/s - above) | Before, on 49: The 30 GB Harry Potter card, its own id b304f604-..., 3 pairings at 23:10 (1 at 18:13; the SHIELD and MONSTER among them - the third not said). 23:10 - 23:36 by the router: the same book in DRAW 1.21 MB/s, STILL 1.22, back to back (47's DRAW 0.33) - spike.md 20. |
 | Pico 2 W | - | 49 to try after the Plus 2 W (it fits the ResTouch too). |
 | NVIDIA SHIELD | epubunum's reader | Paired with both panels (each pairing kept on its card). The Presto's token was pasted into the chat at 15:40 - re-pairing was asked; not confirmed. |
 | MONSTER (Windows, Win64) | epubunum's reader | Paired with the ResTouch (said at 23:31) - only after its old reader config was moved aside (handoff-epubunum.md 6). |
 
 ## Waiting on the owner
 
-0. BUILD 51 ON A BOARD (above) - before anything else is built on it.
+0. BUILD 51's OWN PATHS ON THE PLUS 2 W (above: a book to its end
+   first), then 51 on the Presto and the Pico 2 W - before anything
+   else is built on it.
 1. THE FILL'S END (about 09:30 2026-12-18): /log says "fill: COMPLETE";
    the card to the PC; `verify_fill.exe <drive>` (sent at delivery 43;
    tools/verify_fill.c; spike.md 18). A fake or failing card shows as
@@ -116,6 +146,18 @@ BOARD after this zip.
 
 ## Open, in no order (CLAUDE.md NEXT 3 - 4)
 
+- /slice IS WHAT A STREAMING-ONLY READER NEEDS FOR SOUND (the owner
+  2026-12-18 00:49: the Ember32 TV "will not be able to download an
+  antire 800M book"; 00:52: webOS, Vega, tvOS the same). epubunum's
+  reader leaves 1 GiB free - Download book wants about 1.8 GiB free for
+  the 798 MB book, the cache's copy about 2.6 - and the "other" readers
+  keep no copies at all; without a copy the audio is played through the
+  server's /slice, which PicoPanel does not have (link.h: "Not here
+  yet"). Read in epubunum's notes and code (3d47395), not tried on a
+  device. And a DOWNLOAD THAT KEEPS NOTHING, to time a whole book to
+  such a device: asked of epubunum and the other readers' repositories
+  - notes/handoff-epubunum.md 7. With no code: the panel's /log already
+  times each 512 KiB block a reader asks.
 - Books moved from one server to another can be hidden from a reader;
   MONSTER paired only after its old config was moved aside (the owner
   23:31: "needs investigation") - notes/handoff-epubunum.md 6. /books
@@ -126,7 +168,7 @@ BOARD after this zip.
   (18:39 - 18:41) - notes/handoff-epubunum.md 5; 49's /log will say why
   such a call fails.
 - The WiFi set by QR code at the first start, the time zone from the
-  phone (spike.md 13 - numbered delivery 52).
+  phone (spike.md 13 - numbered delivery 55).
 - A panel's id travels with its card: two panels given copies of one
   card share an id (seen 17:55). Whether the id should be the board's
   or the card's - for the owner.

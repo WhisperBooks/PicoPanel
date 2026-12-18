@@ -116,3 +116,68 @@ id, two addresses), then its own (b304f604-...). To look at there: what
 the reader stores per book and per server, and what hides a book that
 another server now lists - the old config the owner moved aside is the
 evidence.
+
+## 7. A download that keeps nothing - for timing where a book cannot be kept (the owner 2026-12-18 00:49 - 00:52)
+
+The owner: the Ember32 (the Amazon Ember 32" TV, Fire OS 8 - the Delphi
+reader's Android 32-bit build) "is basically a FireTV Stick with a TV
+built around it. Quite likely this will not be able to download an
+antire 800M book ... It may be a good idea to simulate a download -
+i.e. do everything but store it." And (00:52): "this apploes to other
+builds as well such as WebOS, Vega and possibly TVOS which are their own
+repos".
+
+WHY PICOPANEL WANTS IT: a panel will sit beside such a TV in a room far
+from the router - both ends on a weak signal (the owner 00:42: "exactly
+the kind of placement" of home use; PicoPanel's CLAUDE.md, MEASURING).
+PicoPanel can time its own sending to a PC there, but the reader's
+radio, its fetching and its link code are only in the test when the
+reader itself asks for the book - and it cannot, where there is no room
+to keep it.
+
+WHAT THE READER DOES TODAY (read in epubunum at 3d47395, 2026-12-18 -
+Link-protocol.md 7, demos/EpubReader/src/uStreamBook.pas; not run):
+- 1 GiB is always left free (STREAM_KEEP_FREE). Download book is
+  refused when the book would leave less: Order of the Phoenix
+  (836614532 bytes, 798 MB) wants about 1.8 GiB free.
+- The copy in the cache is made only when the book fits in half of what
+  is free beyond that 1 GiB (the copies kept counted in): about 2.6 GiB
+  free for the same book with no other copy there.
+- Every whole-book fetch (Download book, the cache's copy, an offer
+  taken) goes through FetchWhole, which logs each tenth of the book and
+  takes a rate cap.
+- The Ember32's own free space is not known here - its log's "no room:
+  N MB free, ..." line says it.
+- notes/OtherPlatforms.md: "All the "other" readers STREAM ... None
+  keeps copies until it can read the free space" - the Apple TV's
+  (ReaderTVOS), the Vega sticks' (ReaderVega), a web reader for webOS
+  and Tizen (proposed).
+
+ASKED, for epubunum to decide how:
+1. THE DELPHI READER: a fetch of a whole book that keeps nothing - the
+   same calls, the same pacing as a real download (GET /book?path=P&
+   offset=N to the book's end), every byte counted and thrown away, no
+   room asked for; its log the same lines as a download's ("download:"
+   each tenth) and at the end the bytes, the seconds, the MB/s and what
+   failed on the way. Reached from somewhere a tester can find on a TV
+   with a remote. Nothing changes on the wire: to PicoPanel (and
+   bookmanagerd) it is a download.
+2. THE OTHER READERS, EACH IN ITS OWN REPOSITORY (ReaderTVOS,
+   ReaderVega, the web reader when there is one): the same test, by the
+   same calls - they stream only, so it is the one way to time a whole
+   book to them at all. Their sessions take it from epubunum's notes;
+   PicoPanel's session cannot reach them.
+3. A SECOND MEASURE THAT NEEDS NO CODE, for whoever tests first: open
+   the book on the device and read it - PicoPanel's /log times every
+   512 KiB block ("link: ... bytes in ... s"). That is the streaming a
+   TV really does; the fetch above is the sustained load beside it.
+
+WHAT THIS SHOWS UP IN PICOPANEL (its own to do, said here because it
+decides what such a reader can do at all): PICOPANEL HAS NO /slice YET
+(5, above). A reader that keeps no copy plays a book's audio only
+through the server's /slice (Link-protocol.md 7, PLAYING ITS AUDIO) -
+so a streaming-only reader (the Ember32 without room, and every "other"
+reader) can read a PicoPanel's book but, as read there, not play its
+sound. Read in the protocol and the reader's code, not tried on a
+device: what the reader does when /slice answers 404 is epubunum's to
+say (5 asks the same of a 401).

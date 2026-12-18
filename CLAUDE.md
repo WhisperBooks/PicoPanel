@@ -83,6 +83,17 @@ the product exists yet.
   Zero's spot" (the owner 2026-12-16 11:19: the Zero usually sits at
   the end of the bed). Where the signal is weak one run says little
   (40 % between rounds at the end of the bed).
+  A WEAK SIGNAL IS A REAL PLACEMENT, NOT A BAD TEST (the owner
+  2026-12-18 00:42, to "rssi -71 is fine for these checks, but not for
+  timings"): "rssi of -71 is perfectly valid. It won't be fast but it
+  will provide a real-world usage sample" - a PicoPanel next to the TV,
+  "both will be WiFi with bad signals in rooms distant from the
+  router. This is exactly the kind of placement than can be expected
+  in home use." So: never call a weak-signal timing invalid. It is not
+  to be set beside the by-the-router numbers as if alike - it is its
+  own result, with its place and rssi, two or three rounds - and it is
+  the HARDER TEST of the firmware (resends, slow acknowledgements, the
+  30 s give-up, lwIP short of memory).
 - THE BOARDS (2026-12-15 18:28): the Presto; a Pico Plus 2 W getting
   headers, then ON THE RESTOUCH (the Presto's twin but for the screen); a
   Pico 2 WH from 12-16 (the cheaper board); a Pico Plus 2 WITHOUT WiFi
@@ -145,7 +156,7 @@ one).
 
 ## Where things stand
 
-HANDOVER: notes/handover.md (2026-12-18, after delivery 51) - read it
+HANDOVER: notes/handover.md (2026-12-18, after delivery 54) - read it
 first; it says where everything stands. Below, the running record; the
 delivery log has each step's why.
 
@@ -308,6 +319,13 @@ asked again when lwIP ran short; a reader's token checked; the card's
 files dated from NTP; books left out of the catalogue named in /log.
 UNSEEN ON A BOARD - code-review.md 6 says what to look at first.
 
+2026-12-18 00:43 (delivery 52, notes only): BUILD 51 STARTED ON THE
+PLUS 2 W (the owner's /log of 00:32, his own script's build - core 0's
+stack 4 KB in its map): a clean start, the stack limit held through
+the card, SQLite, the WiFi and the link; the fixes' own paths not yet
+run (spike.md 21). And the rule above: a weak signal is a real
+placement.
+
 NEXT (the owner set himself a reminder for noon 2026-12-17):
 1. DONE 2026-12-17 09:28 - 10:10 (delivery 34): 32, 11, 32 by the
    router - 17 - 32 cost nothing (spike.md 10's end). The ResTouch's
@@ -358,7 +376,7 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    After a loop: /1/still, then /grab (spike.md 14).
 3. Then, offered and waiting: the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13 - delivery 52); the signal meter (bars by
+   phone (notes/spike.md 13 - delivery 55); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -1365,4 +1383,68 @@ README.md, CLAUDE.md, version.h (51).
   workspace refused the made-up home folder it needs) - CMakeLists.txt
   changed below the extension's block only.
 
-Last number used: 51
+Delivery 52 (on top of 51): BUILD 51'S FIRST START; A WEAK SIGNAL IS A
+REAL PLACEMENT. Notes only (no CMakeLists.txt - no Switch Board).
+Files: CLAUDE.md (MEASURING's rule; this), notes/spike.md (13: the WiFi
+setup renumbered 53; 21: build 51 on the Plus 2 W), notes/handover.md,
+version.h (52).
+- WHY (the owner 2026-12-18 00:26 - 00:43): his three PowerShell
+  scripts asked about - unchanged (they pass -DPICO_BOARD themselves;
+  the stack's size is in CMakeLists.txt); 00:30 his map's line
+  "0x20081000 __StackBottom"; 00:32 the Plus 2 W's /log on build 51;
+  00:42 the correction of "not for timings" (the rule's words above);
+  00:43 "Add this as a notes-only zip for the next session".
+- NOW: MEASURING says a weak signal is a real placement and the harder
+  test; spike.md 21 has the first start's log and what it does and
+  does not show; the handover says what is still to be run.
+- SEEN HERE: the three firmwares built, -Wall -Wextra, no warnings
+  (the code as 51's; version.h only).
+- NOT SEEN: nothing new - the log is the owner's.
+
+Delivery 53 (on top of 52): A DOWNLOAD THAT KEEPS NOTHING - ASKED OF
+THE READERS; /slice FOR THE READERS THAT ONLY STREAM. Notes only (no
+CMakeLists.txt - no Switch Board). Files: notes/handoff-epubunum.md (7
+new), notes/handover.md (Open: /slice first), notes/spike.md (13: the
+WiFi setup renumbered 54), CLAUDE.md, version.h (53).
+- WHY (the owner 2026-12-18 00:49): the Ember32 TV "will not be able
+  to download an antire 800M book ... simulate a download - i.e. do
+  everything but store it"; 00:52, to the offer of a note for
+  epubunum: "Yes, in fact this apploes to other builds as well such as
+  WebOS, Vega and possibly TVOS which are their own repos".
+- NOW: handoff-epubunum.md 7 - what the reader does today about room
+  (read in epubunum at 3d47395: 1 GiB left free; about 1.8 GiB free
+  for Download book of the 798 MB book, about 2.6 for the cache's
+  copy; the "other" readers keep none), what is asked (a whole-book
+  fetch that keeps nothing, the same calls, logged as a download; the
+  same in ReaderTVOS, ReaderVega and a web reader, each its own
+  repository's to take), the measure with no code (the panel's /log
+  times each block), and what it shows up here: no /slice, so no sound
+  for a reader that keeps no copy.
+- SEEN HERE: epubunum's notes and uStreamBook.pas read, not run; the
+  three firmwares built, -Wall -Wextra, no warnings (the code as 51's;
+  version.h only).
+- NOT SEEN: the Ember32's free space; what a reader does when /slice
+  answers 404.
+
+Delivery 54 (on top of 53): BUILD 51'S FIRST BOOK. Notes only (no
+CMakeLists.txt - no Switch Board). Files: notes/spike.md (4: the
+result; 13: the WiFi setup renumbered 55; 21: the run), notes/
+handover.md, CLAUDE.md, version.h (54).
+- WHY (the owner 2026-12-18 00:54): his /log and /grab - "a run at Desk
+  with -67dBm"; 00:57 "y" to its going into spike.md, and
+  "picopanel-link.txt was deleted prior to this run to re-link".
+- NOW: spike.md 4 has the result as its place's own (797 MB in 972.8 s
+  = 0.86 MB/s, rssi -67, resent 201, nomem 0); 21's end the run - no
+  restart through the book's end (the deepest stack path, with the
+  limit), one clean transfer, the card as 49's, the graph's columns
+  counted (91 of 122 with a resend: 0.82 against 1.00 without), what it
+  does not show; and that this start's log has picopanel-link.txt
+  there (the same id, 3 pairings), so 51's empty-file case is still to
+  try - a deleted file is not that case.
+- SEEN HERE: the log's graph line counted by a script; the three
+  firmwares built, -Wall -Wextra, no warnings (the code as 51's;
+  version.h only).
+- NOT SEEN: nothing new - the log and the picture are the owner's. Not
+  known: which reader; when the file was deleted.
+
+Last number used: 54

@@ -218,6 +218,13 @@ A REAL BOOK TO THE SHIELD (10, 2026-12-16): 797 MB in 628.6 s = 1.33 MB/s
 The read-ahead alone 2.42, the card alone 2.43: neither side alone is
 the limit - they overlap only in part (10).
 
+A REAL BOOK FROM THE OWNER'S DESK, A WEAK SIGNAL (21's end, 2026-12-18
+00:37, build 51, the Plus 2 W on the ResTouch, STILL): 797 MB in 972.8
+s = 0.86 MB/s, rssi -67 (the owner's; -71 at the join, -61 on the
+screen at the end), resent 201, nomem 0. Its place's own number - not
+one to set against the by-the-router books (CLAUDE.md MEASURING, the
+owner 2026-12-18 00:42): 49's there were 1.21 - 1.22.
+
 NOT YET: the Plus 2 W in MicroPython (its exact cost on one
 board); the card's speed (the Plus 2 on the ResTouch); the Pico 2 W.
 
@@ -929,8 +936,8 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 52 (19 went to the
-sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips, 49 to the memory test gentle beside a book, 50 to the code review's handover, 51 to the review and its fixes
+POSIX rule for clock.c (15). Proposed as delivery 55 (19 went to the
+sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips, 49 to the memory test gentle beside a book, 50 to the code review's handover, 51 to the review and its fixes, 52 to 51's first start, 53 to the hand-off of a download that keeps nothing, 54 to 51's first book
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
 to scan.
@@ -1901,3 +1908,78 @@ board, for whoever tests it:
 SEEN HERE AND NOT: CLAUDE.md's delivery 51. First on a board: that it
 starts (the stack limit), a book end to end, /64/card and /64/read
 beside a book, a file's date on the PC.
+
+BUILD 51 ON THE PLUS 2 W AND RESTOUCH (2026-12-18 00:30 - 00:32, the
+owner's own build by pico-build-plus2w.ps1 and his /log; the 30 GB
+card of 7 books; rssi -71 at the join - NOT by the router: where it
+sits now):
+- His map: "0x20081000 __StackBottom" - core 0's stack is the 4 KB
+  (0x20081800 in build 50). His scripts needed no change.
+- THE START, whole: "---- started ----" (a clean start, not a
+  restart); "speedtest (PicoPanel 0.0.51) on
+  pimoroni_pico_plus2_w_rp2350, 150 MHz"; the screen at 37.5 MHz;
+  "sqlite: 3.55.0 started - 4096 KB of PSRAM, its own 16 KB stack";
+  "card: SDHC/SDXC, 30436 MB, FAT32", "marked clean"; the catalogue
+  open, 7 books; joined in 6.2 s, rssi -71; "link: BookManager
+  "PicoPanel" (link 2), id b304f604-..., 7 books, 3 pairings"; the
+  scan "0 new, 0 changed, 7 as they were, 0 gone; 11 entries looked at
+  in 0.0 s"; "time: 2026-12-18 00:32:09 GMT (NTP, pool.ntp.org)".
+- WHAT IT SHOWS: core 0's stack limit (51's stack_guard) held through
+  the card's mount, SQLite's open and scan on its own stack (the
+  limit kept and put back by the switch), the WiFi's join, the link's
+  start and a /log answered; the settings file read as before (the
+  same id, 3 pairings); no "LEFT OUT" line - none of the 11 entries
+  passed over; the call that starts the always-on timer returned (it
+  is made before the "time:" line is printed, and the board went on).
+- WHAT IT DOES NOT SHOW: that the always-on timer runs (a dated file
+  on the PC would - none was written: the scan changed nothing); a
+  book to its end (the deepest stack path, 1.7 KB reckoned);
+  /64/card beside a book; /64/read beside a reader's /book; a card
+  with picopanel-link.txt emptied.
+- A WEAK SIGNAL IS A REAL PLACEMENT (the owner 00:42, CLAUDE.md's
+  MEASURING): the first book on 51 may as well be sent from where the
+  panel is now - at -71 the resends, the slow acknowledgements and
+  the 30 s give-up are worked harder than by the router. Its MB/s is
+  that place's own number (its rssi beside it, two or three rounds),
+  not one to set against section 4's by-the-router books.
+
+A BOOK TO ITS END ON BUILD 51, AT THE OWNER'S DESK (2026-12-18 00:37 -
+00:54, the owner's /log and /grab, the same start as the log above;
+"a run at Desk with -67dBm"; the reader not said; STILL):
+- "link: sending /Harry_Potter_and_The_Order_of_the_Phoenix.epub from
+  0, 836614532 bytes" at 00:37:41; at 00:53:54 "836614532 bytes in
+  972.76 s = 0.86 MB/s"; "seen: resent 201 shut 0 nomem 0"; "ring:
+  empty 38 times, 0.2 s ...; full 19558 times, 585.3 s ...; card
+  reading 364.4 s, 2.30 MB/s while reading"; the /grab after it taken
+  ("grab: sent"). The screen at the end: rssi -61 (-71 at the join).
+- THE GRAPH (122 columns of 8 s; "max 1.44 - the best second; columns
+  0.24 - 1.14"), counted here from the log's line: 91 columns with a
+  resend, their mean 0.82 MB/s; the 31 without, 1.00; the lowest 0.24
+  (column 28, 224 - 232 s), five under 0.5, none at 0 - no stall.
+- WHAT IT SHOWS OF 51: NO RESTART through the book and its end - the
+  log runs on from "---- started ----" - so the path reckoned deepest
+  on core 0's stack (the link's on_sent, book_done, the printing; 1.7
+  KB of the 4) ran with the limit set. One "sending ... from 0", no
+  "held", no 503, no refusal: one clean transfer. The card as 49's
+  (368 s at 2.27 there): 51 cost the card's path nothing. The WiFi was
+  the wait (full 585 s, empty 0.2 s).
+- WHAT IT DOES NOT: nomem 0, so 51's asking-again of a stuck send was
+  not used; /64/card and /64/read beside a book not tried; no file's
+  date looked at.
+- AGAINST 49's BOOKS BY THE ROUTER (1.21 - 1.22, rssi -23 to -29,
+  resent 92 in STILL): 0.86 is 71 % - the place and its resends, not
+  the build (the card's numbers are the same). MEASURING's old words
+  have the desk cutting a board "to a sixth" (2026-12-15, the memory
+  test): tonight it was seven tenths, a book - one run.
+- picopanel-link.txt (the owner 00:57): it "was deleted prior to this
+  run to re-link". THE LOG OF THIS START has the file there - "id
+  b304f604-..., 7 books, 3 pairings" at +12.7 and no "a new id made"
+  line - so the deleting was before an earlier start and the readers
+  paired again since (the handover of 23:45 had b304f604 and 3
+  pairings at 23:10), or it was another card: NOT ASKED YET which. A
+  file deleted is a card "with none" (a new id at a start; memory's
+  written to it at a change while running - as before 51). 51's change
+  is for a file THERE BUT EMPTY OR DAMAGED at a card's change: that is
+  still to be tried (the file emptied on the PC, the card put back into
+  a running panel: "link: the card has no id (none, or its file empty
+  or damaged) - ... written to it", the id and pairings kept).
