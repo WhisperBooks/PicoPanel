@@ -156,7 +156,7 @@ one).
 
 ## Where things stand
 
-HANDOVER: notes/handover.md (2026-12-18, after delivery 54) - read it
+HANDOVER: notes/handover.md (2026-12-18, after delivery 55) - read it
 first; it says where everything stands. Below, the running record; the
 delivery log has each step's why.
 
@@ -376,7 +376,7 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    After a loop: /1/still, then /grab (spike.md 14).
 3. Then, offered and waiting: the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13 - delivery 55); the signal meter (bars by
+   phone (notes/spike.md 13 - delivery 56); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -400,6 +400,14 @@ LESSONS OF THIS SESSION (the owner caught each):
   (the graph's width 0 until a second book - delivery 23).
 - Read the library before building on it: TX_SINGLE_PBUF forced the copy
   (19 did nothing).
+- A TEST THAT CAN DESTROY SOMETHING IS WRITTEN WHOLE BEFORE THE OWNER
+  BEGINS IT (2026-12-18 01:24, "If instructions were clear I would have
+  done it right" - the empty-file test lost the Plus 2 W's id and three
+  pairings): every step numbered; the state it needs said first (the
+  panel powered throughout, what must not be done); A COPY TAKEN FIRST
+  of whatever it empties or erases; the way back if it goes wrong. A
+  warning in the next message is too late - he works from the one he
+  has.
 - Core 0's stack is 4 KB since delivery 51 (PICO_STACK_SIZE 0x1000 in
   CMakeLists.txt; 2 KB before, and the code review found it at some 3.1
   KB - notes/code-review.md 1.3), with MSPLIM at its bottom: big arrays
@@ -1447,4 +1455,26 @@ handover.md, CLAUDE.md, version.h (54).
 - NOT SEEN: nothing new - the log and the picture are the owner's. Not
   known: which reader; when the file was deleted.
 
-Last number used: 54
+Delivery 55 (on top of 54): THE EMPTY-FILE TEST'S FIRST TRY - THE
+PAIRINGS LOST; THE TEST WRITTEN WHOLE. Notes only (no CMakeLists.txt -
+no Switch Board). Files: notes/spike.md (13: the WiFi setup renumbered
+56; 21: the try, the test), notes/handover.md, CLAUDE.md (the rule;
+this), version.h (55).
+- WHY (the owner 2026-12-18 01:01 - 01:25): "a prior run" (when
+  picopanel-link.txt had been deleted - 54's "to ask" answered); 01:22
+  the file emptied for 51's test; 01:23 "switched it off to do card
+  stuffm back on with no card then put card in"; 01:24 "If instructions
+  were clear I would have done it right"; 01:25 "I'll run that test in
+  the morning". Not asked for as a zip: made so that the morning's
+  session, or his own reading, starts from the right notes.
+- NOW: spike.md 21 - what the session had written and left out (power
+  on throughout; a copy first), what the code does in what he did (a
+  new id, no pairings - not seen in a /log), the test in seven steps
+  with the copy and the way back; the handover says so first of all;
+  CLAUDE.md has the rule for any test that can destroy something.
+- SEEN HERE: the three firmwares built, -Wall -Wextra, no warnings (the
+  code as 51's; version.h only).
+- NOT SEEN: the panel's /log after the card went in - what it has now
+  is by the code, not seen.
+
+Last number used: 55

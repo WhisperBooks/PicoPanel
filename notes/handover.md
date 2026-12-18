@@ -1,4 +1,4 @@
-# Handover - 2026-12-18 01:00, after delivery 54
+# Handover - 2026-12-18 01:30, after delivery 55
 
 For a session starting cold. Read README.md, CLAUDE.md (its rules; its
 "Where things stand" and delivery log have every step's why), then
@@ -21,9 +21,19 @@ this order: a
 a reader's /book (the book waits 5 s, 503); a file's date on the PC
 (nothing was written yet - a pairing or a new book makes one); a card
 with picopanel-link.txt EMPTIED, not deleted, put back into a running
-panel (the owner 00:57: the file "was deleted prior to this run to
-re-link" - this start's log has it there, the same id and 3 pairings,
-so that was before an earlier start or another card: to ask). Then the Presto (after its fill) and
+panel - spike.md 21's end has the test WRITTEN WHOLE: follow it to the
+letter (below).
+
+THE PLUS 2 W'S ID AND PAIRINGS ARE VERY LIKELY GONE (01:23), AND THE
+SESSION'S INSTRUCTIONS LOST THEM: the empty-file test was given without
+"the panel stays powered throughout" and without "copy the file
+first"; the owner emptied the file with the panel off, started it with
+no card and put the card in - by the code a new id and no pairings (no
+/log of it seen). His words: "If instructions were clear I would have
+done it right". THE RULE FROM IT is in CLAUDE.md (a test that can
+destroy something). IN THE MORNING (his 01:25): pair the readers again,
+then the test as written. Ask for the /log first - it says what the
+panel has now. Then the Presto (after its fill) and
 the Pico 2 W.
 
 A WEAK SIGNAL IS A REAL PLACEMENT (the owner 00:42; CLAUDE.md's
@@ -93,7 +103,7 @@ BOARD after this zip.
 | Board | Runs | State |
 |---|---|---|
 | Presto | build 46 | ON /fill since 17:04:56: the 128 GB card (formatted by the panel), 2.17 MB/s, about 16.3 h - due about 09:30 2026-12-18. At the end of the bed, weak WiFi (fine for a fill). |
-| Plus 2 W on the ResTouch 3.5 | build 51 (00:32 started clean; 00:54 a book to its end at the desk, 0.86 MB/s - above) | Before, on 49: The 30 GB Harry Potter card, its own id b304f604-..., 3 pairings at 23:10 (1 at 18:13; the SHIELD and MONSTER among them - the third not said). 23:10 - 23:36 by the router: the same book in DRAW 1.21 MB/s, STILL 1.22, back to back (47's DRAW 0.33) - spike.md 20. |
+| Plus 2 W on the ResTouch 3.5 | build 51 (00:32 started clean; 00:54 a book to its end at the desk, 0.86 MB/s; SINCE 01:23 VERY LIKELY A NEW ID AND NO PAIRINGS - above, its /log not seen) | Before, on 49: The 30 GB Harry Potter card, its own id b304f604-..., 3 pairings at 23:10 (1 at 18:13; the SHIELD and MONSTER among them - the third not said). 23:10 - 23:36 by the router: the same book in DRAW 1.21 MB/s, STILL 1.22, back to back (47's DRAW 0.33) - spike.md 20. |
 | Pico 2 W | - | 49 to try after the Plus 2 W (it fits the ResTouch too). |
 | NVIDIA SHIELD | epubunum's reader | Paired with both panels (each pairing kept on its card). The Presto's token was pasted into the chat at 15:40 - re-pairing was asked; not confirmed. |
 | MONSTER (Windows, Win64) | epubunum's reader | Paired with the ResTouch (said at 23:31) - only after its old reader config was moved aside (handoff-epubunum.md 6). |
@@ -168,7 +178,7 @@ BOARD after this zip.
   (18:39 - 18:41) - notes/handoff-epubunum.md 5; 49's /log will say why
   such a call fails.
 - The WiFi set by QR code at the first start, the time zone from the
-  phone (spike.md 13 - numbered delivery 55).
+  phone (spike.md 13 - numbered delivery 56).
 - A panel's id travels with its card: two panels given copies of one
   card share an id (seen 17:55). Whether the id should be the board's
   or the card's - for the owner.

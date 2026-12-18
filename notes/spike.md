@@ -936,8 +936,8 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 55 (19 went to the
-sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips, 49 to the memory test gentle beside a book, 50 to the code review's handover, 51 to the review and its fixes, 52 to 51's first start, 53 to the hand-off of a download that keeps nothing, 54 to 51's first book
+POSIX rule for clock.c (15). Proposed as delivery 56 (19 went to the
+sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips, 49 to the memory test gentle beside a book, 50 to the code review's handover, 51 to the review and its fixes, 52 to 51's first start, 53 to the hand-off of a download that keeps nothing, 54 to 51's first book, 55 to the pairings lost at the empty-file test
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
 to scan.
@@ -1976,10 +1976,49 @@ A BOOK TO ITS END ON BUILD 51, AT THE OWNER'S DESK (2026-12-18 00:37 -
   b304f604-..., 7 books, 3 pairings" at +12.7 and no "a new id made"
   line - so the deleting was before an earlier start and the readers
   paired again since (the handover of 23:45 had b304f604 and 3
-  pairings at 23:10), or it was another card: NOT ASKED YET which. A
+  pairings at 23:10) - the owner 01:01: "a prior run". A
   file deleted is a card "with none" (a new id at a start; memory's
   written to it at a change while running - as before 51). 51's change
   is for a file THERE BUT EMPTY OR DAMAGED at a card's change: that is
   still to be tried (the file emptied on the PC, the card put back into
   a running panel: "link: the card has no id (none, or its file empty
   or damaged) - ... written to it", the id and pairings kept).
+
+THE EMPTY-FILE TEST, ITS FIRST TRY - THE PAIRINGS LOST BY THE SESSION'S
+INSTRUCTIONS (2026-12-18 01:22 - 01:25; no /log of it seen here):
+- The session had written the test as "empty the file on the PC; put
+  the card back into the panel while it is running" - and had NOT said
+  that the panel must stay powered from before the card is taken out
+  (once the file is empty the id and pairings are only in the running
+  panel's memory), NOR to copy the file first. The warning came one
+  message later, after the card work was done.
+- The owner (01:22 "OK - empty now - what next?"; 01:23): "switched it
+  off to do card stuffm back on with no card then put card in". By the
+  code that is the link's first start with a file that has no id: a NEW
+  ID, NO PAIRINGS ("link: a new id made and kept on the card") - 51
+  keeps what is in memory at a card's change, and there was nothing in
+  memory. Not seen in a /log here. The old id b304f604-... and its 3
+  pairings are gone unless a copy of the file was kept (none said).
+- The owner 01:24: "If instructions were clear I would have done it
+  right". He is right. 01:25: "I'll run that test in the morning".
+- THE TEST, WRITTEN WHOLE (after pairing again):
+  1. The panel on, the card in: /log's "link: BookManager ..." line -
+     its id and how many pairings.
+  2. THE PANEL STAYS POWERED from here to the end - not switched off,
+     not /reset.
+  3. The card out (no book being sent).
+  4. On the PC: COPY picopanel-link.txt somewhere safe FIRST (never
+     into a chat or a note - it holds the tokens); then empty the one
+     on the card - the file left there, no bytes.
+  5. The card back into the running panel; about 10 s.
+  6. /log: "link: the card has no id (none, or its file empty or
+     damaged) - id ... and N pairings written to it" - the id and N as
+     at 1; no "a new id made", no "could not be written".
+  7. The card out again, on the PC: the file some hundreds of bytes,
+     dated tonight (51's first dated file - the date check with it), no
+     picopanel-link.txt.new beside it. Anything else at 6: the copy
+     back onto the card, the card into the running panel - a file with
+     an id is taken as it is.
+- WHAT IT SHOWS UP: the id and pairings have ONE copy, on a card that
+  is taken out and edited by design. A second in the board's flash is
+  in notes/code-review.md 2 - this is the case for it.
