@@ -1944,6 +1944,49 @@ notes/handover.md, README.md, CLAUDE.md, version.h (77).
 - NOW: spike.md 40.
 - SEEN HERE: the page, the codes, the erasing on the PC (40); the three
   firmwares built, -Wall -Wextra, no warnings.
-- NOT SEEN: a board. ASK BEFORE THE FIRST REAL RESET: it erases the pairings.
+- SEEN (16:25): the Presto reset, right (40); the setup after it, not: 78.
 
-Last number used: 77
+Delivery 78 (on top of 77): THE SETUP ON AN ANDROID PHONE. Files:
+spike/speedtest_c/setup.c, portal.c, portal.h; notes/spike.md (40, 41 new),
+notes/handover.md, CLAUDE.md, version.h (78). No CMakeLists.txt.
+- WHY (the owner 16:30, 16:35): the Pixel four minutes on the hotspot, the page
+  never asked for - the second code opens a browser on mobile data.
+- NOW: spike.md 41.
+- SEEN HERE: both kinds of phone on the PC; the three firmwares built, -Wall
+  -Wextra, no warnings.
+- NOT SEEN: a board, a phone.
+
+Delivery 79 (on top of 78): THE WIFI'S LIMITS WRITTEN DOWN. Notes only (no
+CMakeLists.txt). Files: notes/wifi-network.md (new), notes/handover.md,
+README.md, CLAUDE.md, version.h (79).
+- WHY (the owner 16:41 - 16:47): a fallback typed on the panel, his worry about
+  passwords in other letters; "its a fallback anyway so we can live with it -
+  write a notes/wifi-network.md with all the limitations".
+- NEXT: 80 touch, 81 the keyboard. `wifi.txt` on the card: offered, not decided.
+
+Delivery 80 (on top of 79): TOUCH, AND A TEST OF IT. Files: spike/speedtest_c/
+touch.c, touch.h, touchtest.c, touchtest.h, canvas.c (new), screen.h,
+presto_screen.c, restouch_screen.c, store.c, store.h, main.c, CMakeLists.txt;
+notes/spike.md (42 new), notes/wifi-network.md, notes/handover.md, README.md,
+CLAUDE.md, version.h (80).
+- WHY: the fallback typed on the panel (the owner 16:41; "do 80" 16:52).
+- NOW: spike.md 42.
+- SEEN HERE: all but the chips themselves, on the PC; the three firmwares built,
+  -Wall -Wextra, no warnings.
+- NOT SEEN: a board.
+- THE KEYBOARD (81) MUST NOT LOG KEYS: a password is typed there.
+
+Delivery 81 (on top of 80): THE KEYBOARD, A PHONE'S. Files: spike/speedtest_c/
+keys.c, keys.h, font_roboto.h, tools/make_font.py, licenses/roboto.txt (new),
+canvas.c, screen.h, touchtest.c, touchtest.h, CMakeLists.txt; licenses/index.txt,
+licenses/README.md; notes/spike.md (43 new), notes/wifi-network.md,
+notes/handoff-epubunum.md (12 new), notes/handover.md, README.md, CLAUDE.md,
+version.h (81).
+- WHY: the owner 17:10 "like an android / ios one - familiar"; 17:12 "Or add
+  licenses to the license folder"; 17:02 "So which one is Presto?" (handoff 12).
+- NOW: spike.md 43.
+- SEEN HERE: the keyboard typed on and looked at on the PC, both sizes; the three
+  firmwares built, -Wall -Wextra, no warnings.
+- NOT SEEN: a board. NEXT: 82, the networks' list and the join.
+
+Last number used: 81

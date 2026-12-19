@@ -16,6 +16,7 @@
 #define STORE_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 /* Networks kept at most. */
 #define STORE_NETS 8
@@ -56,11 +57,19 @@ bool store_forget(const char *ssid);
 
 /* Something was kept once and no network is now: the board after a factory
    reset (delivery 77), or with its last network forgotten - the setup comes
-   first. Never true of a board nothing was ever kept in. */
+   first. Never true of a board nothing but a calibration was ever kept in. */
 bool store_emptied(void);
 
 /* Takes every network and the zone out, in memory (the factory reset). */
 void store_clear(void);
+
+/* Numbers of the touch panel's calibration (delivery 80; touch.c). */
+#define STORE_TOUCH 7
+/* The calibration kept, STORE_TOUCH numbers into map; false: none. Not gone
+   with a factory reset: it is the glass's, not the owner's. */
+bool store_touch(int32_t map[STORE_TOUCH]);
+/* Sets it, in memory. */
+void store_set_touch(const int32_t map[STORE_TOUCH]);
 
 /* The time zone's rule ("" : none set). */
 const char *store_zone(void);

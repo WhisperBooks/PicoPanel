@@ -10,6 +10,7 @@ must | Presto screen driver (Pimoroni) | MIT | pimoroni-st7701.txt
 must | Tiny printf (Marco Paland) | MIT | pico-printf.txt
 must | MicroPython, parts of | MIT | micropython.txt
 must | QR Code generator (Project Nayuki) | MIT | qrcodegen.txt
+must | Roboto, the keyboard's letters (Google) | Apache-2.0 | roboto.txt apache-2.0.txt
 must | newlib, the C library | BSD-style, several | newlib.txt
 may | FatFs (ChaN) | FatFs, BSD-style | fatfs.txt
 may | SQLite, font8x8, xoroshiro | Public domain | public-domain.txt

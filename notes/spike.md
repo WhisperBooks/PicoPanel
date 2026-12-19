@@ -3214,3 +3214,111 @@ back, the id and the pairings are as before):
 3. The right code, left alone: 5 to 1, dark, the setup's first code. /log, once
    it is on the network again: "restarted after a FACTORY RESET".
 4. The reader: the old panel away, a new one with another name, to be paired.
+
+SEEN, THE FIRST REAL RESET (the Presto, build 77, 2026-12-19 16:25, its /log): a
+wrong code refused, the right one counted down, the card's and the flash's parts
+erased, "restarted after a FACTORY RESET", the setup first, a new id made, the 9
+books listed again. The setup after it went badly: 41.
+
+## 41. The setup on an Android phone (delivery 78)
+
+THE OWNER 16:30: "Captive portal won't load on pixel 10a"; 16:35, with the /log:
+"That was a mess". From the panel's start: +39 s the device's "am I online?" is
+answered with the redirect; the phone on the hotspot until +264 s, and NOT ONE
+REQUEST FOR THE PAGE, by the code or its address; a phone again at +366, the page
+at +420, joined at +468.
+
+WHY, most likely (not seen on the phone itself): Android keeps mobile data as
+its network for all apps while a WiFi has no internet; only its own "Sign in to
+network" page is tied to the WiFi. The second code opens the BROWSER: it looks
+for 192.168.4.1 over mobile data. 72 told every phone to scan it; with 70 the
+Pixel's own page had come by itself.
+
+NOW: the panel sees an Android device by the name it asks (connectivitycheck. -
+not by /generate_204, which Chrome asks for everywhere) and shows it no code but
+words: pull down, tap "Sign in to network"; not there: mobile data off, the
+address. Others have the code as before, "or, mobile data off, open:". /log says
+"(an Android one)", and says it anew for each phone.
+
+SEEN ON THE PC: both kinds one after the other, a wrong password, the join; 40's
+test again. NOT SEEN: a board, a phone.
+
+TO SEE: /setup (nothing is erased by it), the Pixel with mobile data ON: the
+words on the screen, and does "Sign in to network" open the page? The iPad with
+the second code.
+
+## 42. Touch (delivery 80)
+
+FOR the network typed on the panel itself (wifi-network.md 7): can keys of 7 mm
+be hit, on either panel? Nothing of it runs until asked for:
+
+    curl.exe -s http://PANEL:8000/touch         the test
+    curl.exe -s http://PANEL:8000/touch/aim     the ResTouch calibrated again first
+    curl.exe -s http://PANEL:8000/touch/stop    over (or two minutes untouched)
+
+- THE RESTOUCH IS CALIBRATED FIRST, once: four crosses, a fifth to prove it
+  (within 12 pixels, 2 mm). Kept in the board's flash behind the networks, whose
+  place is as it was - firmware from before 80 reads them, and 80 theirs. NOT
+  gone with /factory-reset: it is the glass's, not the owner's. A board with a
+  calibration and no network ever is not taken for a reset one (store_emptied).
+- THEN KEYS, as the keyboard will have them, and a line to type with every letter
+  in it. The key under the finger lights up; it counts when let go, so a finger
+  may slide to the right one. /log: how many of 36 were right, how far the middle
+  press was from its key's middle (a panel that is off), the farthest, the wrong
+  ones each. The line is given, no secret. THE KEYBOARD TO COME MUST NOT LOG KEYS.
+
+THE CHIPS (touch.c): the Presto's on I2C at 0x48, read as Pimoroni's own driver
+does (looked up 2026-12-19; not their code): pixels, nothing to calibrate. They
+call it an FT6236, whose address is 0x38 as a rule: its numbers are in /log. The
+ResTouch's XPT2046 on the LCD's and card's SPI: the bus taken for a quarter of a
+millisecond, only while the foils touch, at 2 MHz, the card's clock put back.
+
+ALSO NEW: a picture drawn by who asks for it (screen_paint, canvas.c), on both
+screens, only its changed rows drawn again: what the keyboard will be drawn with.
+
+SEEN ON THE PC (touch.c, touchtest.c, canvas.c, store.c as they are, over made-up
+chips with noise, a lean, swapped axes): a touch too short, one that slid, a
+cross missed - each said, and the calibration right after it; the test typed;
+the chip dying under the finger - over by itself; the calibration there after a
+restart, with a network, after a reset. 40's and 41's tests again.
+
+NOT SEEN: a board - nothing of either chip has been.
+
+TO SEE: 1. "/touch" on both: "touch: the Presto's chip answers" in /log; the
+crosses on the ResTouch. 2. The test typed twice, finger and pen: the two "keys
+right" lines. 3. On the ResTouch with a book being sent: does it go on, and is
+the touch still right?
+
+## 43. The keyboard (delivery 81)
+
+THE OWNER 17:10: "Make the keyboard mode like an android / ios one - familiar".
+/touch (42) has it now in place of its plain keys; the WiFi's screens will use
+the same one (keys.c). AS A DARK PHONE'S:
+- the digits always there (Android's does so for a password), the letters, shift
+  and delete at the ends of the third row, ?123, comma, the bar, the stop, and
+  the ending key with the caller's word ("Next", "Join");
+- the key comes up large over the finger; it counts when let go, so a finger may
+  slide to the next; shift twice quickly: capitals; delete at once, then again
+  and again while held;
+- ONE LAYER OF SIGNS, not a phone's two: the first seventeen as on Android's,
+  with < and > beside the bar. All 95 plain characters in two layers;
+- no long press for other letters: a WiFi password has none;
+- quick typing on the Presto, the next finger down before the last is up: both
+  keys count (a place that jumps by a key in 8 ms is another finger's). The
+  ResTouch's foils feel one place only: one finger at a time there.
+IT KEEPS AND PRINTS NOTHING of what is typed; the test prints its own given lines.
+
+THE LETTERS: Roboto Medium, Android's own (Apache 2.0: licenses/roboto.txt), as
+smooth pictures at four sizes, 48 KB of flash (tools/make_font.py; screen_label).
+Plain characters now; the same tool can add accented, Greek and Russian letters
+for networks' names (wifi-network.md 3).
+
+THE TEST types six lines, the last two as passwords may be ("Wifi-2026",
+"a#B{7}!"). Wrong letters are red, delete mends them, "Next" goes on when the
+line is right. /log: characters right at once, how long, how far off.
+
+SEEN ON THE PC (keys.c as it is, both sizes): every letter and sign; shift, twice,
+after a while; slides; delete held; the second finger; presses above and beside
+the keys; 42's tests with the new lines. Its pictures looked at.
+
+NOT SEEN: a board, a finger. TO SEE: 42's list, with this.

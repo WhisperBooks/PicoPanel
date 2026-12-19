@@ -79,6 +79,106 @@ bool screen_post(screen_mode_t mode, const char lines[][SCREEN_LINE_LEN], int n)
    next screen_show, screen_post or screen_splash. Waits as screen_show. */
 bool screen_qr(const char lines[4][SCREEN_LINE_LEN], const uint64_t *rows, int size);
 
+/* A PICTURE DRAWN BY WHO ASKS FOR IT (delivery 80: the touch test, and the
+   keyboard to come): a function that draws with screen_box and screen_text
+   (canvas.c) in the picture's own pixels, 0, 0 at its top left
+   (screen_grab_size). What it is drawn on - the whole picture, or a strip of
+   it: rows y0 to y1 - 1; what falls outside is left out. */
+typedef struct {
+    /* The pixels of row y0 on: RGB565, the high byte first. */
+    uint16_t *pixels;
+    /* Pixels in a row. */
+    int w;
+    /* The first row. */
+    int y0;
+    /* The row after the last. */
+    int y1;
+} screen_canvas_t;
+
+/* Draws the picture, or its rows on the canvas, over black. CALLED BY CORE 1,
+   on the ResTouch once for each strip - and by core 0 for /grab: it only reads
+   what it is to show, which is changed only while screen_ready(). */
+typedef void (*screen_paint_fn)(const screen_canvas_t *to);
+
+/* The ask before is done: a next one will not be dropped, and nothing is
+   being drawn. */
+bool screen_ready(void);
+
+/* Shows paint's picture (STILL); only rows y0 to y1 - 1 drawn again when it is
+   shown already (0 and the height: all). WITHOUT WAITING: false when the ask
+   before is not done - ask again. It stays until another ask. */
+bool screen_paint(screen_paint_fn paint, int y0, int y1);
+
+/* Fills a box of the canvas; rgb is 0xRRGGBB. */
+void screen_box(const screen_canvas_t *to, int x, int y, int w, int h, uint32_t rgb);
+
+/* Writes text, each font pixel s x s; characters not in the font left out. */
+void screen_text(const screen_canvas_t *to, int x, int y, int s, const char *text, uint32_t rgb);
+
+/* A LETTER OF A DRAWN FONT (delivery 81; font_roboto.h, made by
+   tools/make_font.py). */
+typedef struct {
+    /* Where its picture begins among the font's. */
+    uint16_t at;
+    /* The picture's size, in pixels. */
+    uint8_t w;
+    /* As said. */
+    uint8_t h;
+    /* Its left edge from where the letter is put, its top from the line it
+       stands on (up is less). */
+    int8_t left;
+    /* As said. */
+    int8_t top;
+    /* How far the next letter is, in sixteenths of a pixel. */
+    uint16_t advance;
+} screen_glyph_t;
+
+/* A font at one size: four signs of a keyboard's (SIGN_), then the characters
+   32 - 126. */
+typedef struct {
+    /* The pictures: sixteen shades, two pixels a byte, the left one in the high
+       half, each row from a byte's beginning. */
+    const uint8_t *bits;
+    /* The letters. */
+    const screen_glyph_t *glyphs;
+    /* How high a capital is, in pixels. */
+    int cap;
+} screen_font_t;
+
+/* Signs, as characters of a text: shift ... */
+#define SIGN_SHIFT "\001"
+/* ... shift pressed ... */
+#define SIGN_SHIFTED "\002"
+/* ... capitals locked ... */
+#define SIGN_CAPS "\003"
+/* ... delete. */
+#define SIGN_BACK "\004"
+
+/* The font at 12, 16, 24 and 36 pixels. */
+extern const screen_font_t *const screen_fonts[4];
+/* Which is which. */
+#define FONT_12 (screen_fonts[0])
+/* As said. */
+#define FONT_16 (screen_fonts[1])
+/* As said. */
+#define FONT_24 (screen_fonts[2])
+/* As said. */
+#define FONT_36 (screen_fonts[3])
+
+/* How wide a text is, in pixels. */
+int screen_label_width(const screen_font_t *font, const char *text);
+
+/* Writes text from x on, standing on the line y, its edges smooth against what
+   is there already. */
+void screen_label(const screen_canvas_t *to, int x, int y, const screen_font_t *font, const char *text, uint32_t rgb);
+
+/* Writes it in the middle of x, a capital's middle at y. */
+void screen_label_mid(const screen_canvas_t *to, int x, int y, const screen_font_t *font, const char *text,
+                      uint32_t rgb);
+
+/* Fills a box with round corners of r pixels. */
+void screen_round(const screen_canvas_t *to, int x, int y, int w, int h, int r, uint32_t rgb);
+
 /* Columns of the speed graph at most (delivery 20; 224 since delivery
    26 - the owner 21:28, "some columns may get overwritten due to width
    of graph": the Presto's graph is 224 pixels wide (240 less its

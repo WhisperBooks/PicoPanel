@@ -44,5 +44,9 @@ drawn with it is in the firmware).
    cyw43-driver carries.
 4. PicoPanel itself has no license.
 
+Delivery 81 added Roboto, the keyboard's letters: pictures made from the font's
+2.137 (Apache 2.0, as the file itself says and the npm package it came in,
+roboto-fontface 0.10.0; newer ones are under the OFL).
+
 Delivery 68 added Nayuki's QR codes. Its DHCP and DNS servers are
 PicoPanel's own: nothing of pico-examples' is used.

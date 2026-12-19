@@ -44,6 +44,11 @@
 /* How long an address is given for, in s. */
 #define LEASE_S 3600u
 
+/* How the name begins that Android asks whether it is online
+   (connectivitycheck.gstatic.com; some makers have their own). Not the path:
+   Chrome asks for /generate_204 on every system. */
+#define ANDROID_ASKS "connectivitycheck."
+
 /* Where a HTTP connection is. */
 typedef enum {
     /* Its request's lines are coming. */
@@ -74,6 +79,8 @@ typedef struct {
     bool post;
     /* Asked of another name than this board's address: to be redirected. */
     bool elsewhere;
+    /* Asked of the name Android asks whether it is online. */
+    bool android;
     /* Bytes the form says it sends. */
     size_t body_len;
     /* What is being sent: the page, in flash. */
@@ -132,6 +139,8 @@ typedef struct {
     /* The device's own "am I online?" was answered - said in the log once, as
        the next two: how far a phone came (delivery 72). */
     bool said_check;
+    /* It was Android's. */
+    bool android;
     /* The page was sent, by its address alone. */
     bool said_page;
     /* The page was sent, by the second code. */
@@ -642,9 +651,11 @@ static err_t http_answer(http_t *c) {
         c->step = HTTP_BODY;
         return c->body_len == 0 ? http_form(c) : ERR_OK;
     }
-    if (c->elsewhere && !P->said_check) {
+    if (c->elsewhere && (!P->said_check || (c->android && !P->android))) {
         P->said_check = true;
-        printf("setup: the device asks whether it is online - sent to the page\n");
+        P->android = c->android;
+        printf("setup: the device asks whether it is online%s - sent to the page\n",
+               c->android ? " (an Android one)" : "");
     }
     if (c->elsewhere)                    /* "am I online?", or any other address */
         return http_note(c, "302 Found", "Location: http://" PORTAL_ADDRESS "/\r\n", "PicoPanel",
@@ -697,6 +708,7 @@ static void http_line(http_t *c) {
         const char *s = c->line + 5 + strspn(c->line + 5, " ");
         size_t n = strlen(PORTAL_ADDRESS);
         c->elsewhere = strncmp(s, PORTAL_ADDRESS, n) != 0 || (s[n] != '\0' && s[n] != ':' && s[n] != ' ');
+        c->android = strncasecmp(s, ANDROID_ASKS, strlen(ANDROID_ASKS)) == 0;
     }
 }
 
@@ -916,6 +928,17 @@ bool portal_take_reset(void) {
         return false;
     P->reset_due = false;
     return true;
+}
+
+/* An Android device (portal.h). */
+bool portal_android(void) {
+    return P && P->android;
+}
+
+/* It has gone (portal.h). */
+void portal_gone(void) {
+    if (P)
+        P->android = P->said_check = P->said_page = P->said_code = false;
 }
 
 /* Addresses given (portal.h). */

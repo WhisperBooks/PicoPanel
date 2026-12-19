@@ -1,0 +1,9 @@
+Roboto Medium, version 2.137
+Copyright 2011 Google Inc. All Rights Reserved.
+
+Licensed under the Apache License, Version 2.0
+http://www.apache.org/licenses/LICENSE-2.0
+
+Changed: its characters 32 - 126 made into pictures at four sizes
+(spike/speedtest_c/font_roboto.h, by tools/make_font.py); four signs of a
+keyboard's added that are not the font's.

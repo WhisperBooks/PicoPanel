@@ -80,6 +80,8 @@ typedef enum {
     SHOWN_JOIN,
     /* The page's code. */
     SHOWN_PAGE,
+    /* How an Android phone gets to the page. */
+    SHOWN_ANDROID,
     /* The page's code, and why the last try failed. */
     SHOWN_FAILED,
     /* The splash, with what goes on. */
@@ -387,7 +389,25 @@ static void __attribute__((noinline)) show_page(const char *why) {
     char text[40];
     snprintf(text, sizeof text, "http://" PORTAL_ADDRESS "/%s", tag);
     show_code(text, why ? why : "Step 2 of 2: scan this too",
-              why ? "- try again on the phone" : "to open the setup page", "or type in a browser:", PORTAL_ADDRESS);
+              why ? "- try again on the phone" : "to open the setup page", "or, mobile data off, open:", PORTAL_ADDRESS);
+}
+
+/* The same step on an Android phone, IN WORDS, NO CODE (delivery 78): the
+   hotspot has no internet, so Android keeps mobile data for all but its own
+   sign-in page - a browser opened by the code never reached the panel (the
+   owner's Pixel, 2026-12-19 16:26: on the hotspot for four minutes, the page
+   not asked for once). why: as show_page. */
+static void __attribute__((noinline)) show_android(const char *why) {
+    static char lines[SCREEN_LINES][SCREEN_LINE_LEN];   /* not for core 0's 4 KB of stack */
+    memset(lines, 0, sizeof lines);
+    snprintf(lines[0], SCREEN_LINE_LEN, "%s", why ? why : "Step 2 of 2: on the phone");
+    snprintf(lines[1], SCREEN_LINE_LEN, why ? "- try again on the phone" : "pull down from the top, tap");
+    if (!why)
+        snprintf(lines[2], SCREEN_LINE_LEN, "\"Sign in to network\"");
+    snprintf(lines[4], SCREEN_LINE_LEN, why ? "Page gone? Turn mobile data" : "Not there? Turn mobile data");
+    snprintf(lines[5], SCREEN_LINE_LEN, "off, and open in a browser:");
+    snprintf(lines[7], SCREEN_LINE_LEN, "http://" PORTAL_ADDRESS);
+    screen_show(SCREEN_STILL, lines, SCREEN_LINES);
 }
 
 /* Shows a line under the splash, the codes gone. */
@@ -490,6 +510,7 @@ static bool hotspot(bool asked, const char **why) {
                 printf("setup: a phone is on the hotspot\n");
             } else if (here && now - seen >= PHONE_GONE_MS) {
                 here = false;
+                portal_gone();
                 printf("setup: the phone has gone\n");
                 if (shown == SHOWN_FAILED)
                     shown = SHOWN_NONE;
@@ -497,11 +518,14 @@ static bool hotspot(bool asked, const char **why) {
             if (!here)
                 phones = portal_phones();
         }
-        shown_t want = !here ? SHOWN_JOIN : shown == SHOWN_FAILED ? SHOWN_FAILED : SHOWN_PAGE;
+        shown_t want = !here ? SHOWN_JOIN : shown == SHOWN_FAILED ? SHOWN_FAILED
+                       : portal_android() ? SHOWN_ANDROID : SHOWN_PAGE;
         if (want != shown) {
             shown = want;
             if (want == SHOWN_JOIN)
                 show_join();
+            else if (want == SHOWN_ANDROID)
+                show_android(NULL);
             else
                 show_page(NULL);
         }
@@ -527,7 +551,10 @@ static bool hotspot(bool asked, const char **why) {
                 here = true;
                 seen = portal_now_ms();
                 shown = SHOWN_FAILED;
-                show_page(*why);
+                if (portal_android())
+                    show_android(*why);
+                else
+                    show_page(*why);
             }
         }
         /* nobody here: the known networks looked for */

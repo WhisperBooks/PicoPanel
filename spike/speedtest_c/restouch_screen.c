@@ -154,6 +154,10 @@ static char asked_labels[2][SCREEN_LABEL_LEN];
 static uint64_t asked_qr[SCREEN_QR_MAX];
 /* What core 0 asked for last: its modules a side (0: no code). */
 static volatile int asked_qr_size;
+/* What core 0 asked for last: who draws it (screen_paint; NULL: nobody). */
+static volatile screen_paint_fn asked_paint;
+/* What core 0 asked for last: the rows of it to be drawn. */
+static volatile int asked_y0, asked_y1;
 /* Counts core 0's asks. */
 static volatile uint32_t asked_gen;
 /* The last ask core 1 has done (mode set, picture sent). */
@@ -183,6 +187,11 @@ static char labels_now[2][SCREEN_LABEL_LEN];
 static uint64_t qr_now[SCREEN_QR_MAX];
 /* Core 1's own: its modules a side (0: no code). */
 static int qr_size_now;
+/* Core 1's own: who draws the picture (NULL: the lines, the splash or the
+   code). */
+static screen_paint_fn paint_now;
+/* Core 1's own: the rows of it to be drawn. */
+static int paint_y0, paint_y1;
 
 /* ---- the panel (core 1) -------------------------------------------------- */
 
@@ -492,6 +501,12 @@ static void draw_strip(uint16_t *strip, int top, bool band, uint32_t n, const ui
         draw_qr_strip(strip, top);
         return;
     }
+    if (paint_now && !band) {
+        const screen_canvas_t on = {strip, PANEL_W, top, top + STRIP_ROWS};
+        fill_rows(strip, 0, STRIP_ROWS, BLACK);
+        paint_now(&on);
+        return;
+    }
     fill_rows(strip, 0, STRIP_ROWS, BLACK);
     if (band) {
         int bh = PANEL_H / 8;
@@ -543,17 +558,23 @@ static void strip_end(void) {
    reads the card ahead for a stream (delivery 48: once a picture, in
    DRAW a book fell to 0.3 MB/s - 10 pictures a second, a 32 KB slot
    each - the owner 18:24 "The draw caused the speed to plummet"). The
-   card first: a stream slows the drawing, not the drawing the stream. */
+   card first: a stream slows the drawing, not the drawing the stream. Of a
+   picture drawn by who asked (screen_paint) only the strips with the rows
+   wanted. */
 static void send_picture(bool band, uint32_t n) {
     dma_channel_config c = dma_channel_get_default_config(dma_ch);
     channel_config_set_transfer_data_size(&c, DMA_SIZE_8);
     channel_config_set_read_increment(&c, true);
     channel_config_set_write_increment(&c, false);
     channel_config_set_dreq(&c, spi_get_dreq(LCD_SPI, true));
-    for (int i = 0; i < STRIPS; i++) {
+    bool part = paint_now && !band;
+    int from = part ? paint_y0 / STRIP_ROWS : 0, to = part ? (paint_y1 + STRIP_ROWS - 1) / STRIP_ROWS : STRIPS;
+    if (from >= to)
+        return;
+    for (int i = from; i < to; i++) {
         uint16_t *strip = strips[i & 1];
         draw_strip(strip, i * STRIP_ROWS, band, n, &splash_code);   /* the other one is going out */
-        if (i > 0)
+        if (i > from)
             strip_end();
 #if CARD
         card_core1_step();               /* the bus free: a slot read ahead, if one is wanted */
@@ -582,6 +603,9 @@ static void do_ask(uint32_t *n) {
     memcpy(labels_now, asked_labels, sizeof labels_now);
     qr_size_now = asked_qr_size;
     memcpy(qr_now, asked_qr, sizeof qr_now);
+    paint_now = asked_paint;
+    paint_y0 = asked_y0;
+    paint_y1 = asked_y1;
     if (mode != SCREEN_DRAW)
         mode = mode == SCREEN_OFF ? SCREEN_OFF : SCREEN_STILL;   /* no HALF here */
 
@@ -647,6 +671,7 @@ static void ask(screen_mode_t mode, const char lines[][SCREEN_LINE_LEN], int n) 
     asked_n = n;
     asked_mode = mode;
     asked_splash = false;
+    asked_paint = NULL;
     memcpy(asked_bars, staged_bars, sizeof asked_bars);
     memcpy(asked_kinds, staged_kinds, sizeof asked_kinds);
     memcpy(asked_labels, staged_labels, sizeof asked_labels);
@@ -665,6 +690,7 @@ static void ask_splash(const char *status) {
     asked_n = status[0] ? 1 : 0;
     asked_mode = SCREEN_STILL;
     asked_splash = true;
+    asked_paint = NULL;
     asked_bars_n = 0;
     asked_qr_size = 0;
     __dmb();
@@ -721,6 +747,7 @@ bool screen_qr(const char lines[4][SCREEN_LINE_LEN], const uint64_t *rows, int s
     if (size < 0 || size > SCREEN_QR_MAX)
         size = 0;
     memset(asked_lines, 0, sizeof asked_lines);
+    asked_paint = NULL;
     memcpy(asked_lines, lines, 4 * sizeof asked_lines[0]);
     memcpy(asked_qr, rows, (size_t)size * sizeof asked_qr[0]);
     asked_n = 4;
@@ -732,6 +759,32 @@ bool screen_qr(const char lines[4][SCREEN_LINE_LEN], const uint64_t *rows, int s
     asked_gen = asked_gen + 1u;
     __sev();
     return wait_done(2000);
+}
+
+/* Nothing is being drawn (screen.h). */
+bool screen_ready(void) {
+    return started && done_gen == asked_gen;
+}
+
+/* A picture drawn by who asks (screen.h). */
+bool screen_paint(screen_paint_fn paint, int y0, int y1) {
+    if (!screen_ready())
+        return false;
+    int w, h;
+    screen_grab_size(&w, &h);
+    bool all = asked_paint != paint || asked_mode != SCREEN_STILL;
+    asked_y0 = all || y0 < 0 ? 0 : y0;
+    asked_y1 = all || y1 > h ? h : y1;
+    asked_paint = paint;
+    asked_n = 0;
+    asked_mode = SCREEN_STILL;
+    asked_splash = false;
+    asked_bars_n = 0;
+    asked_qr_size = 0;
+    __dmb();
+    asked_gen = asked_gen + 1u;
+    __sev();
+    return true;
 }
 
 /* Stages the graph for the next ask (screen.h). */

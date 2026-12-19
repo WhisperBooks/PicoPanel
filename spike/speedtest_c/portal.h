@@ -119,6 +119,13 @@ bool portal_take_forget(char *ssid);
    once (delivery 77). */
 bool portal_take_reset(void);
 
+/* The device on the hotspot is an Android one, by the address it asks to see
+   whether it is online (delivery 78): its browser may not reach the page. */
+bool portal_android(void);
+
+/* The device has gone: the next one is looked at, and said in the log, anew. */
+void portal_gone(void);
+
 /* How many times a device has been given an address since the start. */
 unsigned portal_phones(void);
 

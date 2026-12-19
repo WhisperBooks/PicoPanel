@@ -1,4 +1,4 @@
-# Handover - 2026-12-19, delivery 77 (written at 66; brought up to date)
+# Handover - 2026-12-19, delivery 81 (written at 66; brought up to date)
 
 For a session starting cold. Read README.md, CLAUDE.md (its rules; its
 "Where things stand" and delivery log have every step's why), then
@@ -20,9 +20,13 @@ and what the last deliveries left to be seen. Written again at delivery 65
    71 (spike.md 35). The iPad on the Presto (13:20, build 71): it joined, but
    its page came only through Settings - 72 makes the setup two plain steps
    (36, "TO SEE": does the second code open the page on the iPad?). The rest
-   of 32's eight steps: not yet. /factory-reset IS MADE (77; 40): no
-   board has run it; its "To see" begins with two tries that erase nothing.
-   ASK BEFORE THE FIRST REAL ONE.
+   of 32's eight steps: not yet. /factory-reset IS MADE AND SEEN (77;
+   40: the Presto, 16:25). The setup after it failed the Pixel for minutes: 78
+   (41) - TO SEE FIRST, by /setup.
+   THEN THE FALLBACK (the owner 16:41): the network set on the panel itself -
+   80 HAS TOUCH on both, with a test (/touch; 42), 81 A PHONE'S KEYBOARD in
+   it (43) - TO SEE; then 82: the networks' list, the password, the join. Its
+   limits: notes/wifi-network.md.
 4. THE SHIELD'S READER FROZE on Play of a streamed book (01:29) and Android
    closed it: the reader's fault (handoff-epubunum.md 9; in Epubunum's zip
    809 with all of that file - the owner 01:43: "I'll get a session to fix
@@ -39,8 +43,9 @@ and what the last deliveries left to be seen. Written again at delivery 65
 
 - GITHUB'S HEAD WAS 69 (dac31e1, 2026-12-19 10:27, the owner's), looked at
   12:12: the same as 69 here, file for file. 70 and 71 go on top, in order; look again before starting.
-- BOTH PANELS RUN 75 (their /logs of 15:08), audiobooks on both cards, opened
-  and heard from both.
+- THE PRESTO RUNS 77, reset 16:25: a new id and name, NO PAIRINGS - each reader
+  pairs with it again. The ResTouch ran 75 (15:08). Audiobooks on both cards,
+  opened and heard from both (75).
 - THE SIDE-BY-SIDE DAY (spike.md 26): the panels are alike - the card reads
   and writes within a few hundredths. THE WIFI'S PLACE IS ALL: 1.7 MB/s by
   the router; in one bedroom 0.08 to 1.3, by a few metres, the hour, a
@@ -86,8 +91,12 @@ and what the last deliveries left to be seen. Written again at delivery 65
 | 75 sound-memory | link.c: a sound leaves lwIP memory for the rest (38). |
 | 76 index-speed | link.c: a connection its player left open no longer halves an .m4b's index (39). |
 | 77 factory-reset | factory.c, factory.h (new), main.c, setup.c, portal.c, portal_page.html/.h, store.c, card.c, catalog.c, link.c: /factory-reset (40). |
+| 78 android-setup | setup.c, portal.c, portal.h: an Android phone is told of "Sign in to network", not given the second code (41). |
+| 79 wifi-notes | Notes only: wifi-network.md, the limits. |
+| 80 touch | touch.c, touchtest.c, canvas.c (new), both screens, store.c, main.c: /touch (42). |
+| 81 keyboard | keys.c, font_roboto.h, tools/make_font.py (new), canvas.c, touchtest.c: the keyboard, a phone's (43). |
 
-68, 70 and 77 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
+68, 70, 77, 80 and 81 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 
 ## To see on a board, in this order
 

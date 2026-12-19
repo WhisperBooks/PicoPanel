@@ -353,3 +353,18 @@ both panels and plays it. Two things in the ResTouch's log, not the Presto's
 - THE PLAYER TOOK THE INDEX TWICE as it looks: "asked from 505.3" at 15:10:17
   and again 15:10:27, 12.1 MB taken for an index of 6.0. 21 s to the sound where
   once would be some 10. Is it opened twice (asked again while it prepares)?
+
+## 12. A panel that was reset: two of one name (2026-12-19 17:02)
+
+THE OWNER, with the SHIELD's "Private library" (0.0.819): "So which one is
+Presto?" After /factory-reset (PicoPanel 77) a panel is a new BookManager: a new
+id, its nick given again. The list had "Presto - not paired" (heard: the new
+one), "Presto - paired - not on the network" (the old id), and two "PicoPanel -
+paired - not on the network" (ids from before its build 56).
+- NOTHING THERE FORGETS A PAIRING, as read in 815's uMain.pas: choosing a paired
+  row asks again whether it is heard; "Take it off" (Books folders) removes the
+  books, not the token. Wanted: "Forget it" on a row not heard.
+- TWO ROWS OF ONE NAME: something to tell them by - "(old)", when one is heard
+  and the other is not, or the end of its id.
+- "pairing through your account" is said of a panel that takes no tickets, whose
+  own answer says so: it never will. Better its other way: the code.

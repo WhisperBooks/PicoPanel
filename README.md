@@ -18,7 +18,7 @@ where this began.
 | `lib/` | Third-party code, vendored with its licence: `no-OS-FatFS-SD-SDIO-SPI-RPi-Pico` (Carl Kugler's SD driver, without its SDIO half, and ChaN's FatFs - `VENDORED.txt`); `qrcodegen` (Nayuki's QR codes, MIT); `sqlite` (SQLite 3.55.0, public domain - the card's book catalogue, `VENDORED.txt`). |
 | `licenses/` | The licenses of everything in the firmware from elsewhere, for the panel to show one day (since delivery 67): `index.txt` the list, `README.md` how it was made and what is open. NO .uf2 FROM BEFORE DELIVERY 68 IS TO BE GIVEN TO ANYONE: GPL 3 code was in them. |
 | `tools/` | `make_splash.py` (the splash's picture); `make_page.py` (the WiFi setup's page, from its .html); `verify_fill.c` - checks a card filled by the Presto's `/fill` on Windows (notes/spike.md 18; built as `verify_fill.exe`). |
-| `notes/` | `spike.md` - the boards, the questions, the order, the results; `toolchain.md` - VS Code's Pico extension, Thonny and the Debug Probe, on Windows; `code-review.md` - the review of build 50 and what delivery 51 fixed. |
+| `notes/` | `spike.md` - the boards, the questions, the order, the results; `toolchain.md` - VS Code's Pico extension, Thonny and the Debug Probe, on Windows; `code-review.md` - the review of build 50 and what delivery 51 fixed; `wifi-network.md` - which WiFi networks, names and passwords the panel takes, and which not. |
 | `version.h` | The build number: the delivery that last changed the repository. |
 | `wifi.cmake.example` | The WiFi for C builds: copied to `wifi.cmake`, which git ignores. |
 
@@ -95,6 +95,9 @@ panel's screen, and `/factory-reset/NNNN` with it makes the panel a new one:
 its networks, time zone, id, name, nick and pairings erased, the books kept,
 the setup first after. Five seconds are counted down before anything is
 erased. The setup's page has it too.
+`/touch` (since delivery 80, notes/spike.md 42) tries the touch panel out - the
+ResTouch's is calibrated first - with the panel's own keyboard, a phone's
+(since 81, 43); `/touch/stop` ends it.
 
 **The card and the link** (the Presto's since deliveries 12 - 15, the
 ResTouch boards' since 47): `/64/read` times the card alone, `/64/card`

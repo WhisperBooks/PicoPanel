@@ -44,6 +44,9 @@
    from a phone by the panel's own hotspot (setup.h) when none of them can
    be joined; /setup restarts the board into it - notes/spike.md 13.
 
+   THE TOUCH PANEL (delivery 80): /touch tries it out (touchtest.h), /touch/aim
+   calibrates the ResTouch's again, /touch/stop ends it.
+
    THE FACTORY RESET (delivery 77): /factory-reset puts a code on the panel's
    screen, /factory-reset/NNNN with it does it (factory.h); on the setup's
    page too.
@@ -82,6 +85,7 @@
 #if SCREEN_PRESTO || SCREEN_RESTOUCH
 #include "setup.h"
 #include "store.h"
+#include "touchtest.h"
 #endif
 
 /* 1 for the Presto's build (CMakeLists.txt), else 0. */
@@ -649,7 +653,7 @@ static void __attribute__((noinline)) show_status(const char *doing) {
     char lines[SCREEN_LINES][SCREEN_LINE_LEN];
     if (doing != last_doing)             /* the minute's redraw passes it back */
         snprintf(last_doing, sizeof last_doing, "%s", doing);
-    if (!screen_on)
+    if (!screen_on || touchtest_on())    /* the touch test's screen: shown when it is over */
         return;
     int n = build_status(lines, doing);
     if (!screen_show(screen_mode, (const char (*)[SCREEN_LINE_LEN])lines, n))
@@ -667,7 +671,7 @@ static void __attribute__((noinline)) post_status(const char *doing) {
     char lines[SCREEN_LINES][SCREEN_LINE_LEN];
     if (doing != last_doing)             /* the minute's redraw passes it back */
         snprintf(last_doing, sizeof last_doing, "%s", doing);
-    if (!screen_on)
+    if (!screen_on || touchtest_on())    /* the touch test's screen: shown when it is over */
         return;
     int n = build_status(lines, doing);
     if (!screen_post(screen_mode, (const char (*)[SCREEN_LINE_LEN])lines, n)) {
@@ -1058,6 +1062,19 @@ static uint32_t log_from, log_len;
    board from the main loop - between card writes, never in one. Anyone
    on the network may ask it (the test port has no pairing - a spike). */
 
+#if SCREEN
+/* The touch test asked for by /touch, begun by the main loop: the chip is
+   looked for then, which may take a third of a second. */
+static enum {
+    /* None. */
+    TOUCH_NO = 0,
+    /* The test. */
+    TOUCH_TEST,
+    /* The calibration first. */
+    TOUCH_AIM
+} touch_due;
+#endif
+
 /* A restart is asked for. */
 static bool reset_due;
 /* When it happens (time for the answer to go). */
@@ -1347,6 +1364,28 @@ static err_t answer_setup(void) {
     reset_at = make_timeout_time_ms(300);
     return answer_text("200 OK", "restarting into the WiFi's setup - the code to scan is on the panel's screen; "
                                  "/log has what came of it, once the panel is back on a network");
+}
+#endif
+
+#if SCREEN
+/* /touch: the touch panel tried out; /touch/aim: calibrated first;
+   /touch/stop: over (delivery 80; touchtest.h). */
+static err_t __attribute__((noinline)) answer_touch(void) {
+    const char *r = conn.req + 10;       /* after "GET /touch" */
+    if (strncmp(r, "/stop", 5) == 0) {
+        bool was = touchtest_on();
+        touchtest_stop();                /* the main loop shows the status again */
+        return answer_text("200 OK", was ? "the touch test is over" : "no touch test is going");
+    }
+    if (!screen_on)
+        return refuse("the screen did not start");
+#if CARD
+    if (code_on_screen())
+        return refuse("a code is on the screen - try again when it is gone");
+#endif
+    touch_due = strncmp(r, "/aim", 4) == 0 ? TOUCH_AIM : TOUCH_TEST;
+    return answer_text("200 OK", "the touch test is on the panel's screen; what it finds is in /log. /touch/aim "
+                                 "calibrates the ResTouch's again; /touch/stop ends it, and two minutes untouched");
 }
 #endif
 
@@ -1830,6 +1869,7 @@ static void ask_show(ask_t what, const char *words) {
     char text[SCREEN_LINE_LEN];
     snprintf(text, sizeof text, "%s %s", words, ask_code);
 #if SCREEN
+    touchtest_stop();                    /* its code is to be read */
     if (screen_mode == SCREEN_OFF)
         screen_mode = SCREEN_STILL;      /* lit for it, as for a reader's */
 #endif
@@ -1939,6 +1979,7 @@ void factory_restart(void) {
 static void __attribute__((noinline)) do_factory(void) {
     factory_due = false;
     factory_going = true;
+    touchtest_stop();
     const char *why = factory_reset();
     factory_going = false;
     card_changed();
@@ -2001,6 +2042,8 @@ static err_t start_answer(void) {
     if (strncmp(conn.req, "GET /reset", 10) == 0 && strchr(" ?\r\n", conn.req[10]))
         return answer_reset();
 #if SCREEN
+    if (strncmp(conn.req, "GET /touch", 10) == 0 && strchr(" /?\r\n", conn.req[10]))
+        return answer_touch();
     if (strncmp(conn.req, "GET /setup", 10) == 0 && strchr(" ?\r\n", conn.req[10]))
         return answer_setup();
 #endif
@@ -2379,6 +2422,7 @@ static void ap_words(char *out, size_t cap) {
    again: the link was lost while running. ask: the setup first (/setup). */
 static void join_wifi(bool again, bool ask) {
 #if SCREEN
+    touchtest_stop();                    /* the splash and the setup's codes are shown */
     setup_join(again, ask);
 #else
     (void)ask;                           /* no screen, no setup: the built-in network until it is joined */
@@ -2514,6 +2558,7 @@ int main(void) {
     uint32_t link_ok_ms = to_ms_since_boot(get_absolute_time());
     uint32_t link_checked_ms = link_ok_ms;
 #if SCREEN
+    bool touch_was = false;              /* the touch test went on the last time round */
     uint32_t clock_checked_ms = 0;       /* the screen's clock, looked at each second */
     char clock_shown[8] = "";
     uint32_t signal_checked_ms = 0;      /* the signal, read each second */
@@ -2588,6 +2633,29 @@ int main(void) {
             }
         }
 #endif
+#endif
+#if SCREEN
+        /* the touch test (delivery 80): a code to be read off the screen ends
+           it, and the status is shown again when it is over */
+        if (touch_due != TOUCH_NO) {
+            const char *why = touchtest_start(touch_due == TOUCH_AIM);
+            touch_due = TOUCH_NO;
+            if (why)
+                show_status("no touch chip - /log");
+        }
+        if (touch_was || touchtest_on()) {
+#if CARD
+            if (touchtest_on() && code_on_screen())
+                touchtest_stop();
+#endif
+            touchtest_step();
+            touch_was = touchtest_on();
+            if (!touch_was) {
+                if (screen_mode == SCREEN_OFF)
+                    screen_mode = SCREEN_STILL;
+                show_status(last_doing);
+            }
+        }
 #endif
         if (reset_due && time_reached(reset_at)) {   /* /reset: between card writes */
             printf("restarting\n");

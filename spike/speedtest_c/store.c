@@ -36,15 +36,37 @@ typedef struct {
     uint8_t sum[SHA256_BYTES];
 } image_t;
 
+/* The touch panel's calibration, BEHIND the image (delivery 80) so that the
+   image is as it was: firmware from before reads its networks, and this reads
+   theirs (zeros here: no calibration). */
+typedef struct {
+    /* TOUCH_MAGIC. */
+    uint32_t magic;
+    /* The numbers (touch.c). */
+    int32_t map[STORE_TOUCH];
+    /* 1: nothing else was ever kept in this board (store_emptied). */
+    uint32_t alone;
+    /* All before it added up, and TOUCH_MAGIC again. */
+    uint32_t sum;
+} touch_kept_t;
+
+/* The first word of a calibration. */
+#define TOUCH_MAGIC 0x48435554u
+
 /* An image as it is written: whole flash pages. */
 typedef union {
-    /* The image. */
-    image_t image;
+    /* What is in them. */
+    struct {
+        /* The image. */
+        image_t image;
+        /* The calibration. */
+        touch_kept_t touch;
+    };
     /* Its bytes, with the rest of the last page. */
     uint8_t bytes[IMAGE_BYTES];
 } pages_t;
 
-_Static_assert(sizeof(image_t) <= IMAGE_BYTES, "the image is larger than what is written");
+_Static_assert(offsetof(pages_t, touch) + sizeof(touch_kept_t) <= IMAGE_BYTES, "more than what is written");
 
 /* What is in memory. */
 static pages_t kept;
@@ -166,6 +188,47 @@ bool store_save(bool wipe) {
     return true;
 }
 
+/* ---- the calibration ------------------------------------------------------- */
+
+/* A calibration's sum. */
+static uint32_t touch_sum(void) {
+    uint32_t sum = TOUCH_MAGIC + kept.touch.alone;
+    for (int i = 0; i < STORE_TOUCH; i++)
+        sum += (uint32_t)kept.touch.map[i];
+    return sum;
+}
+
+/* A calibration is kept. */
+static bool touch_good(void) {
+    return kept.touch.magic == TOUCH_MAGIC && kept.touch.sum == touch_sum();
+}
+
+/* Something of the owner's is kept, or was and is taken out: the board is no
+   longer one with a calibration alone. */
+static void touch_not_alone(void) {
+    if (touch_good() && kept.touch.alone) {
+        kept.touch.alone = 0;
+        kept.touch.sum = touch_sum();
+    }
+}
+
+/* The calibration (store.h). */
+bool store_touch(int32_t map[STORE_TOUCH]) {
+    if (!touch_good())
+        return false;
+    memcpy(map, kept.touch.map, sizeof kept.touch.map);
+    return true;
+}
+
+/* Sets it (store.h). */
+void store_set_touch(const int32_t map[STORE_TOUCH]) {
+    bool alone = sector_now < 0 || (touch_good() && kept.touch.alone);
+    memcpy(kept.touch.map, map, sizeof kept.touch.map);
+    kept.touch.magic = TOUCH_MAGIC;
+    kept.touch.alone = alone && store_count() == 0;
+    kept.touch.sum = touch_sum();
+}
+
 /* ---- the networks and the zone -------------------------------------------- */
 
 /* How many are kept (store.h): they stand without gaps. */
@@ -178,12 +241,13 @@ int store_count(void) {
 
 /* Emptied (store.h): an image is there, and no network in it. */
 bool store_emptied(void) {
-    return sector_now >= 0 && store_count() == 0;
+    return sector_now >= 0 && store_count() == 0 && !(touch_good() && kept.touch.alone);
 }
 
 /* Everything out, in memory (store.h); the count of saves goes on, so that
    the sector written next is the newer. */
 void store_clear(void) {
+    touch_not_alone();
     memset(kept.image.nets, 0, sizeof kept.image.nets);
     memset(kept.image.zone, 0, sizeof kept.image.zone);
 }
@@ -216,6 +280,7 @@ void store_add(const char *ssid, const char *pass, bool typed) {
     net.typed = typed ? 1 : 0;
     if (!net.ssid[0])
         return;
+    touch_not_alone();
     store_forget(net.ssid);
     memmove(&kept.image.nets[1], &kept.image.nets[0], (STORE_NETS - 1) * sizeof net);
     kept.image.nets[0] = net;
