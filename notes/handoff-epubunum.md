@@ -2,6 +2,9 @@
 
 Written in PicoPanel's session, which cannot change epubunum: to be
 taken over there (its own notes, its own words), then this file may go.
+SECTIONS 0 - 9 ARE IN EPUBUNUM'S ZIP 809 (2026-12-19) as its
+notes/picopanel.md: a new section here must be carried there too - until
+809 nothing of this file had reached that repository.
 Nothing here is decided for epubunum. What was seen with the SHIELD's
 reader against PicoPanel (build 32, link 2), from PicoPanel's /log and
 what the owner saw on the SHIELD (PicoPanel's notes/spike.md 16).
@@ -238,3 +241,44 @@ right:
   know one book on two of them (a hash of the file, the EPUB's own
   identifier), PicoPanel can give it - a hash costs it some six minutes
   of card reading for an 800 MB book, once, kept in its catalogue.
+
+## 9. The Android reader frozen, then closed, while a streamed book's sound is opened (2026-12-19 01:29)
+
+SEEN: the SHIELD's reader 0.0.808 (its log says "140a591": built with zip
+808 in before that was committed - the code is 3d47395's), Order of the
+Phoenix (798 MB) streamed from a PicoPanel (build 68) at a weak signal
+(-71 dBm, some 0.3 MB/s). Play pressed: the window dead, then the reader gone.
+
+ANDROID'S OWN RECORD (adb shell dumpsys dropbox --print data_app_anr, 01:29:55):
+"Input dispatching timed out ... is not responding. Waited 5000ms for
+KeyEvent". The main thread, at 01:29:51:
+
+    android::MediaPlayer::prepare()
+    android.media.MediaPlayer.prepare
+    com.embarcadero.rtl.ProxyInterface.dispatchToNative
+
+THE CAUSE, read in the source: TfrmMain.OpenClipAudio (uMain.pas) calls
+FPlayer.OpenUrl in the window's thread; TAndroidReaderPlayer.Open
+(uPlayerAndroid.pas) calls setDataSource and then prepare, which returns only
+when the player has read enough of the audio OVER THE NETWORK. The reader's
+log: "clip 0: opening its audio" at 01:29:27.729, nothing more from that
+thread after .28.405. Any slow server does this, not PicoPanel alone; with the
+book on the device (OpenPart) prepare reads a file and is quick. Zip 321 met
+the same close by Android for a copy made in that thread.
+
+TO DO THERE:
+1. prepareAsync with its listener (or the open in a thread), the window
+   saying "opening the sound ..." with a way to cancel; getDuration, the seek
+   and start only once it is prepared; an error or too long a wait said.
+   The iOS player does it so already (uPlayerIOS.pas: StartAt keeps the
+   place in FPendingFrom until Ready, Watch starts it) - read in the code.
+2. THE COPY (StreamCacheBook) begins 10 s after the sound is asked for, not
+   after it plays: here it took the network while prepare was still waiting.
+   Begun when the sound has started, it is "the sound first" as meant.
+3. That copy had first dropped another book's copy (1000 MB) to make room,
+   and then failed after 4 MB: room made when the new one is in, or nearly?
+4. Its "Read timed out" came 13.5 s after it began, with a 60 s timeout set
+   (TLinkClient) and bytes still being acknowledged each second on PicoPanel's
+   side - and one second after Android's dump of all threads. LIKELY, NOT
+   PROVED: the dump's signals broke the select, and Indy took that for a
+   timeout. If so it is a result of the freeze, not a cause.

@@ -1,4 +1,4 @@
-# Handover - 2026-12-19, delivery 68 (written at 66; brought up to date)
+# Handover - 2026-12-19, delivery 69 (written at 66; brought up to date)
 
 For a session starting cold. Read README.md, CLAUDE.md (its rules; its
 "Where things stand" and delivery log have every step's why), then
@@ -21,19 +21,25 @@ and what the last deliveries left to be seen. Written again at delivery 65
    with the ResTouch's address. Some 2 minutes a run there, 50 in all. It
    is the test that says what 100 ms is worth where much is lost; the good
    place is done (the Presto: the silence halved, 5% of speed not shown).
-3. THE WIFI SET FROM A PHONE IS MADE (68; spike.md 32) AND UNSEEN ON A
+3. THE WIFI SET FROM A PHONE IS MADE (68; spike.md 32): 68 starts, joins
+   and serves books on the Presto (01:27); /SETUP ITSELF IS UNSEEN ON A
    BOARD: 32's eight steps on the Presto, with his iPad and Pixel 10a. NOT on
-   the ResTouch before its fill is done (1). NEXT: 69, /factory-reset
+   the ResTouch before its fill is done (1). NEXT: 70, /factory-reset
    (spike.md 13), with his "Resetting" message, 5 seconds counted down, then a
    blank screen.
-4. WHEN IT SUITS, "To see on a board", below: of 60 - 63 only the start, the
+4. THE SHIELD'S READER FROZE on Play of a streamed book (01:29) and Android
+   closed it: the reader's fault (handoff-epubunum.md 9; in Epubunum's zip
+   809 with all of that file - the owner 01:43: "I'll get a session to fix
+   epubunum in the AM"). 69 puts the sound before a copy and says in /log
+   what each sound got: spike.md 33, "To see".
+5. WHEN IT SUITS, "To see on a board", below: of 60 - 63 only the start, the
    signal line and the panel's line have been seen.
 
 ## Where things stand, in one screen
 
-- GITHUB'S HEAD WAS 66 (a55624a, 2026-12-19 00:03, the owner's). 67 and 68
-  go on top of it, in order; look again before starting.
-- THE PRESTO RUNS 64 (63 from 22:30), THE RESTOUCH 59.
+- GITHUB'S HEAD WAS 68 (e6ad65b, 2026-12-19 01:19, the owner's): the same as
+  68 here, file for file. 69 goes on top; look again before starting.
+- THE PRESTO RUNS 68 (its /log of 01:32), THE RESTOUCH 59.
 - THE SIDE-BY-SIDE DAY (spike.md 26): the panels are alike - the card reads
   and writes within a few hundredths. THE WIFI'S PLACE IS ALL: 1.7 MB/s by
   the router; in one bedroom 0.08 to 1.3, by a few metres, the hour, a
@@ -50,7 +56,8 @@ and what the last deliveries left to be seen. Written again at delivery 65
 - EVERY PAIRING MADE BEFORE BUILD 56 IS UNDER THE OLD NAME "PicoPanel":
   each reader pairs again with a panel once it runs 56 or later (the
   owner 09:06: "breaking pairings isn't an issue at this stage").
-- FOR EPUBUNUM'S SESSION: notes/handoff-epubunum.md 5 - 8. The owner
+- FOR EPUBUNUM'S SESSION: notes/handoff-epubunum.md, all of it in that
+  repository since its zip 809 (notes/picopanel.md). The owner
   means to work on the reader's library store next ("it should be
   possible to find out which server(s) had a book as there may be
   multiple copies").
@@ -69,6 +76,7 @@ and what the last deliveries left to be seen. Written again at delivery 65
 | 66 setup-plan | Notes only: 13's plan - the WiFi from a phone, /factory-reset. |
 | 67 licenses | licenses/: what the firmware holds from elsewhere. |
 | 68 wifi-setup | The WiFi from a phone (32); the SD driver's GPL 3 half out. |
+| 69 sound-first | link.c, link.h: a copy gives way to a player's sound; a sound's lines in /log (33). |
 
 68 alone has CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 
@@ -270,7 +278,7 @@ empty-file test in seven steps as the pattern).
   passed, then the book asked from 0 four times while it was being
   sent - handoff-epubunum.md 5; since 49 /log says why a call fails.
 - /factory-reset (the WiFi set from a phone is made - 32): the next
-  thing (spike.md 13 - numbered delivery 69; his answers of 2026-12-19 in it).
+  thing (spike.md 13 - numbered delivery 70; his answers of 2026-12-19 in it).
 - NO .uf2 FROM BEFORE 68 TO BE GIVEN TO ANYONE: GPL 3 code in them (licenses/
   README.md). GitHub's history has those files too.
 - A panel's id travels with its card: two panels given copies of one

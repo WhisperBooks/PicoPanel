@@ -2576,7 +2576,8 @@ reader shows a book and is silent.
   Plus 2 W, four on the Pico 2 W. More listeners is memory: 3 KB a
   connection, most of it the request's room, and lwIP's 48 KB heap.
 - WHAT IT COSTS A BOOK BEING SENT beside it is not known: small at a
-  sound's rate, more while a player fills its buffer at the start.
+  sound's rate, more while a player fills its buffer at the start. (THE
+  OTHER WAY ROUND, what a book cost the sound, was the trouble: 33.)
 - TO SEE ON A BOARD: the LG TV (or any reader streaming) plays; how long
   till the first sound, and after a seek near the end of a big book; paused
   five minutes, then on; two readers playing and a third downloading -
@@ -2717,7 +2718,7 @@ place (the ResTouch's, 0.14 - 0.16).
 
 ## 32. The WiFi set from a phone (delivery 68)
 
-13's plan, made. /factory-reset is 69's.
+13's plan, made. /factory-reset is 70's.
 
 JOINING (setup.c): a scan, then the known networks it saw, the strongest
 first; then those whose names were typed (perhaps hidden); last the one of
@@ -2769,6 +2770,14 @@ undefined-behaviour checks on:
 NOT SEEN: the radio (the hotspot and a scan or a join at once), the flash
 written with core 1 standing still, the Presto dark and lit again, any phone.
 
+### Seen on the Presto, 2026-12-19 01:27 - 01:32 (its /log and /grab)
+
+Build 68 starts and joins ("0 networks kept", "joined with network 0 of those
+known"), the card mounted by the driver without the SDIO half, 2.24 MB/s from
+it while a book was sent; a book's blocks to the SHIELD at 0.56 - 0.99 MB/s.
+The start's scan took half a second and saw ONE network: whether the setup's
+page lists them all is to be looked at. /setup not tried yet.
+
 ### To see on the Presto, in this order
 
 $p is the panel's address, "http://...:8000". THE WAY BACK at any point:
@@ -2789,3 +2798,56 @@ power off and on - the known networks and the built-in one are tried.
    screen say "Password refused" (or "Connection failed") -, then the right.
 7. /setup once more and nobody there: after ten minutes back on the WiFi.
 8. LAST, build 68 loaded again over itself: /log still says 1 kept.
+
+## 33. The sound first (delivery 69)
+
+THE SHIELD'S READER, 2026-12-19 01:29, build 68 at -71 dBm: Play pressed, the
+reader frozen, then closed by Android ("Crashed reader"). The fault is the
+reader's (handoff-epubunum.md 9: it opens a streamed sound in its window's
+thread). But two things of the panel's made it worse, or could not be seen:
+
+- A COPY TOOK TWO THIRDS OF THE AIR. The reader copies the whole book into its
+  cache beside the sound. A book may have 16 segments on the way, a sound 8:
+  on a slow link each got its share of that.
+- /log said only that a sound was asked for - not whether any of it came.
+
+NOW (link.c):
+
+- WHILE A PLAYER WAITS for its sound, a whole book has one segment on the way
+  and crawls: not stopped, so its reader does not give it up. A player waits
+  when its TCP window is open - half the widest it was, 8 segments at most.
+  One that has enough, or stands paused, lets its window shut, and the book
+  goes on at full speed until it opens. A player that went away without a word
+  is not waited for after 3 s.
+- NOT HELD BACK: a block of a book (/book with a length) - the text being read
+  comes that way. So the reader's preparing of other books, by blocks too,
+  still takes its share.
+- IN /log, A SOUND'S LINES: asked for (once, its seeks are counted); "has
+  enough for now" with the KB, the seconds and how soon the first came - or
+  "STILL WAITS" after 5, 15, 30 and 60 s; and, 10 s after nobody asks for it
+  any more, "over": KB taken, the time waited for them, how often it was
+  asked, the longest wait, the card's longest read. A book's end says how long
+  it was held back.
+
+SEEN ON THE PC - link.c as it is, with the SDK's lwIP and lwipopts.h on a TAP
+device, the card made up, the radio one queue at a set speed that loses
+packets; gcc's address and undefined-behaviour checks on. The time to a
+sound's first megabyte:
+
+      | The link          | alone  | with a copy, 68 | with a copy, 69 |
+      | 320 KB/s, 1% lost | 3.6 s  | 8.5 s           | 4.1 s           |
+      | 150 KB/s, 3% lost | 8.5 s  | 16.3 s          | 10.2 s          |
+      | 960 KB/s, .5% lost| 1.2 s  | 2.7 s           | 1.6 s           |
+
+One run each. Also: a player paused, the copy at 267 KB/s of its 293; playing
+at 64 KB/s for 10 s beside it, never late; seeks; a short sound to its end;
+two readers; a player that vanished, the copy back at full speed after 3 s;
+60 s of seven callers asking, seeking and breaking off at random - the sound
+and the copy right after it, no file left open. Every byte compared.
+
+NOT SEEN: a board. A real radio shares the air otherwise than one queue does.
+
+TO SEE (the Presto where it was at 01:29, $p its address): a book the SHIELD
+holds no copy of, streamed, Play; then `curl.exe $p/log`. THE READER MAY STILL
+FREEZE until it is mended. What counts: "has enough for now", after how long -
+or "STILL WAITS" and how many KB.

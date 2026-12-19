@@ -426,7 +426,7 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
 3. THE NEXT THING TO BE MADE (the owner 2026-12-18 23:53), with
    /factory-reset (23:55): the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13, its plan; MADE in delivery 68 - 32; /factory-reset is 69's); the signal meter (bars by
+   phone (notes/spike.md 13, its plan; MADE in delivery 68 - 32; /factory-reset is 70's); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -1821,4 +1821,21 @@ src/sd_driver/rp2040_sdio.pio.h (a zip deletes nothing).
   the PC - spike.md 32's list.
 - NOT SEEN: any of it on a board, a phone or a tablet.
 
-Last number used: 68
+Delivery 69 (on top of 68): A PLAYER'S SOUND BEFORE A COPY OF THE BOOK; WHAT
+EACH SOUND GOT, IN /log. Files: spike/speedtest_c/link.c, link.h;
+notes/spike.md (29, 32: seen on the Presto; 33 new), notes/handover.md,
+notes/handoff-epubunum.md (9 new; all of it in Epubunum's zip 809),
+README.md, CLAUDE.md, version.h (69). No CMakeLists.txt.
+- WHY (the owner 2026-12-19 01:32 - 01:43): "Crashed reader" - the SHIELD's,
+  closed by Android while it waited for a streamed sound; then "do 69 - I'll
+  get a session to fix epubunum in the AM".
+- NOW: spike.md 33. /factory-reset is 70's.
+- ASKED AND TAKEN BACK (01:44, 01:50): the panel's name in place of
+  "speedtest" in the screen's title - "it's already shown (bad
+  positioning)". The title is as it was.
+- SEEN HERE: the three firmwares built, -Wall -Wextra, no warnings; some 4.5
+  KB of flash and 0.5 KB of SRAM more; core 0's deepest stack as 68's. link.c
+  as it is run on the PC, 68's and this: 33's table.
+- NOT SEEN: a board, a real player.
+
+Last number used: 69

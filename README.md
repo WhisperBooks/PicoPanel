@@ -107,7 +107,8 @@ with no card in: they are kept on it. A reader that cannot listen (an LG
 TV's) pairs itself: it asks, the code is on the PANEL'S screen and typed
 on the reader (since delivery 60, notes/spike.md 27) - and
 plays its sound by `/slice` (since delivery 62, notes/spike.md 29: three
-listeners at a time, beside a book being sent). `/down` makes the panel ignore the readers while it is
+listeners at a time, ahead of a book being sent, which crawls while a player
+waits; what each sound got is in `/log` - since delivery 69, 33). `/down` makes the panel ignore the readers while it is
 tested - the rest of port 8000 goes on -, `/up` or a restart ends it. The
 screen always says which panel it is and how many books its card has. On the ResTouch the
 card shares the LCD's SPI bus (notes/spike.md 20).
