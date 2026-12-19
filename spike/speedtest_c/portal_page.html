@@ -22,6 +22,7 @@ input[type=text],input[type=password]{width:100%;height:48px;padding:0 12px;bord
 .tick input{width:22px;height:22px;margin:0}
 .go{width:100%;min-height:52px;margin-top:18px;border:0;border-radius:8px;background:#ffbe28;color:#101d38;font:inherit;font-weight:700}
 .go:disabled{opacity:.55}
+.risk{background:#b3263a;color:#fff}
 .link{min-height:44px;padding:0 4px;border:0;background:none;color:#ffbe28;font:inherit;text-decoration:underline}
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
 #say{margin:16px 0 0;padding:12px;border-radius:8px;background:#26396a}
@@ -45,12 +46,17 @@ input[type=text],input[type=password]{width:100%;height:48px;padding:0 12px;bord
 <button class="go" id="go">Join</button>
 </form>
 <div id="old" hidden><h2>Networks it knows</h2><div id="olds"></div></div>
+<div id="new"><h2>Start again as new</h2>
+<button type="button" class="link" id="wipe">Factory reset</button>
+<div id="sure" hidden><p>This erases the networks the panel knows, its name, and its pairings: every reader has to be paired again. The books stay on the card.</p>
+<button type="button" class="go risk" id="yes">Erase and restart</button>
+<button type="button" class="link" id="no">Keep everything</button></div></div>
 <p class="dim" style="margin-top:22px">PicoPanel works on 2.4 GHz WiFi only. <span id="zone"></span></p>
 </main>
 <script>
 "use strict";
 var $ = function (id) { return document.getElementById(id); };
-var chosen = null, typing = false, joining = false, lost = 0;
+var chosen = null, typing = false, joining = false, wiping = false, lost = 0;
 
 function hex(text) {
   return Array.from(new TextEncoder().encode(text), function (b) { return (b + 256).toString(16).slice(1); }).join("");
@@ -182,18 +188,24 @@ function nets() {
 function watch() {
   ask("/state", undefined, 2500).then(function (j) {
     lost = 0;
-    if (j.state === 1) return setTimeout(watch, 1500);
+    if (j.state === 1 || j.state === 4) return setTimeout(watch, 1500);
     joining = false;
     if (j.state === 2) {
-      $("form").hidden = $("old").hidden = true;
+      $("form").hidden = $("old").hidden = $("new").hidden = true;
       say("Joined. The panel is on your WiFi, at " + j.text + ". You can close this page: the panel's own WiFi ends now.", "good");
       return;
     }
     $("go").disabled = false;
+    if (j.state === 5) {
+      wiping = $("form").hidden = $("new").hidden = false;
+      $("old").hidden = !$("olds").children.length;
+      say("Not reset: " + j.text + ".", "bad");
+    }
     if (j.state === 3) say(j.text + ". Check the password, or choose another network.", "bad");
   }, function () {
     /* most likely joined, its own WiFi ended; asked on all the same: after a
        wrong password it comes back */
+    if (wiping) return ++lost < 8 ? setTimeout(watch, 1000) : undefined;
     if (++lost === 3) say("The panel's own WiFi has gone, as it does once it has joined yours. Its screen says whether it did. If so, close this page.", "");
     if (lost < 25) return setTimeout(watch, 1000);
     joining = false;
@@ -210,6 +222,23 @@ $("other").onclick = function () {
   Array.from(document.querySelectorAll(".net")).forEach(function (b) { b.setAttribute("aria-pressed", false); });
   $("named").hidden = $("locked").hidden = false;
   $("name").focus();
+};
+$("wipe").onclick = $("no").onclick = function () {
+  $("sure").hidden = !$("sure").hidden;
+  $("wipe").hidden = !$("sure").hidden;
+  (this === $("no") ? $("wipe") : $("yes")).focus();
+};
+$("yes").onclick = function () {
+  $("yes").disabled = true;
+  ask("/factory-reset", "").then(function () {
+    wiping = true;
+    lost = 0;
+    $("yes").disabled = false;
+    $("form").hidden = $("old").hidden = $("new").hidden = true;
+    say("Resetting. The panel counts down on its screen and restarts; then its screen shows a new code to scan. You can close this page.", "");
+    scrollTo(0, 0);
+    setTimeout(watch, 2000);
+  }, function (x) { $("yes").disabled = false; oops(x); scrollTo(0, 0); });
 };
 $("show").onchange = function () { $("pass").type = $("show").checked ? "text" : "password"; };
 $("form").onsubmit = function (e) {

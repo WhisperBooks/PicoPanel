@@ -176,6 +176,18 @@ int store_count(void) {
     return n;
 }
 
+/* Emptied (store.h): an image is there, and no network in it. */
+bool store_emptied(void) {
+    return sector_now >= 0 && store_count() == 0;
+}
+
+/* Everything out, in memory (store.h); the count of saves goes on, so that
+   the sector written next is the newer. */
+void store_clear(void) {
+    memset(kept.image.nets, 0, sizeof kept.image.nets);
+    memset(kept.image.zone, 0, sizeof kept.image.zone);
+}
+
 /* Network i (store.h). */
 const store_net_t *store_net(int i) {
     return &kept.image.nets[i];

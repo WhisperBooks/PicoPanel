@@ -390,14 +390,15 @@ static bool damaged(int r) {
 }
 
 /* The catalogue's files deleted (it is made again - not listed until a
-   scan has filled it). */
-static void delete_files(void) {
+   scan has filled it). False when the catalogue is still there. */
+static bool delete_files(void) {
     remade = true;
     failed = 0;                          /* what failed is gone with them */
     card_lock();
     f_unlink(CAT_JOURNAL);
-    f_unlink(CAT_FILE);
+    FRESULT r = f_unlink(CAT_FILE);
     card_unlock();
+    return r == FR_OK || r == FR_NO_FILE;
 }
 
 /* The scan dropped but the catalogue kept open (delivery 47): its
@@ -441,6 +442,14 @@ static void forget(void) {
 void catalog_close(void) {
     close_it();
     forget();
+}
+
+/* Closes and deletes it (catalog.h). */
+bool catalog_erase(void) {
+    close_it();
+    bool gone = delete_files();
+    forget();
+    return gone;
 }
 
 /* Opens the catalogue and starts its scan (catalog_open, and again after

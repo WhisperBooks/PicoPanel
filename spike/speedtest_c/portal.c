@@ -18,6 +18,7 @@
 
 #include "portal.h"
 #include "clock.h"
+#include "factory.h"
 #include "portal_page.h"
 #include "version.h"
 
@@ -120,6 +121,8 @@ typedef struct {
     portal_join_t join;
     /* A scan is asked for. */
     bool scan_due;
+    /* The factory reset is asked for (delivery 77). */
+    bool reset_due;
     /* A network is to be forgotten ("" : none). */
     char forget[STORE_SSID_LEN];
     /* Times an address was given. */
@@ -551,6 +554,8 @@ static err_t http_join(http_t *c) {
     portal_join_t *j = &P->join;
     if (P->state == PORTAL_JOINING || P->state == PORTAL_JOINED || P->join_due)
         return http_no(c, "409 Conflict", "The panel is joining a network already");
+    if (P->state == PORTAL_RESETTING)
+        return http_no(c, "409 Conflict", "The panel is being reset");
     memset(j, 0, sizeof *j);
     if (!form_hex("ssid", j->ssid, sizeof j->ssid) || !j->ssid[0])
         return http_no(c, "400 Bad Request", "Choose a network first");
@@ -604,6 +609,20 @@ static err_t http_form(http_t *c) {
             return http_no(c, "409 Conflict", "Not now - try again in a moment");
         memcpy(P->forget, ssid, sizeof ssid);
         err = http_json(c, "200 OK", snprintf(P->answer, sizeof P->answer, "{}"));
+    } else if (strcmp(c->path, "/factory-reset") == 0) {
+        /* no code asked: who is on the hotspot read its password off the
+           panel's screen (delivery 77) */
+        const char *why = P->state == PORTAL_JOINING || P->state == PORTAL_JOINED || P->join_due
+                              ? "Not now - try again in a moment"
+                          : P->state == PORTAL_RESETTING ? "The panel is being reset" : factory_refused();
+        if (why) {
+            err = http_no(c, "409 Conflict", why);
+        } else {
+            P->reset_due = true;
+            P->state = PORTAL_RESETTING;
+            P->text[0] = '\0';
+            err = http_json(c, "200 OK", snprintf(P->answer, sizeof P->answer, "{}"));
+        }
     } else {
         err = http_no(c, "404 Not Found", "Nothing here");
     }
@@ -888,6 +907,14 @@ bool portal_take_forget(char *ssid) {
         return false;
     memcpy(ssid, P->forget, sizeof P->forget);
     P->forget[0] = '\0';
+    return true;
+}
+
+/* The factory reset (portal.h). */
+bool portal_take_reset(void) {
+    if (P == NULL || !P->reset_due)
+        return false;
+    P->reset_due = false;
     return true;
 }
 

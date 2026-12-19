@@ -1,4 +1,4 @@
-# Handover - 2026-12-19, delivery 76 (written at 66; brought up to date)
+# Handover - 2026-12-19, delivery 77 (written at 66; brought up to date)
 
 For a session starting cold. Read README.md, CLAUDE.md (its rules; its
 "Where things stand" and delivery log have every step's why), then
@@ -20,9 +20,9 @@ and what the last deliveries left to be seen. Written again at delivery 65
    71 (spike.md 35). The iPad on the Presto (13:20, build 71): it joined, but
    its page came only through Settings - 72 makes the setup two plain steps
    (36, "TO SEE": does the second code open the page on the iPad?). The rest
-   of 32's eight steps: not yet. NEXT: 77, /factory-reset
-   (spike.md 13), with his "Resetting" message, 5 seconds counted down, then a
-   blank screen.
+   of 32's eight steps: not yet. /factory-reset IS MADE (77; 40): no
+   board has run it; its "To see" begins with two tries that erase nothing.
+   ASK BEFORE THE FIRST REAL ONE.
 4. THE SHIELD'S READER FROZE on Play of a streamed book (01:29) and Android
    closed it: the reader's fault (handoff-epubunum.md 9; in Epubunum's zip
    809 with all of that file - the owner 01:43: "I'll get a session to fix
@@ -85,8 +85,9 @@ and what the last deliveries left to be seen. Written again at delivery 65
 | 74 m4a | catalog.c: .m4a too; what epubunum needs to play one from a panel (handoff-epubunum.md 11). |
 | 75 sound-memory | link.c: a sound leaves lwIP memory for the rest (38). |
 | 76 index-speed | link.c: a connection its player left open no longer halves an .m4b's index (39). |
+| 77 factory-reset | factory.c, factory.h (new), main.c, setup.c, portal.c, portal_page.html/.h, store.c, card.c, catalog.c, link.c: /factory-reset (40). |
 
-68 and 70 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
+68, 70 and 77 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 
 ## To see on a board, in this order
 
@@ -285,8 +286,7 @@ empty-file test in seven steps as the pattern).
 - The SHIELD's /slice refused 401 "not paired" while its /book calls
   passed, then the book asked from 0 four times while it was being
   sent - handoff-epubunum.md 5; since 49 /log says why a call fails.
-- /factory-reset (the WiFi set from a phone is made - 32): the next
-  thing (spike.md 13 - numbered delivery 77; his answers of 2026-12-19 in it).
+- A panel to be given away: a build without wifi.cmake's network (spike.md 40).
 - NO .uf2 FROM BEFORE 68 TO BE GIVEN TO ANYONE: GPL 3 code in them (licenses/
   README.md). GitHub's history has those files too.
 - A panel's id travels with its card: two panels given copies of one

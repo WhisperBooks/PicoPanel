@@ -427,7 +427,7 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
 3. THE NEXT THING TO BE MADE (the owner 2026-12-18 23:53), with
    /factory-reset (23:55): the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13, its plan; MADE in delivery 68 - 32; /factory-reset is 77's); the signal meter (bars by
+   phone (notes/spike.md 13, its plan; MADE in delivery 68 - 32; /factory-reset in 77 - 40); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -1929,9 +1929,21 @@ notes/handoff-epubunum.md (10, 11), CLAUDE.md, version.h (76). No
 CMakeLists.txt.
 - WHY (the owner's logs of 15:10 and 15:16): 13 and 21 s to the first sound,
   the index at half the speed of a copy.
-- NOW: spike.md 39. /factory-reset is 77's.
+- NOW: spike.md 39.
 - SEEN HERE: the fault made on the PC with 75 and gone with this; all the
   link's tests again; the three firmwares built, -Wall -Wextra, no warnings.
 - NOT SEEN: a board.
 
-Last number used: 76
+Delivery 77 (on top of 76): /FACTORY-RESET. Files: spike/speedtest_c/
+factory.c, factory.h (new), main.c, setup.c, setup.h, portal.c, portal.h,
+portal_page.html, portal_page.h, store.c, store.h, card.c, card.h, catalog.c,
+catalog.h, link.c, link.h, CMakeLists.txt; notes/spike.md (40 new),
+notes/handover.md, README.md, CLAUDE.md, version.h (77).
+- WHY: the owner 2026-12-18 23:55, his answers 00:23 (spike.md 13); "go ahead"
+  2026-12-19 15:25.
+- NOW: spike.md 40.
+- SEEN HERE: the page, the codes, the erasing on the PC (40); the three
+  firmwares built, -Wall -Wextra, no warnings.
+- NOT SEEN: a board. ASK BEFORE THE FIRST REAL RESET: it erases the pairings.
+
+Last number used: 77

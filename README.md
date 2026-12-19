@@ -90,6 +90,11 @@ the time zone; the strongest seen is joined. When none can be - or at
 joins it; the page that opens on the phone takes the network and its
 password. `wifi.cmake`'s network is still built in, the last to be tried.
 Switched off and on, a panel in the setup tries its networks first again.
+`/factory-reset` (since delivery 77, notes/spike.md 40) puts a code on the
+panel's screen, and `/factory-reset/NNNN` with it makes the panel a new one:
+its networks, time zone, id, name, nick and pairings erased, the books kept,
+the setup first after. Five seconds are counted down before anything is
+erased. The setup's page has it too.
 
 **The card and the link** (the Presto's since deliveries 12 - 15, the
 ResTouch boards' since 47): `/64/read` times the card alone, `/64/card`

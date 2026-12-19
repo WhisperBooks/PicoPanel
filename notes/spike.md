@@ -2739,7 +2739,7 @@ SETTLED, no more runs.
 
 ## 32. The WiFi set from a phone (delivery 68)
 
-13's plan, made. /factory-reset is 77's.
+13's plan, made. /factory-reset: 40.
 
 JOINING (setup.c): a scan, then the known networks it saw, the strongest
 first; then those whose names were typed (perhaps hidden); last the one of
@@ -3159,3 +3159,58 @@ SEEN ON THE PC (33's bench, 35's slowed link), 6 MB from the end:
 33's - 35's and 38's tests again: bytes right, no fault.
 
 NOT SEEN: a board. TO SEE: "still takes all that comes after 5 s" nearer 1 MB/s.
+
+## 40. /factory-reset (delivery 77; the plan: 13)
+
+    curl.exe -s http://PANEL:8000/factory-reset          a code on the panel's screen
+    curl.exe -s http://PANEL:8000/factory-reset/NNNN     within 60 s: does it
+
+and "Factory reset" at the end of the setup's page, for a panel on no network:
+no code there, who is on the hotspot read its password off the screen.
+
+IN THIS ORDER (factory.c): the readers told goodbye, nothing of theirs open;
+"RESETTING in 5 seconds" counted down, NOTHING ERASED UNTIL IT IS OVER - the plug
+pulled stops it; the card looked at; picopanel-link.txt erased (id, name, nick,
+pairings), then the catalogue; the screen dark; both sectors of the flash
+(networks, time zone); the restart.
+- THE CARD FIRST: taken out or refusing, the reset STOPS with the networks as
+  they were, says why on the screen and the page, and the link goes on (the
+  settings written back from memory when they are gone).
+- picopanel-link.txt.new TOO, AND BEFORE IT: a write cut short leaves one, and
+  card_read_text takes it - the old id and pairings would have come back.
+- THE SETUP FIRST after it, A POWER CUT OR NOT: not by the restart's note alone
+  but by the flash, "something was kept once and no network is now"
+  (store_emptied). Ten minutes with no phone, then the built-in network. So
+  too when the last network was forgotten on the page; not on a board nothing
+  was ever kept in.
+- A code of /format's does not do a reset, nor the other way; one try each.
+- 409: no card, a book being sent, the card filled or about to be formatted.
+
+NOT GONE: the books; the firmware with wifi.cmake's network IN IT (a panel to be
+given away needs a build without); /log until the plug is pulled (it has the
+readers' names and the books'); older copies of picopanel-link.txt in the card's
+free space - each save leaves the one before there. Their pairings open nothing
+on the panel, whose id is new; only writing the whole card takes them away.
+
+SEEN ON THE PC: the setup's page in Chromium over setup.c, portal.c, store.c and
+factory.c as they are: the reset; no card, busy, a card that refuses, one
+changed in the countdown - stopped, the networks still there; nothing of the
+networks in either sector after; the next start in the setup with the built-in
+network in reach, a network set there joined at the start after. A second press
+in the countdown was kept for later - a stopped reset would have begun again;
+refused now. card.c's erasing over the real FatFs (FAT32 in memory): gone, the
+.new too; the power cut at each of its 13 writes: the settings there or not,
+never an older .new, the book beside them whole. main.c's codes: one try, 60 s,
+not for the other. 32's and 34's tests again.
+
+NOT SEEN: a board - so the screen, the link's goodbye, the restart.
+
+TO SEE, NOTHING ERASED (the first try):
+1. /factory-reset, then /factory-reset/0000: refused (403).
+2. /factory-reset, the right code, THE PLUG PULLED at 3: it starts as it was,
+   its networks, name and pairings there.
+THEN, WHEN THE OWNER SAYS SO (picopanel-link.txt copied off the card first: put
+back, the id and the pairings are as before):
+3. The right code, left alone: 5 to 1, dark, the setup's first code. /log, once
+   it is on the network again: "restarted after a FACTORY RESET".
+4. The reader: the old panel away, a new one with another name, to be paired.

@@ -14,6 +14,9 @@
    While no phone is there the known networks are still looked for - a router
    that was only restarting is joined without anyone's doing.
 
+   THE FACTORY RESET is on the page too (factory.h): a panel on no network has
+   no other place to ask it.
+
    A network's name and its password are never printed. */
 
 #ifndef SETUP_H
@@ -41,6 +44,10 @@ void setup_tick(void);
 
 /* main.c's: a line of text printed and shown under the splash. */
 void setup_status(const char *text);
+
+/* main.c's: the factory reset asked for on the page (delivery 77). Comes back
+   only when it stopped: why. */
+const char *setup_factory_reset(void);
 
 /* main.c's: the zone kept (store_zone) taken up by the clock. */
 void setup_zone_changed(void);

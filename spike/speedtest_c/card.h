@@ -234,6 +234,13 @@ int card_date_files(void);
    not. Core 0, no stream going. */
 bool card_write_text(const char *path, const char *text);
 
+/* Erases the text file at path, and the "<path>.new" a write cut short may
+   have left (card_read_text would take it): written over with blanks, then
+   deleted (delivery 77). A copy of it from before its last change may still
+   be in the card's free space: only writing the whole card takes those away.
+   True when neither is there after. Core 0, no stream going. */
+bool card_erase_text(const char *path);
+
 /* THE CARD'S SPI SHARED (delivery 47 - the ResTouch's: SPI1 with its
    LCD). card_bus_init makes the bus's mutex - before the screen starts
    (main.c). card_bus_take waits for the bus (the card's driver holds it

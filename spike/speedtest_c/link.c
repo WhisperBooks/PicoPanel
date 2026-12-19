@@ -753,6 +753,12 @@ static bool save_settings(void) {
     return kept;
 }
 
+/* Erases them (link.h). */
+bool link_erase_settings(void) {
+    save_due = false;                    /* nothing writes them back behind it */
+    return card_erase_text(SETTINGS_PATH);
+}
+
 /* Makes my_name from my_id (above). */
 static void name_from_id(void) {
     size_t n = strlen(my_id);
@@ -2716,7 +2722,7 @@ void link_set_down(bool want) {
     if (want == down)
         return;
     down = want;
-    printf("link: %s\n", down ? "DOWN (/down) - readers are ignored until /up or a restart"
+    printf("link: %s\n", down ? "DOWN - readers are ignored until /up or a restart"
                                : "up (/up) - announced to the readers again");
     if (down) {
         down_due = running;

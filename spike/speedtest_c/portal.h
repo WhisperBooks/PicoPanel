@@ -64,7 +64,12 @@ typedef enum {
     /* Joined: the hotspot ends in a moment. */
     PORTAL_JOINED,
     /* It did not join: why is said, and another may be tried. */
-    PORTAL_FAILED
+    PORTAL_FAILED,
+    /* The factory reset asked for is being done; PORTAL_STOPPED: it was not -
+       why is said (delivery 77). */
+    PORTAL_RESETTING,
+    /* As said. */
+    PORTAL_STOPPED
 } portal_state_t;
 
 /* What the page asks for when "Join" is pressed. */
@@ -109,6 +114,10 @@ void portal_scanned(void);
 /* The page asked for a kept network to be forgotten: true, once, with its
    name (STORE_SSID_LEN bytes). */
 bool portal_take_forget(char *ssid);
+
+/* The page asked for the factory reset, and it could be done then: true,
+   once (delivery 77). */
+bool portal_take_reset(void);
 
 /* How many times a device has been given an address since the start. */
 unsigned portal_phones(void);

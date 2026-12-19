@@ -27,6 +27,10 @@ bool catalog_open(void);
    scan going is dropped (its changes rolled back). */
 void catalog_close(void);
 
+/* Closes the catalogue and deletes it (the factory reset, delivery 77): the
+   next mount makes it again. False when it is still there. */
+bool catalog_erase(void);
+
 /* The catalogue is open and can be read: false with no card, after a
    read of it failed, and while a damaged one is being made again
    (delivery 59) - "not now", never "no books". */

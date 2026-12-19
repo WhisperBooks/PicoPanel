@@ -54,6 +54,14 @@ void store_add(const char *ssid, const char *pass, bool typed);
 /* Takes a network out, in memory. False when there is none of that name. */
 bool store_forget(const char *ssid);
 
+/* Something was kept once and no network is now: the board after a factory
+   reset (delivery 77), or with its last network forgotten - the setup comes
+   first. Never true of a board nothing was ever kept in. */
+bool store_emptied(void);
+
+/* Takes every network and the zone out, in memory (the factory reset). */
+void store_clear(void);
+
 /* The time zone's rule ("" : none set). */
 const char *store_zone(void);
 

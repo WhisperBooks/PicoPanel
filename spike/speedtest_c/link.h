@@ -69,6 +69,11 @@ void link_poll(void);
    paired with. */
 void link_card_changed(void);
 
+/* Erases the card's settings file - the panel's id, nick and pairings (the
+   factory reset, delivery 77) -, whether the link runs or not. Those in
+   memory stay until the restart. False when it could not. */
+bool link_erase_settings(void);
+
 /* DOWN (true) or up (delivery 60 - port 8000's /down and /up): down, the
    readers are told goodbye, nothing is announced, readers are not heard
    and every connection to the link's port is refused; a book being sent

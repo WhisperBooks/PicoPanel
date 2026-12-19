@@ -968,6 +968,38 @@ bool card_write_text(const char *path, const char *text) {
     return write_whole(path, text);      /* the old way: emptied, then written */
 }
 
+/* Writes over a file with blanks and deletes it; true when it is not there
+   after. One that cannot be written over is deleted all the same. */
+static bool erase_file(const char *path) {
+    static const char blanks[65] = "                                                                ";
+    FIL f;
+    FRESULT o = f_open(&f, path, FA_WRITE | FA_OPEN_EXISTING);
+    if (o == FR_NO_FILE)
+        return true;
+    if (o == FR_OK) {
+        UINT put = 1;
+        for (FSIZE_t left = f_size(&f); left > 0 && put > 0; left -= put) {
+            UINT want = left < sizeof blanks - 1 ? (UINT)left : (UINT)(sizeof blanks - 1);
+            if (f_write(&f, blanks, want, &put) != FR_OK)
+                break;
+        }
+        f_close(&f);
+    }
+    return f_unlink(path) == FR_OK;
+}
+
+/* Erases a text file and its .new (card.h) - the .new FIRST: with the file
+   gone and the power cut before the .new is, the next read takes the .new. */
+bool card_erase_text(const char *path) {
+    char fresh[TEXT_PATH];
+    if (!mounted_ok || streaming || !new_name(path, fresh))
+        return false;
+    card_lock();
+    bool gone = erase_file(fresh) && erase_file(path);
+    card_unlock();
+    return gone;
+}
+
 /* The card is mounted (card.h). */
 bool card_mounted(void) {
     return mounted_ok;

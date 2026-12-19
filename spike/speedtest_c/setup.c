@@ -60,6 +60,9 @@
 #define TELL_MS 2500u
 /* ... and this long after it has. */
 #define TOLD_MS 1000u
+/* The page is given this long to have its answer before the factory reset
+   begins, in ms. */
+#define RESET_TOLD_MS 300u
 /* The hotspot's channels: those allowed everywhere. */
 #define CHANNEL_MAX 11
 /* Devices on the hotspot asked about at most. */
@@ -510,6 +513,12 @@ static bool hotspot(bool asked, const char **why) {
         if (portal_wants_scan()) {
             scan(SWEEPS_HOTSPOT, false);
             portal_scanned();
+        }
+        if (portal_take_reset()) {
+            step_for(RESET_TOLD_MS);     /* the page's answer goes */
+            codes_shown = false;
+            portal_say(PORTAL_STOPPED, setup_factory_reset());   /* back only when it stopped */
+            shown = SHOWN_NONE;
         }
         if (portal_take_join(&join)) {
             joined = join_chosen(&join, why);

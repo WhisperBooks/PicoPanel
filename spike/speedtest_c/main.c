@@ -44,6 +44,10 @@
    from a phone by the panel's own hotspot (setup.h) when none of them can
    be joined; /setup restarts the board into it - notes/spike.md 13.
 
+   THE FACTORY RESET (delivery 77): /factory-reset puts a code on the panel's
+   screen, /factory-reset/NNNN with it does it (factory.h); on the setup's
+   page too.
+
    HOW SOON LOST DATA IS SENT AGAIN (delivery 64): /resend says TCP's step,
    /resend/N sets it to N ms until a restart - notes/spike.md 31.
 
@@ -115,6 +119,9 @@
 #include "catalog.h"
 #include "link.h"
 #include "sqlport.h"
+#if SCREEN
+#include "factory.h"
+#endif
 #endif
 
 /* The port listened on. */
@@ -1057,7 +1064,9 @@ static bool reset_due;
 static absolute_time_t reset_at;
 /* The restart asked for is /setup's, not /reset's (delivery 68). */
 static bool reset_to_setup;
-/* This start was asked for by /setup: the WiFi's setup comes first. */
+/* This start was asked for by /setup, or the board is as after a factory
+   reset (store_emptied - a power cut meanwhile does not matter): the WiFi's
+   setup comes first. */
 static bool setup_wanted;
 
 /* THE WATCHDOG AND THE CRASH NOTE (delivery 35, the owner 2026-12-17
@@ -1093,6 +1102,8 @@ static bool setup_wanted;
 /* scratch 0 after /setup: the next start begins with the WiFi's setup
    (delivery 68). */
 #define WHY_SETUP 0x57494649u
+/* scratch[0] after a factory reset (delivery 77). */
+#define WHY_FACTORY 0x4E455731u
 /* scratch[0]: core 1 quiet - core 0 stopped feeding the watchdog. */
 #define WHY_CORE1 0x43524531u
 /* scratch[0]: a crash, its core in the low byte; scratch[1] the pc,
@@ -1235,6 +1246,8 @@ static void restart_why(char *why, size_t cap) {
         snprintf(why, cap, "restarted by /reset");
     else if (s0 == WHY_SETUP)
         snprintf(why, cap, "restarted by /setup");
+    else if (s0 == WHY_FACTORY)
+        snprintf(why, cap, "restarted after a FACTORY RESET");
     else if ((s0 & 0xFFFFFF00u) == WHY_CRASH)
         snprintf(why, cap,
                  "restarted after A CRASH on core %lu: pc 0x%08lx, lr 0x%08lx, cfsr 0x%08lx%s "
@@ -1733,18 +1746,27 @@ static bool __attribute__((noinline)) pairing_request(err_t *result) {
 
 /* The slot looked at this often, in ms. */
 #define CARD_WATCH_MS 3000u
-/* A /format code is good for this long, in ms. */
-#define FORMAT_CODE_MS 60000u
+/* A code of /format's or /factory-reset's is good for this long, in ms. */
+#define ASK_CODE_MS 60000u
 /* The link is running (link_start answered; it needs a card - started
    when one comes, if none was there at power-on). */
 static bool link_on;
 /* When the slot was last looked at, in ms. */
 static uint32_t card_watched_ms;
-/* The code /format put on the screen (4 digits; "" when none) - never
-   printed or logged (CLAUDE.md: secrets, as a pairing code). */
-static char format_code[8];
+/* What the code on the screen is for: a code of one does not do the other. */
+typedef enum {
+    /* /format. */
+    ASK_FORMAT = 0,
+    /* /factory-reset (delivery 77). */
+    ASK_FACTORY
+} ask_t;
+/* The code /format or /factory-reset put on the screen (4 digits; "" when
+   none) - never printed or logged (CLAUDE.md: secrets, as a pairing code). */
+static char ask_code[8];
+/* What it is for. */
+static ask_t ask_for;
 /* When it was shown, in ms. */
-static uint32_t format_code_ms;
+static uint32_t ask_code_ms;
 /* A format is asked for (by /format/NNNN), done by the main loop. */
 static bool format_due;
 /* When it begins (time for the answer to go). */
@@ -1794,10 +1816,41 @@ static void card_changed(void) {
 /* A code is on the screen - the format's, a reader's pairing, or the WiFi
    setup's (delivery 68): /grab would give it to anyone on the network (delivery 60). */
 static bool code_on_screen(void) {
-    return setup_shown() || link_code_shown() || (format_code[0] && to_ms_since_boot(get_absolute_time()) - format_code_ms <
-                                                       FORMAT_CODE_MS);
+    return setup_shown() || link_code_shown() ||
+           (ask_code[0] && to_ms_since_boot(get_absolute_time()) - ask_code_ms < ASK_CODE_MS);
 }
 #endif
+
+/* Makes a code for what and shows it behind words ("FORMAT? code"); the one
+   before is good for nothing any more. */
+static void ask_show(ask_t what, const char *words) {
+    snprintf(ask_code, sizeof ask_code, "%04lu", (unsigned long)(get_rand_32() % 10000u));
+    ask_code_ms = to_ms_since_boot(get_absolute_time());
+    ask_for = what;
+    char text[SCREEN_LINE_LEN];
+    snprintf(text, sizeof text, "%s %s", words, ask_code);
+#if SCREEN
+    if (screen_mode == SCREEN_OFF)
+        screen_mode = SCREEN_STILL;      /* lit for it, as for a reader's */
+#endif
+    show_status(text);
+}
+
+/* Whether the digits at p are the code shown for what, and still good. ONE
+   TRY: the code is gone after, right or wrong. */
+static bool ask_same(ask_t what, const char *p) {
+    char code[8];
+    size_t n = 0;
+    for (; *p >= '0' && *p <= '9' && n < sizeof code - 1; p++)
+        code[n++] = *p;
+    code[n] = '\0';
+    bool same = ask_code[0] && ask_for == what &&
+                to_ms_since_boot(get_absolute_time()) - ask_code_ms < ASK_CODE_MS && strcmp(code, ask_code) == 0;
+    ask_code[0] = '\0';
+    if (!same)
+        show_status("waiting");
+    return same;
+}
 
 /* /format: a code on the panel's screen; /format/NNNN with it erases the
    card and makes it FAT32 - only someone who sees the panel can. */
@@ -1806,26 +1859,12 @@ static err_t __attribute__((noinline)) answer_format(void) {
     if (*r != '/') {
         if (!card_in_slot())
             return refuse("no card in the slot");
-        snprintf(format_code, sizeof format_code, "%04lu", (unsigned long)(get_rand_32() % 10000u));
-        format_code_ms = to_ms_since_boot(get_absolute_time());
-        char text[SCREEN_LINE_LEN];
-        snprintf(text, sizeof text, "FORMAT? code %s", format_code);
-        show_status(text);
+        ask_show(ASK_FORMAT, "FORMAT? code");
         printf("format: asked - its code is on the panel's screen (%s now)\n", card_state());
         return answer_text("200 OK", "the code is on the panel's screen - /format/NNNN within 60 s "
                                      "ERASES THE CARD and makes it FAT32");
     }
-    char code[8];
-    size_t n = 0;
-    for (const char *p = r + 1; *p >= '0' && *p <= '9' && n < sizeof code - 1; p++)
-        code[n++] = *p;
-    code[n] = '\0';
-    bool fresh = format_code[0] &&
-                 to_ms_since_boot(get_absolute_time()) - format_code_ms < FORMAT_CODE_MS;
-    bool same = fresh && strcmp(code, format_code) == 0;
-    format_code[0] = '\0';              /* one try */
-    if (!same) {
-        show_status("waiting");
+    if (!ask_same(ASK_FORMAT, r + 1)) {
         printf("format: refused - the code was wrong or old\n");
         return answer_text("403 Forbidden", "wrong or old code - ask /format again");
     }
@@ -1837,6 +1876,87 @@ static err_t __attribute__((noinline)) answer_format(void) {
     return answer_text("200 OK", "formatting the card FAT32 - everything on it is erased; the board "
                                  "does not answer while it formats (a minute or so for 128 GB) - /log after");
 }
+
+#if SCREEN
+/* The factory reset is asked for (by /factory-reset/NNNN), done by the main
+   loop. */
+static bool factory_due;
+/* It is being done: this port takes no connection. */
+static bool factory_going;
+/* When it begins (time for the answer to go). */
+static absolute_time_t factory_at;
+
+/* /factory-reset: a code on the panel's screen; /factory-reset/NNNN with it
+   makes the panel a new one (factory.h) - only someone who sees the panel can
+   (delivery 77). */
+static err_t __attribute__((noinline)) answer_factory(void) {
+    const char *r = conn.req + 18;       /* after "GET /factory-reset" */
+    const char *why = !screen_on ? "the screen did not start - the code could not be shown"
+                      : format_due ? "the card is about to be formatted"
+                      : reading.active ? "the card is busy - try again after"
+                                       : factory_refused();
+    if (why)
+        return answer_text("409 Conflict", why);
+    if (*r != '/') {
+        ask_show(ASK_FACTORY, "FACTORY RESET? code");
+        printf("factory reset: asked - its code is on the panel's screen\n");
+        return answer_text("200 OK", "the code is on the panel's screen - /factory-reset/NNNN within 60 s ERASES the "
+                                     "panel's WiFi networks, its name and its pairings; the books stay on the card");
+    }
+    if (!ask_same(ASK_FACTORY, r + 1)) {
+        printf("factory reset: refused - the code was wrong or old\n");
+        return answer_text("403 Forbidden", "wrong or old code - ask /factory-reset again");
+    }
+    printf("factory reset: confirmed\n");
+    factory_due = true;
+    factory_at = make_timeout_time_ms(300);
+    return answer_text("200 OK", "resetting in 5 s - the panel then restarts into the WiFi's setup, its code to scan "
+                                 "on its screen; pull the plug within the 5 s to stop it");
+}
+
+/* A moment of the main loop's least (factory.h). */
+void factory_tick(void) {
+    watch_feed();
+    core0_at = CORE0_AT_LWIP;
+    in_lwip = true;
+    cyw43_arch_poll();
+    in_lwip = false;
+    core0_at = CORE0_AT_CARD;
+    sleep_ms(1);
+}
+
+/* The restart into the setup (factory.h). */
+void factory_restart(void) {
+    watchdog_hw->scratch[0] = WHY_FACTORY;
+    watchdog_reboot(0, 0, 0);
+    for (;;)
+        tight_loop_contents();
+}
+
+/* The factory reset, from the main loop. Back from it only when it stopped:
+   the card looked at - another may be in -, the id and pairings in memory
+   written to it again when it has none (link_card_changed). */
+static void __attribute__((noinline)) do_factory(void) {
+    factory_due = false;
+    factory_going = true;
+    const char *why = factory_reset();
+    factory_going = false;
+    card_changed();
+    char text[SCREEN_LINE_LEN];
+    snprintf(text, sizeof text, "%s", why);
+    show_status(text);
+}
+
+/* The same from the setup's page (setup.h): the link may not run yet, and the
+   splash is what shows. */
+const char *setup_factory_reset(void) {
+    const char *why = factory_reset();
+    dates_due = true;
+    if (card_mounted())
+        link_card_changed();
+    return why;
+}
+#endif
 
 /* /fill: the card filled to the brim with blocks each its own, checked
    on Windows by tools/verify_fill (delivery 43; card.h); /fill/stop
@@ -1898,6 +2018,10 @@ static err_t start_answer(void) {
 #if CARD
     if (strncmp(conn.req, "GET /format", 11) == 0 && strchr(" /?\r\n", conn.req[11]))
         return answer_format();
+#if SCREEN
+    if (strncmp(conn.req, "GET /factory-reset", 18) == 0 && strchr(" /?\r\n", conn.req[18]))
+        return answer_factory();
+#endif
     if (strncmp(conn.req, "GET /fill", 9) == 0 && strchr(" /?\r\n", conn.req[9]))
         return answer_fill();
     err_t pr;
@@ -2117,6 +2241,10 @@ static bool busy(void) {
 #if CARD
     if (reading.active)
         return true;
+#if SCREEN
+    if (factory_going)
+        return true;
+#endif
 #endif
     return conn.pcb != NULL || report_due;
 }
@@ -2303,7 +2431,9 @@ int main(void) {
 #endif
 #if SCREEN
     store_load();                        /* the networks known and the zone (delivery 68) */
-    printf("store: %d networks kept in the board's flash\n", store_count());
+    printf("store: %d networks kept in the board's flash%s\n", store_count(),
+           store_emptied() ? " - emptied: the setup comes first" : "");
+    setup_wanted = setup_wanted || store_emptied();
     setup_zone_changed();                /* FAT's dates are local (delivery 51) */
 #endif
 #if CARD
@@ -2498,6 +2628,13 @@ int main(void) {
             core0_at = CORE0_AT_CARD;
             do_format();
         }
+#if SCREEN
+        /* /factory-reset/NNNN (delivery 77) */
+        if (factory_due && time_reached(factory_at)) {
+            core0_at = CORE0_AT_CARD;
+            do_factory();
+        }
+#endif
         /* the fill: a chunk each time round, the screen told each 2 s */
         if (card_filling()) {
             core0_at = CORE0_AT_CARD;
