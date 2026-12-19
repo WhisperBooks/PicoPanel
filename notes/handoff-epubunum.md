@@ -2,7 +2,7 @@
 
 Written in PicoPanel's session, which cannot change epubunum: to be
 taken over there (its own notes, its own words), then this file may go.
-SECTIONS 0 - 9 ARE IN EPUBUNUM'S ZIP 809 (2026-12-19) as its
+SECTIONS 0 - 9 (NOT 10, 11) ARE IN EPUBUNUM'S ZIP 809 (2026-12-19) as its
 notes/picopanel.md: a new section here must be carried there too - until
 809 nothing of this file had reached that repository.
 Nothing here is decided for epubunum. What was seen with the SHIELD's
@@ -282,3 +282,74 @@ TO DO THERE:
    side - and one second after Android's dump of all threads. LIKELY, NOT
    PROVED: the dump's signals broke the select, and Indy took that for a
    timeout. If so it is a result of the freeze, not a cause.
+
+## 10. With 9 mended: a book closed and opened again at once (2026-12-19 11:42)
+
+SEEN, the SHIELD's 0.0.812 ("Opening the sound" shown, the window alive - 9.1
+is done) and PicoPanel's build 69 in a poor place: Order of the Phoenix played
+(ready after 28.5 s), stopped after 4 s, the library, the same book opened:
+"Not opened ... BookManager did not give the book's bytes at 5767168: HTTP/1.1
+503 Service Unavailable". (812's source was not on GitHub; what follows is from
+the two logs.)
+
+1. THE READER'S OWN COPY HELD THE SERVER: StreamCacheBook's fetch of the whole
+   book went on after the book was closed, and began again at 34228476 just as
+   the reader opened the book - the panel had one stream, the copy's. PICOPANEL
+   MENDS ITS SIDE in its delivery 70: a block is sent beside a copy. An older
+   panel refuses still: a 503 to a block asked again a few times over some
+   seconds, the copy stopped meanwhile, would open the book there too (2, the
+   same).
+2. THE PLAYER LOOKS TO BE KEPT OPEN after the book is closed (LIKELY, NOT
+   PROVED): the panel never saw the sound let go of - no "over" line in 13
+   minutes -, and the copy was held back for a player that still took its sound
+   for some 40 s after the stop. If so: reset or release it when a book is
+   closed; on a slow network the next book opens slower for a sound nobody
+   hears.
+3. 28.5 s TO THE FIRST SOUND: 5.2 MB had gone to the player after 15 s and it
+   was not ready. Likely the .m4b's index (one file of 29 hours, its "moov" at
+   the end), which the player must have whole. Beside it the reader asked four
+   blocks of 512 KB, at twice the sound's share until PicoPanel's 70.
+
+4. THE COPY GOES ON AFTER THE BOOK IS CLOSED: seen again 14:50, 105 of 568 MB of
+   a book left for the library. The owner 14:56: "Getting reader to stop after
+   you return to library" - in that session. DONE, seen 15:12 and 15:18: the copy
+   and the player both gone with the return.
+
+## 11. Audiobooks from a panel: ui-audio-only.md's slice 3 (2026-12-19 14:29)
+
+The owner put an .m4b on a panel's card and asked why it was not listed. SINCE
+PICOPANEL'S 73 - 74 IT IS: every .m4b, .m4a and .mp3, beside the .epub files.
+bookmanagerd lists .epub alone still. What was read in 0.0.815: such a book
+comes into the library; opened, OpenAudioBook hands its bookmanager:// name to
+TAudioBook.Create, which looks for a file on this device: "the file is not
+there" (uAudioBook.pas) - not seen yet, read.
+
+WHAT THE PANEL GIVES, all of it the link's calls as they are:
+- /books: an entry like any other - "path" from the card's top ("/Dune/Dune
+  01.mp3"), "name", "size", "modified", "folder" always "Books". NO KIND: the
+  name's end says it.
+- /book?offset=&length=: blocks of it, for its facts. Seen for an .epub of the
+  same size: 512 KB in 0.4 - 1 s at a fair signal, 2 - 3 at a poor one - so
+  only the parts needed, not the whole index (29 hours' is some 12 MB).
+- /slice?offset=0&length=<its size>: the sound, by Range, 12b's signed address;
+  without type= the answer is audio/mp4 or audio/mpeg.
+- A FOLDER OF .mp3 FILES is one entry a file; the paths say which lie together.
+- cover.jpg / folder.jpg beside it: NOT to be had - no call gives a file that is
+  no book. If wanted, the link says how first.
+
+TO DO THERE, as it looks from here: TAudioBook over a stream (its readers take a
+TStream already; only its opening is a file's), in the thread it has; the player
+given the /slice address whole; one name for a folder of .mp3 files (its section
+9's fault too); covers not looked for as in an .epub - read in the code, not
+seen: nothing keeps the cover maker from a streamed .m4b; Link-protocol.md 5:
+"404 unless the path is an .epub" and what /books lists; bookmanagerd the same.
+Readers that do not know them (webOS, Vega) are given them by a panel already.
+
+SEEN SINCE (2026-12-19 15:10 - 15:21): the owner's reader opens an .m4b from
+both panels and plays it. Two things in the ResTouch's log, not the Presto's
+(another device):
+- ITS FACTS WERE READ THREE TIMES (15:10:09, :11, :15): the same four blocks,
+  1.6 MB, each time - 8 s from the first to the sound's asking.
+- THE PLAYER TOOK THE INDEX TWICE as it looks: "asked from 505.3" at 15:10:17
+  and again 15:10:27, 12.1 MB taken for an index of 6.0. 21 s to the sound where
+  once would be some 10. Is it opened twice (asked again while it prepares)?

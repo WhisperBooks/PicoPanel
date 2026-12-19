@@ -118,7 +118,8 @@ the product exists yet.
   ResTouch was a Plus 2 (an afternoon lost), and delivery 04 put the
   Pico 2 WH on the ResTouch where the owner meant the Plus 2 W.
 - WHAT A CALLER SAYS IS CHECKED BEFORE IT IS USED: numbers clamped before
-  use, a path served only when it is an .epub inside the book folder.
+  use, a path served only when it is a book (.epub; .m4b, .m4a,
+  .mp3 since deliveries 73 - 74) of the catalogue.
 - A change to what a reader sees is a change to the link: it belongs in
   epubunum's notes/Link-protocol.md first.
 - No absolute paths, user names, machine names, e-mail addresses or
@@ -426,7 +427,7 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
 3. THE NEXT THING TO BE MADE (the owner 2026-12-18 23:53), with
    /factory-reset (23:55): the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13, its plan; MADE in delivery 68 - 32; /factory-reset is 70's); the signal meter (bars by
+   phone (notes/spike.md 13, its plan; MADE in delivery 68 - 32; /factory-reset is 77's); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -1829,7 +1830,7 @@ README.md, CLAUDE.md, version.h (69). No CMakeLists.txt.
 - WHY (the owner 2026-12-19 01:32 - 01:43): "Crashed reader" - the SHIELD's,
   closed by Android while it waited for a streamed sound; then "do 69 - I'll
   get a session to fix epubunum in the AM".
-- NOW: spike.md 33. /factory-reset is 70's.
+- NOW: spike.md 33.
 - ASKED AND TAKEN BACK (01:44, 01:50): the panel's name in place of
   "speedtest" in the screen's title - "it's already shown (bad
   positioning)". The title is as it was.
@@ -1837,5 +1838,100 @@ README.md, CLAUDE.md, version.h (69). No CMakeLists.txt.
   KB of flash and 0.5 KB of SRAM more; core 0's deepest stack as 68's. link.c
   as it is run on the PC, 68's and this: 33's table.
 - NOT SEEN: a board, a real player.
+- SEEN ON THE PRESTO (11:41): the sound's lines. AND it restarted twice as
+  the SHIELD's app was closed - not 69's doing, 70's to mend.
 
-Last number used: 69
+Delivery 70 (on top of 69): THE RESTARTS AS A READER GOES AWAY; A BLOCK SENT
+BESIDE A COPY. Files: spike/speedtest_c/link.c, link.h, main.c,
+CMakeLists.txt (--wrap); notes/spike.md (33: seen; 34 new),
+notes/handover.md, notes/handoff-epubunum.md (10 new), README.md, CLAUDE.md,
+version.h (70).
+- WHY (the owner 2026-12-19 11:52 - 11:57): "starting a stream and letting it
+  get into audio then stopping it and immediately starting the same book
+  causes this report on the Shield" (503); "A reboot happened before"; then
+  "another crash - happened when I exit Android app".
+- THE RULE IT LEAVES: NOTHING ASKS THE RADIO (cyw43_wifi_..., cyw43_ioctl)
+  FROM INSIDE LWIP'S CALLBACKS, nor from the screen's code: the driver hands
+  lwIP new packets while it waits. What a callback finds out is kept, and told
+  by link_poll or the main loop.
+- NOW: spike.md 34.
+- SEEN HERE: both failures made on the PC with 69's link.c and gone with this;
+  the three firmwares built, -Wall -Wextra, no warnings; the stack reckoned.
+- NOT SEEN: a board.
+- SEEN ON THE PRESTO (12:18 - 12:20): both mended, as far as tried (34's end).
+
+Delivery 71 (on top of 70): A LOOK AROUND THAT SEES; THE PORTAL'S END; A SOUND
+AT A BOOK'S SPEED. Files: spike/speedtest_c/setup.c, portal.c, portal.h,
+portal_page.html, portal_page.h (made by tools/make_page.py), link.c;
+notes/spike.md (18: the ResTouch's fill; 34: seen; 35 new), notes/handover.md,
+CLAUDE.md, version.h (71). No CMakeLists.txt.
+- WHY (the owner 2026-12-19 12:23 - 12:40): the Presto's /log of 70; "joined
+  network via captive portal - works but needs some attention"; "After joining
+  it took a while for portal to go away"; "Presto did that too but eventually
+  went to normal" (the hotspot at an ordinary start).
+- NOW: spike.md 35.
+- SEEN HERE: both setup faults made on the PC with 70 and gone with this; 32's
+  and 33's tests again; the three firmwares built, -Wall -Wextra, no warnings.
+- NOT SEEN: a board.
+- SEEN (13:15 - 13:20): the look around on the Presto; its setup with the iPad
+  (36). NOT YET: the sound.
+
+Delivery 72 (on top of 71): THE SETUP IN TWO STEPS. Files:
+spike/speedtest_c/setup.c, portal.c, portal_page.html, portal_page.h;
+notes/spike.md (31: the ResTouch's runs; 35: seen; 36 new),
+notes/handover.md, CLAUDE.md, version.h (72). No CMakeLists.txt.
+- WHY (the owner 2026-12-19 13:22 - 13:26): "Presto via iPad - very clunky
+  setup but it worked"; "It joined but I had to open settings to actually get
+  the setup page".
+- NOW: spike.md 36.
+- SEEN HERE: the setup on the PC, Chrome as the phone; the three firmwares
+  built, -Wall -Wextra, no warnings.
+- NOT SEEN: a board.
+
+Delivery 73 (on top of 72): .m4b AND .mp3 LISTED AND SERVED; FILES NOT LISTED
+SAID. Files: spike/speedtest_c/catalog.c, catalog.h, card.h, link.c;
+notes/spike.md (36: seen; 37 new), notes/handover.md, README.md, CLAUDE.md (a
+rule too), version.h (73). No CMakeLists.txt.
+- WHY (the owner 2026-12-19 14:24 - 14:27): an .m4b on the ResTouch "isn't
+  listed"; "They should be listed and reader will deal with them".
+- NOW: spike.md 37.
+- SEEN HERE: the names and link.c's answers on the PC; the three firmwares
+  built, -Wall -Wextra, no warnings.
+- NOT SEEN: a board; a reader with one.
+
+Delivery 74 (on top of 73): .m4a TOO; WHAT THE READER NEEDS FOR AUDIOBOOKS FROM A
+PANEL. Files: spike/speedtest_c/catalog.c, catalog.h, card.h;
+notes/handoff-epubunum.md (11 new), notes/spike.md (37), notes/handover.md,
+README.md, CLAUDE.md, version.h (74). No CMakeLists.txt.
+- WHY (the owner 2026-12-19 14:29): "epubunum up to date - there's a new notes
+  regarding audio-only-books" - its 0.0.815 read: .m4a is one of its kinds, and
+  an audiobook from BookManager is its slice 3, not built.
+- NOW: spike.md 37's end.
+- SEEN HERE: the names on the PC; the three firmwares built, no warnings.
+- NOT SEEN: a board.
+- SEEN (14:50): 74 on the Presto, an audiobook or book more on its card; nomem
+  3516 - 75's.
+
+Delivery 75 (on top of 74): A SOUND LEAVES LWIP MEMORY FOR THE REST. Files:
+spike/speedtest_c/link.c; notes/spike.md (35, 38 new), notes/handover.md,
+notes/handoff-epubunum.md (10), CLAUDE.md, version.h (75). No CMakeLists.txt.
+- WHY (the owner's /grab 2026-12-19 14:50): nomem 3516 beside a copy - 71's 14
+  segments.
+- NOW: spike.md 38.
+- SEEN HERE: the fault made on the PC with 74 and gone with this; all the
+  link's tests again; the three firmwares built, -Wall -Wextra, no warnings.
+- NOT SEEN: a board.
+- SEEN (15:10 - 15:21): both panels, nomem 0, an audio-only book each.
+
+Delivery 76 (on top of 75): AN AUDIOBOOK'S INDEX AT FULL SPEED. Files:
+spike/speedtest_c/link.c; notes/spike.md (38, 39 new), notes/handover.md,
+notes/handoff-epubunum.md (10, 11), CLAUDE.md, version.h (76). No
+CMakeLists.txt.
+- WHY (the owner's logs of 15:10 and 15:16): 13 and 21 s to the first sound,
+  the index at half the speed of a copy.
+- NOW: spike.md 39. /factory-reset is 77's.
+- SEEN HERE: the fault made on the PC with 75 and gone with this; all the
+  link's tests again; the three firmwares built, -Wall -Wextra, no warnings.
+- NOT SEEN: a board.
+
+Last number used: 76

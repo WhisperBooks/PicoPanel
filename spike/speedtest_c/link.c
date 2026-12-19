@@ -66,9 +66,18 @@
 /* Bytes of all the sounds together given to lwIP and not yet
    acknowledged, shared among them (each at most SLICE_EACH): their copies
    are in lwIP's 48 KB heap beside a book's 23 KB. */
-#define SLICE_IN_FLIGHT (12u * TCP_MSS)
-/* The most of one sound. */
-#define SLICE_EACH (8u * TCP_MSS)
+#define SLICE_IN_FLIGHT (14u * TCP_MSS)
+/* The most of one sound: all of it - 8 until delivery 71, which held a sound
+   at 0.48 MB/s where a book went at 0.99 (the Presto, 2026-12-19 12:20). */
+#define SLICE_EACH SLICE_IN_FLIGHT
+/* The most of the sounds together beside a book that goes at full speed: the
+   two fill lwIP's heap otherwise (delivery 75). */
+#define SLICE_BESIDE_BOOK (8u * TCP_MSS)
+/* Bytes of lwIP's heap a sound leaves free: for the acknowledgements, the
+   names asked, a /grab or /log beside it. */
+#define HEAP_LEFT (6u * 1024u)
+/* The most of the blocks sent beside the stream, together. */
+#define ASIDE_IN_FLIGHT (8u * TCP_MSS)
 /* A sound with nothing acknowledged for this long is given up, in ms: a
    PAUSED player takes nothing for minutes and is not gone - lwIP ends
    one that is (its probes not answered). */
@@ -76,15 +85,32 @@
 /* THE SOUND FIRST (delivery 69): while a player waits for its sound, a
    WHOLE book being sent has at most this many bytes on the way - one
    segment, so that the copy crawls and is not given up by its reader -
-   in place of TCP_SND_BUF's 16 segments, twice a sound's. */
+   in place of TCP_SND_BUF's 16 segments, twice a sound's. Since delivery
+   70 also while a block of a book is sent beside it. */
 #define BOOK_BESIDE_SOUND TCP_MSS
-/* A player that acknowledged nothing for this long is not waited for: a
-   book is not held back for one that went away without a word, in ms. */
+/* The same for a BLOCK of a book - the pages a reader shows - while a
+   player waits: less than a sound's 8 segments, but not a crawl
+   (delivery 70; until then 16, two thirds of the air). */
+#define BLOCK_BESIDE_SOUND (4u * TCP_MSS)
+/* A SOUND IS FIRST FOR ITS FIRST BYTES ONLY (delivery 71), counted anew at
+   each asking: a player goes on loading for as long as it is given more - 45
+   MB in 100 s, hours of sound, while the copy crawled. So many where it begins
+   to play ... */
+#define SOUND_FIRST_BYTES (4u * 1024u * 1024u)
+/* ... and so many at a file's beginning or near its end, where an .m4b has
+   its index (some 12 MB for 29 hours): a player must have it whole. */
+#define SOUND_INDEX_BYTES (24u * 1024u * 1024u)
+/* A player, or a reader of a block, that acknowledged nothing for this
+   long is not waited for: a book is not held back for one that went away
+   without a word, in ms. */
 #define SOUND_GONE_MS 3000u
 /* A sound's last line is written when no connection of its player's has
    asked for it for this long, in ms: a player that seeks leaves one
    connection and opens the next. */
 #define SOUND_OVER_MS 10000u
+/* Where in the sound a player asks is said this many times for one sound: a
+   player may seek often. */
+#define SOUND_ASKS_SAID 8u
 /* Bytes of a request kept: its line and headers (no call has a body). */
 #define REQ_MAX 2048
 /* The most a block of /book may be (bookmanagerd's LINK_RANGE_MAX). */
@@ -233,10 +259,15 @@ typedef struct {
     char part_id[ID_LEN];
     /* The sound it is a part of (sounds[]), for /log; NULL when none. */
     struct sound *sound;
-    /* Its player waits for more of it (sounds_look, each time round). */
+    /* It goes before books until so many bytes of it are sent. */
+    uint64_t first_bytes;
+    /* Its player takes more of it (sounds_look, each time round). */
     bool wanted;
     /* Since when, in ms. */
     uint32_t wanted_ms;
+    /* part is a BLOCK OF A BOOK asked for while the card's one stream had
+       another to send (delivery 70), not a sound. */
+    bool aside;
     /* A whole book is being sent (a download, a reader's copy), not a
        block of one: held back for a sound (delivery 69). */
     bool whole;
@@ -270,7 +301,7 @@ typedef struct sound {
     uint32_t left_ms;
     /* From the first asking to the first byte acknowledged, in ms. */
     uint32_t first_ms;
-    /* How long the player waited for more, in all, in ms. */
+    /* How long the player took all that came, in all, in ms. */
     uint32_t wanting_ms;
     /* The longest the player waited with nothing acknowledged, in ms. */
     uint32_t gap_ms;
@@ -278,7 +309,7 @@ typedef struct sound {
     uint32_t read_ms;
     /* The player had enough once (its window shut, or it has it all). */
     bool filled;
-    /* "still waiting" lines written so far. */
+    /* "still takes all" lines written so far. */
     unsigned told;
 } sound_t;
 
@@ -313,6 +344,24 @@ static reader_t readers[READERS_MAX];
 static lconn_t conns[CONNS_MAX];
 /* The sounds listened to; one with no connection gives way to a new one. */
 static sound_t sounds[SLICES_MAX];
+/* A BOOK'S SENDING THAT ENDED, TOLD FROM link_poll (delivery 70): told
+   where it ended, inside lwIP's callback, the screen asked the radio for
+   the signal, and the radio's driver handed the packets that came
+   meanwhile to lwIP again - a reader that goes away answers every segment
+   still on its way with a reset, each of which ended the same connection
+   once more, one deeper: core 0's stack overflowed and the board
+   restarted (the owner's SHIELD, 2026-12-19 11:27 and 11:55). */
+static struct {
+    /* There is one to tell. The card's stream is not given to another
+       until then: its counts are told too. */
+    bool due;
+    /* The book's path, malloc'd (NULL: no memory). */
+    char *path;
+    /* The bytes the reader had, and all that were asked. */
+    unsigned long long have, total;
+    /* How long it took, in s. */
+    double secs;
+} ended;
 /* When the sounds were last looked at, in ms (sounds_look). */
 static uint32_t sounds_ms;
 /* The UDP pcb: announcements out, readers' in. */
@@ -1092,9 +1141,10 @@ static err_t pump_slice(lconn_t *c);
    open (a segment would do for a player that keeps its buffer full). */
 static bool sound_wanted(const lconn_t *c) {
     uint32_t open = c->pcb->snd_wnd_max / 2u;
-    if (open > SLICE_EACH)
-        open = SLICE_EACH;
-    return c->part && (uint64_t)c->head_len + c->part_sent + c->part_left > c->acked && c->pcb->snd_wnd >= open;
+    if (open > 8u * TCP_MSS)
+        open = 8u * TCP_MSS;
+    return c->part && !c->aside && (uint64_t)c->head_len + c->part_sent + c->part_left > c->acked &&
+           c->pcb->snd_wnd >= open;
 }
 
 /* How long the player of sound c has waited with nothing acknowledged, in
@@ -1105,12 +1155,29 @@ static uint32_t sound_waits(const lconn_t *c) {
     return moved < wanted ? moved : wanted;
 }
 
-/* A player waits for its sound now: a whole book gives way. */
+/* A player waits for its sound now: books give way. */
 static bool sound_first(void) {
     for (int i = 0; i < CONNS_MAX; i++)
-        if (conns[i].pcb && conns[i].wanted && sound_waits(&conns[i]) < SOUND_GONE_MS)
+        if (conns[i].pcb && conns[i].wanted && conns[i].part_sent < conns[i].first_bytes &&
+            sound_waits(&conns[i]) < SOUND_GONE_MS)
             return true;
     return false;
+}
+
+/* A block of a book is being sent beside the stream (delivery 70): a whole
+   book gives way to the page a reader waits for. */
+static bool block_first(void) {
+    for (int i = 0; i < CONNS_MAX; i++)
+        if (conns[i].pcb && conns[i].aside && now_ms() - conns[i].moved_ms < SOUND_GONE_MS)
+            return true;
+    return false;
+}
+
+/* The most bytes of the stream's book on the way now. */
+static uint32_t book_share(const lconn_t *c) {
+    if (c->whole)
+        return sound_first() || block_first() ? BOOK_BESIDE_SOUND : UINT32_MAX;
+    return sound_first() ? BLOCK_BESIDE_SOUND : UINT32_MAX;
 }
 
 /* Gives lwIP what it takes of the answer: its text, then the book from
@@ -1136,13 +1203,13 @@ static err_t pump(lconn_t *c) {
         return ERR_ABRT;
     if (!c->out && c->part && pump_slice(c) == ERR_ABRT)
         return ERR_ABRT;
-    bool give_way = c->whole && sound_first();
+    uint32_t most = book_share(c);
     while (!c->out && c->book && c->body_queued < c->body_total) {
         /* a player's sound goes first (delivery 69): link_poll asks here
            again each time round, so the book goes on at once after */
         uint64_t flying = (uint64_t)c->head_len + c->body_queued - c->acked;
-        if (give_way && flying > 0)
-            break;
+        if (flying >= most || (flying > 0 && most - flying < TCP_MSS))
+            break;                       /* whole segments */
         /* room first: a buffer asked for only when lwIP can take it, so
            "empty" counts only the WiFi truly waiting for the card */
         if (tcp_sndbuf(c->pcb) == 0 || tcp_sndqueuelen(c->pcb) >= TCP_SND_QUEUELEN - 1)
@@ -1165,8 +1232,8 @@ static err_t pump(lconn_t *c) {
             n = room;
         if ((uint64_t)n > c->body_total - c->body_queued)
             n = (uint32_t)(c->body_total - c->body_queued);
-        if (give_way && n > BOOK_BESIDE_SOUND)
-            n = BOOK_BESIDE_SOUND;
+        if (n > most - flying)
+            n = (uint32_t)(most - flying);
         /* no copy (delivery 19): lwIP sends from the card's buffer, given
            back to core 1 once the reader has acknowledged it (on_sent) */
         if (tcp_write(c->pcb, c->data, (u16_t)n, 0) != ERR_OK)
@@ -1416,6 +1483,30 @@ bool link_listing(void) {
     return false;
 }
 
+/* Sends the count bytes from offset of asked_book that the header x tells
+   of BESIDE THE STREAM (delivery 70): a block asked for while a whole book
+   is sent, from a file of its own as a sound is. Until then it was held 5
+   s and refused - a reader that copies a book into its cache could not
+   open that same book meanwhile (the owner's SHIELD, 2026-12-19 11:42). */
+static __attribute__((noinline)) err_t send_aside(lconn_t *c, uint64_t offset, uint64_t count) {
+    c->part = card_part_open(asked_book.path);
+    if (!c->part) {
+        free(c->out);
+        c->out = NULL;
+        return answer_error(c, 503, "Service Unavailable", "the book could not be opened - try again");
+    }
+    c->aside = true;
+    c->part_at = offset;
+    c->part_left = count;
+    c->part_sent = 0;
+    c->body_total = count;
+    memcpy(c->book_path, asked_book.path, sizeof c->book_path);
+    c->book_path[sizeof c->book_path - 1] = '\0';
+    printf("link: sending %s from %llu, %llu bytes - beside the book being sent\n", asked_book.path,
+           (unsigned long long)offset, (unsigned long long)count);
+    return pump(c);
+}
+
 /* GET /book?path=P&offset=N[&length=L] (5): the book from N to its end,
    or exactly min(L, 16 MiB, size - N) bytes - from the card, read ahead
    by core 1. */
@@ -1431,7 +1522,10 @@ static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
         return answer_error(c, 404, "Not Found", "no such book");
     if (card_filling())
         return answer_error(c, 503, "Service Unavailable", "the card is being filled for a test - try again after");
-    if (card_stream_busy()) {
+    query_value(query, "length", num, sizeof num);
+    bool block = num[0] != '\0';
+    bool in_use = card_stream_busy() || ended.due;
+    if (in_use && !block) {
         /* held for the stream (delivery 36): link_poll sends it when the
            stream is free, or refuses it after BOOK_HOLD_MS; what holds
            the stream said (delivery 35) - acknowledged lately or still,
@@ -1463,7 +1557,6 @@ static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
     if (offset > k->size)
         offset = 0;
     query_value(query, "length", num, sizeof num);
-    bool block = num[0] != '\0';
     uint64_t count = k->size - offset;
     if (block) {
         uint64_t want = strtoull(num, NULL, 10);
@@ -1472,15 +1565,17 @@ static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
         if (want < count)
             count = want;
     }
-    if (!card_stream_start_at(k->path, offset, count))
+    if (!in_use && !card_stream_start_at(k->path, offset, count))
         return answer_error(c, 500, "Internal Server Error", "the book could not be read from the card");
     text_t x = {0};
     text_printf(&x, "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %llu\r\n"
                     "X-Link-Size: %llu\r\nX-Link-Offset: %llu\r\nConnection: close\r\n\r\n",
-                block ? "application/octet-stream" : "application/epub+zip", (unsigned long long)count,
+                block ? "application/octet-stream" : catalog_type(k->path), (unsigned long long)count,
                 (unsigned long long)k->size, (unsigned long long)offset);
     if (x.failed) {
         free(x.t);
+        if (!in_use)
+            card_stream_stop();
         return close_conn(c);
     }
     c->answered = true;
@@ -1488,6 +1583,10 @@ static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
     c->out_len = x.len;
     c->head_len = x.len;
     c->out_pos = 0;
+    c->acked = 0;
+    c->t0 = get_absolute_time();
+    if (in_use)
+        return send_aside(c, offset, count);
     c->book = true;
     c->whole = !block;
     c->told_ms = now_ms();
@@ -1497,8 +1596,6 @@ static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
     c->body_total = count;
     c->body_queued = 0;
     c->avail = 0;
-    c->acked = 0;
-    c->t0 = get_absolute_time();
     memcpy(c->book_path, k->path, sizeof c->book_path);   /* both CARD_BOOK_PATH, NUL-ended */
     c->book_path[sizeof c->book_path - 1] = '\0';
     printf("link: sending %s from %llu, %llu bytes\n", k->path, (unsigned long long)offset,
@@ -1512,7 +1609,23 @@ static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
 static unsigned slices_going(void) {
     unsigned n = 0;
     for (int i = 0; i < CONNS_MAX; i++)
-        n += conns[i].pcb && conns[i].part;
+        n += conns[i].pcb && conns[i].part && !conns[i].aside;
+    return n;
+}
+
+/* A book, or a block of one, is being sent from the stream. */
+static bool book_going(void) {
+    for (int i = 0; i < CONNS_MAX; i++)
+        if (conns[i].pcb && conns[i].book)
+            return true;
+    return false;
+}
+
+/* Blocks being sent beside the stream now. */
+static unsigned asides_going(void) {
+    unsigned n = 0;
+    for (int i = 0; i < CONNS_MAX; i++)
+        n += conns[i].pcb && conns[i].aside;
     return n;
 }
 
@@ -1561,14 +1674,41 @@ static bool byte_range(const char *req, int64_t total, int64_t *first, int64_t *
     return *first >= 0 && *first <= *last;
 }
 
-/* Gives lwIP the next of a sound, as much as its share in flight allows:
+/* A sound's type when its caller gave none: the file's own when it is an
+   audiobook (delivery 73), else the link's "audio/mp4". */
+static const char *slice_type(const char *path) {
+    const char *type = catalog_type(path);
+    return type && strncmp(type, "audio/", 6) == 0 ? type : "audio/mp4";
+}
+
+/* The sounds that share with c: c itself, and those whose player takes more
+   now. A player that opens an .m4b asks it from the start, finds its index at
+   the end, and asks again from there with the first one left open: that one
+   halved the index's speed (the ResTouch, 2026-12-19 15:10; delivery 76). */
+static unsigned slices_taking(const lconn_t *c) {
+    unsigned n = 1;
+    for (int i = 0; i < CONNS_MAX; i++)
+        n += &conns[i] != c && conns[i].pcb && sound_wanted(&conns[i]);
+    return n;
+}
+
+/* Gives lwIP the next of a sound - or of a block sent beside the stream -
+   as much as its share in flight allows:
    read from the card here, copied by lwIP - nothing of the card's is
    held while a player stands paused. */
 static err_t pump_slice(lconn_t *c) {
-    unsigned n = slices_going();
-    uint32_t share = SLICE_IN_FLIGHT / (n ? n : 1u);
-    if (share > SLICE_EACH)
-        share = SLICE_EACH;
+    unsigned n = c->aside ? asides_going() : slices_taking(c);
+    bool first = sound_first();
+    uint32_t share = (c->aside ? ASIDE_IN_FLIGHT : book_going() && !first ? SLICE_BESIDE_BOOK : SLICE_IN_FLIGHT) /
+                     (n ? n : 1u);
+    if (c->aside && first && share > BLOCK_BESIDE_SOUND)
+        share = BLOCK_BESIDE_SOUND;
+    /* no more than its player takes now, and one segment (with which lwIP
+       asks a shut window whether it is open): a player that stands paused, or
+       was left open, holds no memory of lwIP's (delivery 75) */
+    uint32_t takes = (uint32_t)c->pcb->snd_wnd + TCP_MSS;
+    if (share > takes)
+        share = takes;
     while (c->part_left > 0) {
         uint64_t flying = (uint64_t)c->head_len + c->part_sent - c->acked;
         size_t room = tcp_sndbuf(c->pcb);
@@ -1581,13 +1721,24 @@ static err_t pump_slice(lconn_t *c) {
             want = room;
         if (want > c->part_left)
             want = (size_t)c->part_left;
+        /* the heap asked BEFORE the card is read (delivery 75): a write lwIP
+           had no memory for was tried again each time round, the card read
+           each time for nothing - "nomem 3516" in two minutes (the Presto,
+           2026-12-19 14:50). Less is sent, or it waits. */
+        size_t used = lwip_stats.mem.used + HEAP_LEFT, space = used < MEM_SIZE ? MEM_SIZE - used : 0;
+        space -= space / 12u;            /* each segment's headers */
+        if (want > space) {
+            if (space < TCP_MSS)
+                break;
+            want = space / TCP_MSS * TCP_MSS;
+        }
         const uint8_t *data;
         uint32_t read_at = now_ms();
         int got = card_part_read(c->part, c->part_at, want, &data);
         if (c->sound && now_ms() - read_at > c->sound->read_ms)
             c->sound->read_ms = now_ms() - read_at;
         if (got <= 0) {
-            printf("link: a sound ended early - the card could not be read\n");
+            printf("link: a %s ended early - the card could not be read\n", c->aside ? "block" : "sound");
             return end_conn(c, true);
         }
         if (tcp_write(c->pcb, data, (u16_t)got, TCP_WRITE_FLAG_COPY) != ERR_OK)
@@ -1606,11 +1757,11 @@ static __attribute__((noinline)) void sound_over(sound_t *s) {
     if (!s->path)
         return;
     double secs = (double)s->wanting_ms / 1000.0;
-    printf("link: the sound of %s over - %llu KB taken, %.1f s waited for (%.2f MB/s), asked for %lu time%s, the "
+    printf("link: the sound of %s over - %llu KB taken in %.1f s of sending (%.2f MB/s), asked for %lu time%s, the "
            "longest wait %lu ms, the card's longest read %lu ms%s\n", s->path, (unsigned long long)(s->have / 1024u),
            secs, secs > 0 ? (double)s->have / secs / 1e6 : 0.0, (unsigned long)s->asks, s->asks == 1 ? "" : "s",
            (unsigned long)s->gap_ms, (unsigned long)s->read_ms,
-           s->filled || !s->told ? "" : " - ITS PLAYER NEVER HAD ENOUGH");
+           s->filled || !s->told ? "" : " - its player took all that came to the end");
     free(s->path);
     memset(s, 0, sizeof *s);
 }
@@ -1664,7 +1815,7 @@ static __attribute__((noinline)) void sounds_look(void) {
     }
     bool first = sound_first();
     for (int i = 0; i < CONNS_MAX; i++)
-        if (conns[i].pcb && conns[i].whole && first)
+        if (conns[i].pcb && conns[i].whole && (first || block_first()))
             conns[i].held_back_ms += passed;
     for (int i = 0; i < SLICES_MAX; i++) {
         sound_t *s = &sounds[i];
@@ -1699,7 +1850,8 @@ static __attribute__((noinline)) void sounds_look(void) {
                    "%lu ms\n", kb, (double)since / 1000.0, rate, (unsigned long)s->first_ms);
         } else if (!s->filled && s->told < sizeof tell_at && since >= tell_at[s->told] * 1000u) {
             s->told++;
-            printf("link: the sound's player STILL WAITS after %lu s - %llu KB (%.2f MB/s), asked for %lu time%s\n",
+            printf("link: the sound's player still takes all that comes after %lu s - %llu KB (%.2f MB/s), asked for "
+                   "%lu time%s\n",
                    (unsigned long)(since / 1000u), kb, rate, (unsigned long)s->asks, s->asks == 1 ? "" : "s");
         }
     }
@@ -1753,7 +1905,7 @@ static __attribute__((noinline)) err_t do_slice(lconn_t *c, const char *query, b
         lconn_t *old = NULL;
         for (int i = 0; i < CONNS_MAX; i++) {
             lconn_t *o = &conns[i];
-            if (o != c && o->pcb && o->part && strcmp(o->part_id, id) == 0 &&
+            if (o != c && o->pcb && o->part && !o->aside && strcmp(o->part_id, id) == 0 &&
                 (!old || now_ms() - o->moved_ms > now_ms() - old->moved_ms))
                 old = o;
         }
@@ -1766,7 +1918,7 @@ static __attribute__((noinline)) err_t do_slice(lconn_t *c, const char *query, b
         return answer_error(c, 503, "Service Unavailable", "the book could not be opened - try again");
     text_t x = {0};
     text_printf(&x, "HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %lld\r\n",
-                ranged ? "206 Partial Content" : "200 OK", type[0] ? type : "audio/mp4",
+                ranged ? "206 Partial Content" : "200 OK", type[0] ? type : slice_type(asked_book.path),
                 (long long)(last - first + 1));
     if (ranged)
         text_printf(&x, "Content-Range: bytes %lld-%lld/%lld\r\n", (long long)first, (long long)last,
@@ -1788,12 +1940,15 @@ static __attribute__((noinline)) err_t do_slice(lconn_t *c, const char *query, b
         c->part_at = (uint64_t)(from + first);
         c->part_left = (uint64_t)(last - first + 1);
         c->part_sent = 0;
+        c->first_bytes = first == 0 || total - first <= (int64_t)SOUND_INDEX_BYTES ? SOUND_INDEX_BYTES
+                                                                                   : SOUND_FIRST_BYTES;
         snprintf(c->part_id, sizeof c->part_id, "%s", id);
         /* one line for a sound begun; its seeks, which are many, counted */
         c->sound = sound_for(asked_book.path, id, (uint64_t)from, (uint64_t)total, &c->pcb->remote_ip);
         if (c->sound) {
             c->sound->conns++;
-            c->sound->asks++;
+            if (++c->sound->asks <= SOUND_ASKS_SAID)
+                printf("link: the sound asked from %.1f of %.1f MB\n", (double)first / 1e6, (double)total / 1e6);
         }
     }
     return pump(c);
@@ -1984,10 +2139,36 @@ static err_t handle(lconn_t *c) {
     return answer_error(c, 404, "Not Found", "no such call");
 }
 
-/* After a whole book's last line: how long it gave way to a sound. */
+/* After a whole book's last line: how long it gave way. */
 static void say_held_back(const lconn_t *c) {
     if (c->held_back_ms >= 100u)
-        printf("link: (held back %.1f s of that for a player's sound)\n", (double)c->held_back_ms / 1000.0);
+        printf("link: (held back %.1f s of that for a player's sound or a reader's pages)\n",
+               (double)c->held_back_ms / 1000.0);
+}
+
+/* A book's sending is over, have bytes of it with the reader: kept for
+   tell_ended. A block under 1 MB is not told. */
+static void keep_ended(const lconn_t *c, uint64_t have, double secs) {
+    if (!book_done || !c->book || c->body_total < 1024u * 1024u)
+        return;
+    free(ended.path);                    /* (one a poll at most: the stream waits for it) */
+    size_t n = strlen(c->book_path) + 1;
+    ended.path = malloc(n);
+    if (ended.path)
+        memcpy(ended.path, c->book_path, n);
+    ended.have = have;
+    ended.total = c->body_total;
+    ended.secs = secs;
+    ended.due = true;
+}
+
+/* link_poll, outside lwIP: the book that ended told to the screen and the
+   log. due is put back last: what comes in meanwhile waits for it. */
+static __attribute__((noinline)) void tell_ended(void) {
+    book_done(ended.path ? ended.path : "", ended.have, ended.total, ended.secs, true);
+    free(ended.path);
+    ended.path = NULL;
+    ended.due = false;
 }
 
 /* lwIP: bytes acknowledged - more given, or the answer is done. */
@@ -2008,8 +2189,9 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
         (!c->part || c->part_left == 0)) {
         if (tcp_sndqueuelen(c->pcb) == 0) {   /* all acknowledged */
             if (c->sound && !c->sound->filled)
-                c->sound->filled = c->part_at == c->sound->from + c->sound->total;   /* to its end */
-            if (c->book) {
+                c->sound->filled = c->sound->have >= c->sound->total;   /* all of it - not only its end,
+                                                                           where an .m4b may keep its index */
+            if (c->book || c->aside) {
                 double secs = (double)absolute_time_diff_us(c->t0, get_absolute_time()) / 1e6;
                 double rate = secs > 0 ? (double)c->body_total / secs / 1e6 : 0;
                 /* printed as it is made (delivery 51: 400 bytes of line
@@ -2017,9 +2199,7 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
                 printf("link: %s - %llu bytes in %.2f s = %.2f MB/s\n", c->book_path,
                        (unsigned long long)c->body_total, secs, rate);
                 say_held_back(c);
-                if (book_done && c->body_total >= 1024u * 1024u)
-                    book_done(c->book_path, (unsigned long long)c->body_total,
-                              (unsigned long long)c->body_total, secs, true);
+                keep_ended(c, c->body_total, secs);
             }
             return close_conn(c);
         }
@@ -2033,15 +2213,14 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
    as its end, to the screen (delivery 24 - until then the screen kept
    "sending ..."). */
 static void book_ended_early(lconn_t *c, const char *how) {
-    if (!c->book || c->acked >= (uint64_t)c->head_len + c->body_total)
+    if ((!c->book && !c->aside) || c->acked >= (uint64_t)c->head_len + c->body_total)
         return;
     uint64_t have = c->acked > c->head_len ? c->acked - c->head_len : 0;
     double secs = (double)absolute_time_diff_us(c->t0, get_absolute_time()) / 1e6;
     printf("link: %s %s after %llu of %llu bytes, %.0f s\n", c->book_path, how,
            (unsigned long long)have, (unsigned long long)c->body_total, secs);
     say_held_back(c);
-    if (book_done && c->body_total >= 1024u * 1024u)
-        book_done(c->book_path, (unsigned long long)have, (unsigned long long)c->body_total, secs, true);
+    keep_ended(c, have, secs);
 }
 
 /* lwIP: bytes came in - the request gathered until its empty line. */
@@ -2600,12 +2779,14 @@ void link_poll(void) {
         announce(false);
         announced_ms = now_ms();
     }
+    if (ended.due)                       /* before a book held for the stream begins */
+        tell_ended();
     for (int i = 0; i < CONNS_MAX; i++) {
         lconn_t *c = &conns[i];
         /* nothing in or acknowledged for STALL_MS: given up, the card's
            stream freed (delivery 35) */
-        if (c->pcb && now_ms() - c->moved_ms >= (c->part ? SLICE_STALL_MS : STALL_MS)) {
-            if (c->book) {
+        if (c->pcb && now_ms() - c->moved_ms >= (c->part && !c->aside ? SLICE_STALL_MS : STALL_MS)) {
+            if (c->book || c->aside) {
                 book_ended_early(c, "given up - nothing acknowledged for 30 s");
             } else {
                 char what[80];
@@ -2620,7 +2801,7 @@ void link_poll(void) {
            stream is free, refused after BOOK_HOLD_MS */
         if (c->pcb && c->held_query) {
             uint32_t held = now_ms() - c->held_ms;
-            if (!card_stream_busy()) {
+            if (!card_stream_busy() && !ended.due) {
                 char *q = c->held_query;
                 c->held_query = NULL;
                 printf("link: the card's stream free after %lu ms held - the book asked is sent\n",

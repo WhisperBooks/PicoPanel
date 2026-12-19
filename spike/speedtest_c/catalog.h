@@ -12,6 +12,13 @@
 
 #include "card.h"
 
+/* WHAT IS LISTED AND SERVED, by its name's end (any case): an .epub, and
+   since delivery 73 a plain audiobook - .m4b, .mp3; .m4a since 74, as
+   epubunum's IsAudioBookName - which the reader knows by its name (the owner 2026-12-19 14:27: "They should be listed and reader
+   will deal with them"). Its type for HTTP, or NULL for any other file. The
+   one place that chooses. */
+const char *catalog_type(const char *name);
+
 /* Opens (or makes) the mounted card's catalogue and starts its scan.
    False when it could not (said on the serial port). */
 bool catalog_open(void);

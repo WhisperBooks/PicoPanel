@@ -63,9 +63,9 @@ function say(words, kind) {
   $("say").className = kind || "";
   $("say").hidden = !words;
 }
-function ask(path, form) {
+function ask(path, form, wait) {
   var stop = new AbortController();
-  var timer = setTimeout(function () { stop.abort(); }, 8000);
+  var timer = setTimeout(function () { stop.abort(); }, wait || 8000);
   return fetch(path, { method: form === undefined ? "GET" : "POST", body: form, cache: "no-store", signal: stop.signal })
     .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw { why: j.why }; return j; }); })
     .finally(function () { clearTimeout(timer); });
@@ -180,22 +180,24 @@ function nets() {
   });
 }
 function watch() {
-  ask("/state").then(function (j) {
+  ask("/state", undefined, 2500).then(function (j) {
     lost = 0;
     if (j.state === 1) return setTimeout(watch, 1500);
     joining = false;
     if (j.state === 2) {
       $("form").hidden = $("old").hidden = true;
-      say("Joined. The panel is on your WiFi, at " + j.text + ". You can close this page: its own WiFi ends now.", "good");
+      say("Joined. The panel is on your WiFi, at " + j.text + ". You can close this page: the panel's own WiFi ends now.", "good");
       return;
     }
     $("go").disabled = false;
     if (j.state === 3) say(j.text + ". Check the password, or choose another network.", "bad");
   }, function () {
-    if (++lost < 20) return setTimeout(watch, 1500);
+    /* most likely joined, its own WiFi ended; asked on all the same: after a
+       wrong password it comes back */
+    if (++lost === 3) say("The panel's own WiFi has gone, as it does once it has joined yours. Its screen says whether it did. If so, close this page.", "");
+    if (lost < 25) return setTimeout(watch, 1000);
     joining = false;
     $("go").disabled = false;
-    say("The panel has gone from this phone's reach: its screen says whether it joined.", "");
   });
 }
 $("again").onclick = function () {
@@ -228,7 +230,7 @@ $("form").onsubmit = function (e) {
       (nick && nick.length < 100 ? "&nick=" + nick : "")).then(function () {
     joining = true;
     lost = 0;
-    say("Joining... this takes up to half a minute. Watch the panel's screen too.", "");
+    say("Joining... Watch the panel's screen: it says when it has joined, and this page may close by itself.", "");
     scrollTo(0, 0);
     setTimeout(watch, 2000);
   }, function (x) { $("go").disabled = false; oops(x); });

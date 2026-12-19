@@ -108,9 +108,11 @@ TV's) pairs itself: it asks, the code is on the PANEL'S screen and typed
 on the reader (since delivery 60, notes/spike.md 27) - and
 plays its sound by `/slice` (since delivery 62, notes/spike.md 29: three
 listeners at a time, ahead of a book being sent, which crawls while a player
-waits; what each sound got is in `/log` - since delivery 69, 33). `/down` makes the panel ignore the readers while it is
+waits - or while a block of a book is sent beside it, since delivery 70, 34; what each sound got is in `/log` - since delivery 69, 33). `/down` makes the panel ignore the readers while it is
 tested - the rest of port 8000 goes on -, `/up` or a restart ends it. The
-screen always says which panel it is and how many books its card has. On the ResTouch the
+screen always says which panel it is and how many books its card has. A
+book is an `.epub`, or since delivery 73 an audiobook by itself, `.m4b`,
+`.m4a` or `.mp3` (notes/spike.md 37). On the ResTouch the
 card shares the LCD's SPI bus (notes/spike.md 20).
 
 **A crash or a hang restarts the board** (since delivery 35): the chip's

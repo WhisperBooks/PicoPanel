@@ -1632,6 +1632,14 @@ FAT32 holds to its last cluster; 16.4 hours of writing by the panel's SPI
 put down no wrong block. The card is FULL: /format it, or delete its
 FILL files, before books go on - a catalogue needs room.
 
+THE RESTOUCH'S FILL (the owner 2026-12-19 12:12): build 59, its 128 GB card,
+done at 09:56, "the card verifies fine". NOT TO BE RUN AGAIN for what came
+after 59: 62 added three functions that only read (card.c's card_part_...),
+68 took out the SD driver's SDIO half, which no board here used. The SPI
+driver, FatFs, its settings and the fill are 59's, line for line; the other
+card functions of the Plus 2 W's program, before and after 68, the same
+instructions.
+
 ## 19. The card's books in SQLite (delivery 46, the owner 2026-12-17 16:04 - 16:20)
 
 "1024 is a bit small as well - you could put a 1Tb card in the thing
@@ -2713,12 +2721,25 @@ what counts. THE SPEED: 100 ahead in 8 rounds of 12, 5% in the mean - one
 time in four by luck alone, so not shown; and there was at most an eighth
 to gain. WHAT IS LEFT IS THE RADIO: outside the silence both send at 0.96
 MB/s, by the router 1.6 - 1.7. No step mends that. 100 STAYS the start's
-value; 50 could gain a few hundredths here at most. Still to see: a bad
-place (the ResTouch's, 0.14 - 0.16).
+value; 50 could gain a few hundredths here at most.
+
+AND THE RESTOUCH (71), 2026-12-19 13:10 - 13:20, the bedroom, -63 to -70 dBm
+(a mean of -67 and -68), "signal varies a lot", the same 12 rounds. Its place
+was not the bad one of the day before: 0.9 MB/s, not 0.15.
+
+      | Step   | KB/s, mean | All the time | Silent         | Outside it | At once | Waited | Longest silence, runs with a wait |
+      |--------|------------|--------------|----------------|------------|---------|--------|-----------------------------------|
+      | 500 ms | 884        | 239 s        | 35.0 s (14.6%) | 986 KB/s   | 28      | 18     | 1.38 s a run, 1.69 at most        |
+      | 100 ms | 872        | 235 s        | 18.5 s (7.9%)  | 931 KB/s   | 41      | 17     | 0.42 s a run, 0.56 at most        |
+
+THE SAME AS THE PRESTO'S: the speed alike (500 ahead in 7 rounds of 12: luck),
+the silence about halved (by itself one time in 7 by luck), THE LONGEST PAUSE
+1.4 s to 0.4 - one time in 157 by luck. A player feels the pause. 100 STAYS;
+SETTLED, no more runs.
 
 ## 32. The WiFi set from a phone (delivery 68)
 
-13's plan, made. /factory-reset is 70's.
+13's plan, made. /factory-reset is 77's.
 
 JOINING (setup.c): a scan, then the known networks it saw, the strongest
 first; then those whose names were typed (perhaps hidden); last the one of
@@ -2845,9 +2866,296 @@ two readers; a player that vanished, the copy back at full speed after 3 s;
 60 s of seven callers asking, seeking and breaking off at random - the sound
 and the copy right after it, no file left open. Every byte compared.
 
-NOT SEEN: a board. A real radio shares the air otherwise than one queue does.
+SEEN ON THE PRESTO, 2026-12-19 11:41 (a poor place on purpose, -68 dBm; the
+reader's 0.0.812, whose window lives now; more in 35): /log's sound lines; a sound waited
+28.5 s, some of it for what the blocks of the same book took (34). A real
+radio shares the air otherwise than the PC's one queue does.
 
 TO SEE (the Presto where it was at 01:29, $p its address): a book the SHIELD
 holds no copy of, streamed, Play; then `curl.exe $p/log`. THE READER MAY STILL
 FREEZE until it is mended. What counts: "has enough for now", after how long -
 or "STILL WAITS" and how many KB.
+
+## 34. A reader that goes away; a block beside a copy (delivery 70)
+
+TWO REPORTS OF THE OWNER'S, build 69 on the Presto, 2026-12-19:
+
+### The restarts (11:27:54, 11:55:51: "happened when I exit Android app")
+
+"A CRASH on core 0 ... A STACK OVERFLOWED ... core 0 at lwIP", and above it the
+same five lines of a book broken off three times over. WHY:
+
+- A reader that goes away answers every segment still on its way with a reset:
+  up to 16.
+- The first one ended the book, inside lwIP's callback: the log, the graph,
+  the screen - and the screen's signal line asked the radio (cyw43_ioctl).
+- While it waits for the radio's answer, the driver hands lwIP whatever
+  packets come (cyw43_do_ioctl, cyw43_ll.c): the next reset, of a connection
+  lwIP had not yet taken out of its list (it calls the error callback first,
+  tcp_in.c) - ended again, the radio asked again, one deeper each time. 4 KB
+  hold some four of them.
+
+OLDER THAN 69: 68's link.c does the same on the PC, and the way is delivery
+24's. A reader that says goodbye (a Cancel: "stopped by the reader") was not
+enough; an app closed mid-copy is.
+
+NOW: a book's end is told by link_poll, outside lwIP (link.c's ended); a
+timing's end by the main loop (main.c's report_due); the screen never asks the
+radio, the main loop does, each second; and a guard, should something yet ask
+from inside: a packet that comes inside another is dropped and said in /log
+("wifi: N packets came inside another" - main.c's
+__wrap_cyw43_cb_process_ethernet, by the linker's --wrap).
+A book's end takes some 1.5 KB of core 0's stack (reckoned from the program);
+the deepest of all is start_link's 3.7 of the 4, as before.
+
+### "Not opened ... 503" (11:42:28)
+
+A book streamed, closed, opened again at once: the reader's copy of it into
+its cache went on, and the panel has ONE read-ahead stream - the copy's, for
+13 minutes. The block the reader asked was held 5 s and refused. NOW a block
+(/book with a length) asked while the stream has another to send is sent
+BESIDE IT, from a file of its own, as a sound is (/log: "- beside the book
+being sent"). Two whole books at once: the second still waits 5 s, then 503.
+
+WHO GIVES WAY (segments on the way at most):
+
+      | Being sent                      | alone | a player waits | a block beside it |
+      | A sound                         | 8     | 8              | 8                 |
+      | A block                         | 16    | 4              | -                 |
+      | A block beside a copy           | 8     | 4              | shared            |
+      | A whole book                    | 16    | 1              | 1                 |
+
+SEEN ON THE PC (33's bench; the radio's question played in the callback's
+place, packets let in while it waits):
+
+- a reader gone with 16 segments on the way, six times: 68 and 69 end one book
+  up to 17 deep; this build 1 deep, six ends told for six.
+- a block asked beside a copy at 350 KB/s: 69, 503 after 5.1 s; this build 1.5 -
+  2.0 s for 375 - 524 KB, the copy at full speed after, every byte right.
+- a sound, two blocks and a copy together at 960 KB/s; 33's tests again, the 60
+  s of abuse too.
+
+NOT SEEN: a board. main.c's part (the guard, the timing's end) does not run on
+the PC.
+
+TO SEE on the Presto: 1. a book streaming on the SHIELD, its copy going ("cache:
+keeping a copy"), the app closed - the panel stays up, /log has "broken off"
+ONCE; three times over. 2. The 11:42 case: play, stop, the same book at once -
+it opens. 3. /8/still - its line has an rssi.
+
+SEEN, build 70 on the Presto, 2026-12-19 12:18 - 12:20 ("70 went much better"):
+a book opened, closed and opened again while its copy went - the blocks "beside
+the book being sent"; the app closed while it played - "stopped by the reader"
+once, no restart, nothing caught by the guard. NOT YET: the app closed with the
+copy at FULL speed, as at both restarts - here it crawled, and little was on
+its way to be reset.
+
+## 35. The first setup from a phone; a sound at a book's speed (delivery 71)
+
+### The setup, seen on a board for the first time
+
+BUILD 70 ON THE RESTOUCH, 2026-12-19 12:29, with the Pixel 10a (the owner
+12:34: "works but needs some attention"; 12:39): the first code scanned, the
+panel's second code shown, the page opened BY ITSELF a little later, the
+network joined in 5 s, kept, the time zone right. The iPad: not yet. What was
+wrong, and what is done:
+
+- IT SHOULD NOT HAVE COME AT ALL. The network built in was there (joined two
+  minutes later), and two scans saw 0 and 1 networks: one sweep of the chip's
+  takes half a second and misses much. The Presto too (12:40: "did that too but
+  eventually went to normal" - the hotspot's look for the known ones, 45 s
+  later). NOW a look around is up to 6 sweeps put together, every other one
+  listening only, ended early (2 at least) when a network known was seen; a
+  second round when one was seen but not joined, or nothing at all was seen.
+  With the hotspot up 4 sweeps, each 30 s while no phone is on it.
+- "AFTER JOINING IT TOOK A WHILE FOR PORTAL TO GO AWAY": 15 s, the longest
+  wait for a page that never asked. LIKELY (not measured on the phone): the
+  radio has one channel; the hotspot began on 3, the network was on 1, and at
+  the join it took the hotspot along - the phone lost it. NOW the hotspot
+  begins on the strongest network's channel (1 - 11), the page asks with a
+  shorter patience, and the panel waits 7 s at most, 1.5 s once the page knows.
+- "Look again" on the page waits for the whole look (some 3 s).
+
+SEEN ON THE PC (32's bench; the radio made to miss networks, and to drag the
+hotspot): each sweep missing a known network 65 times in 100, 70 put up the
+hotspot at 4 of 16 starts, this build at none, joined after 3.2 - 3.9 s (70:
+2.5 - 3.2 when it did not miss). Joined, then the hotspot off: 70, 15.0 s, the
+page told after 12.4; this build, the page told and the hotspot off within 1 s.
+With nothing known in reach the hotspot comes some 4 s later than 70's.
+
+### A sound at a book's speed
+
+70's /log on the Presto: the sound at 0.42 - 0.50 MB/s for 97 s, the copy at
+0.99 the second after it. THE PANEL'S OWN LIMIT: 8 segments on the way for a
+sound, 16 for a book. And the player went on loading, 45 MB, hours of sound -
+the copy crawled 64 of its 65 s, for a player that "never had enough" while
+the owner was listening.
+
+- NOW (8 beside a book at full speed since 75: 38) 14 segments for the sounds together, one alone has them all (16 and a
+  copy's fill lwIP's 48 KB).
+- A SOUND IS FIRST for 4 MB from each asking, 24 MB when the asking is at the
+  file's beginning or near its end, where an .m4b has its index; then it shares
+  with the copy. (A guess to be checked: /log now says where the player asks -
+  "the sound asked from X of Y MB", the first 8 times.)
+- The lines' words: "still takes all that comes", not "STILL WAITS".
+
+SEEN ON THE PC, the link slowed as the Presto's was (25 ms there and back, 1.1
+MB/s, .3% lost), one run each:
+
+      |                                  | 70     | 71     |
+      | 10 MB of sound, alone            | 19.4 s | 11.7 s |
+      | its first 2 MB, beside a copy    | 3.9 s  | 2.8 s  |
+      | 10 MB of index, beside a copy    | 18.6 s | 12.9 s |
+      | the copy beside a sound playing  | 65     | 407 KB/s over 10 MB |
+
+NOT SEEN: a board.
+
+TO SEE: 1. /reset three times on each panel: no hotspot, /log's "scan: N
+networks seen in M sweeps". 2. /setup with the iPad - does the page open by
+itself - and how long the portal stays after "Joined". 3. The same book on the
+SHIELD: how long till the sound; /log's "asked from" lines. 4. The app closed
+with the graph tall (34).
+
+SEEN, build 71, 2026-12-19 13:15 - 13:20: the Presto's ordinary start found its
+network in 2 sweeps, 1.7 s; /setup's look 4 networks in 6 sweeps, 5.3 s; the
+ResTouch's settings kept over a power cut (12:59, 70). The setup with the iPad:
+36.
+
+## 36. The setup in two steps (delivery 72)
+
+THE PRESTO, build 71, with the iPad (the owner 2026-12-19 13:22: "very clunky
+setup but it worked"; 13:25: "It joined but I had to open settings to actually
+get the setup page"). Its /log: the hotspot up at 12.7 s, the iPad on it at
+132, Join pressed at 217, joined at 222, the hotspot off at 229.
+
+- AN IPAD OR IPHONE THAT JOINS BY ITS CAMERA'S CODE OPENS NO PAGE; its Settings
+  do. Not ours to mend: the same is told of other makers' devices (WiFiManager's
+  issue 1015). The Pixel: the page came by itself "as I remember" (13:26 - to be
+  tried again). The panel's second code was there for it, under "Phone
+  connected. If no page opens, scan this code too" - and was passed over.
+  NOW: "Step 1 of 2: scan this with / a phone or tablet to join it", then "Step
+  2 of 2: scan this too / to open the setup page".
+- THE HOTSPOT WENT AFTER 7 s, the longest wait: the page never asked again,
+  though 71's hotspot began on the strongest network's channel. WHY IS NOT
+  KNOWN. NOW nothing waits for the page: 2.5 s at most, 1 s once it knows; the
+  panel's screen says "Joined your WiFi", and the page says beforehand to look
+  there. A page that loses the panel says what that most likely means after 3
+  tries, and asks on: after a wrong password the hotspot answers again.
+- /log says how far a phone came: "the device asks whether it is online - sent
+  to the page", "the page is opened" (" - by the second code"), the hotspot's
+  channel, and at the end "the page knows" or "the page did not ask".
+
+SEEN ON THE PC (32's bench, Chrome): the whole walk again; the hotspot made deaf
+at the join, as on both devices - the hotspot off 2.5 s after it joined, the
+page's words; a wrong password told on the page.
+
+NOT SEEN: a board. WHETHER THE SECOND CODE OPENS THE PAGE ON THE IPAD is the
+thing to see: an iPad that thinks itself behind a portal may not let its
+browser out.
+
+TO SEE: /setup with the iPad, the two codes one after the other, Settings not
+touched; then with the Pixel, the second code only if no page comes; /log.
+
+SEEN, build 72 on the ResTouch, 2026-12-19 14:17: "store: 1 networks kept"
+after the new firmware was loaded - the two sectors are left alone -, its
+network found in 2 sweeps, 1.8 s. The two steps with the iPad: not yet.
+
+## 37. Plain audiobooks listed (delivery 73)
+
+The owner 2026-12-19 14:24: an .m4b put on the ResTouch's card "isn't listed";
+14:27: "reader (the delphi one anyway) can now handle m4b and mp3 ... They
+should be listed and reader will deal with them" (his reader's code for it not
+pushed yet). Until now .epub alone was listed, and nothing said a file was not.
+
+- .m4b AND .mp3 (any case) are in the catalogue, /books, /book and /slice as an
+  .epub is; catalog.c's catalog_type is the one place that chooses. /books says
+  nothing of the KIND: the reader knows it by the name's end.
+- Types: /book whole audio/mp4 or audio/mpeg; /slice without type= the same (an
+  audio file inside an .epub: audio/mp4, the link's own).
+- The sound is asked by /slice from 0 with the file's whole size; 35's rules
+  hold (first until 24 MB at its beginning or end, 4 MB elsewhere).
+- /log names files that are not listed (8 of a scan, the panel's own not) and
+  counts them: "1 other file not listed - only .epub, .m4b and .mp3 are".
+- EVERY .mp3 IS A BOOK OF ITS OWN: a folder of 60 parts is 60 entries. Whether
+  the reader folds them, or the panel should, is open.
+- A READER THAT DOES NOT KNOW THEM (Vega, webOS, a Delphi one from before) is
+  given them too, and will fail to open one.
+
+SEEN ON THE PC: the names; the types and the bytes from link.c, whole, by Range
+and by blocks. NOT SEEN: a board; a reader.
+
+THE READER'S SIDE, read in epubunum's 0.0.815 (e126f1c, 2026-12-19 14:28; its
+notes/ui-audio-only.md), delivery 74: it takes .m4a too - so does the panel now.
+It folds many .mp3 files of one folder into one book itself - so the panel does
+not. AND IT CANNOT PLAY ONE FROM A PANEL YET: OpenAudioBook reads a file of its
+own device (TAudioBook.Create, FileExists), so a panel's audiobook is in its
+library and opened says "the file is not there". That is its slice 3; what the panel gives
+for it: handoff-epubunum.md 11.
+
+## 38. The sound and lwIP's memory (delivery 75)
+
+THE PRESTO, build 74, 2026-12-19 14:50, its /grab (the owner 14:53: "I streamed
+a bit of the hobbit then returned to library - it's still streaming"): the
+reader's copy of the whole book, 105 of 568 MB, 0.88 MB/s - the reader's to stop,
+and he has it stopped there (14:56). BUT "nomem 3516" in 127 s, its columns
+marked m: 71's DOING.
+
+- 14 segments of a sound (20 KB, copied) and a book's 16 (23 KB) all but fill
+  lwIP's 48 KB heap; a player left open, or paused, HELD its 20 KB; a /grab or
+  /log beside them had none.
+- A SOUND'S WRITE THAT GOT NO MEMORY was tried again each time round the main
+  loop, 12 KB of the card read each time for nothing.
+
+NOW: beside a book at full speed the sounds have 8 segments, as in 70 (14 while
+the sound is first, the book then at 1; 14 with no book); never more than the
+player's window takes and one segment; the heap is asked before the card is
+read, 6 KB of it left to others - less is sent, or it waits.
+
+SEEN ON THE PC (33's bench, 35's slowed link; a sound playing, then standing
+still, beside a copy); 40 KB stands for a /grab's share taken:
+
+      | Heap  |    | Requests refused | The copy beside the paused player |
+      | 48 KB | 74 | 0                | 793 KB/s                          |
+      | 48 KB | 75 | 0                | 895 KB/s                          |
+      | 40 KB | 74 | 24025            | 0                                 |
+      | 40 KB | 75 | 10               | 974 KB/s                          |
+
+The sound at its start as in 71 (2 MB in 2.7 s beside the copy); later, when
+both share, 12 MB in 26.6 s for 74's 20.6, the copy the faster for it - 0.45
+MB/s is some thirty times what a sound plays at. 33's, 34's and 35's tests again.
+
+NOT SEEN: a board. TO SEE: a book streamed beside its copy, a /grab or two:
+"nomem" 0 or a few.
+
+SEEN ON BOTH PANELS, build 75, 2026-12-19 15:10 - 15:21 (the owner's logs and
+/grabs; both books audio only): "nomem" 0 - on the Presto with a /grab in the
+middle of the copy too; the copy stopped with the return to the library, the
+sound's player let go with it ("over" comes 10 s later by SOUND_OVER_MS).
+
+## 39. An .m4b's index and the player's first connection (delivery 76)
+
+THE SAME LOGS: the first sound waits for the index at the file's end. A player
+asks from 0, then from the index's place, and takes ALL of it first:
+
+| Panel | Index | Sound asked | Its rate | The copy begun (10 s after the sound) |
+|---|---|---|---|---|
+| Presto | 7.4 MB | 15:16:06 | 0.68 MB/s | 15:16:29: so 13 s to the sound |
+| ResTouch | 6.0 MB, taken TWICE as it looks | 15:10:17 | 0.60 MB/s | 15:10:48: 21 s |
+
+Copies on the same panels went at 1.2 - 1.4. WHY (the PC; the boards' logs do
+not say which connections stood open): the first connection, left open and not
+read, counted as a sound that shares, so the index had 7 segments of 14.
+
+NOW (pump_slice, slices_taking): only sounds whose player takes more share.
+
+SEEN ON THE PC (33's bench, 35's slowed link), 6 MB from the end:
+
+| Left open before it | 75 | 76 |
+|---|---|---|
+| 0 | 7.0 s | 7.0 s |
+| 1 | 13.0 s | 7.0 s |
+| 2 | 25.1 s | 7.3 s |
+
+33's - 35's and 38's tests again: bytes right, no fault.
+
+NOT SEEN: a board. TO SEE: "still takes all that comes after 5 s" nearer 1 MB/s.

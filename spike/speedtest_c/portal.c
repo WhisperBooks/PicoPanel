@@ -126,6 +126,13 @@ typedef struct {
     unsigned phones;
     /* The page knows that the panel joined. */
     bool told;
+    /* The device's own "am I online?" was answered - said in the log once, as
+       the next two: how far a phone came (delivery 72). */
+    bool said_check;
+    /* The page was sent, by its address alone. */
+    bool said_page;
+    /* The page was sent, by the second code. */
+    bool said_code;
 } portal_t;
 
 /* The portal while it runs (NULL: it does not). */
@@ -616,6 +623,10 @@ static err_t http_answer(http_t *c) {
         c->step = HTTP_BODY;
         return c->body_len == 0 ? http_form(c) : ERR_OK;
     }
+    if (c->elsewhere && !P->said_check) {
+        P->said_check = true;
+        printf("setup: the device asks whether it is online - sent to the page\n");
+    }
     if (c->elsewhere)                    /* "am I online?", or any other address */
         return http_note(c, "302 Found", "Location: http://" PORTAL_ADDRESS "/\r\n", "PicoPanel",
                          "<a style=\"color:#ffbe28\" href=\"http://" PORTAL_ADDRESS "/\">Set up the WiFi</a>");
@@ -624,8 +635,14 @@ static err_t http_answer(http_t *c) {
     if (strcmp(c->path, "/nets") == 0)
         return http_nets(c);
     /* the page; also at /TAG, the second code on the screen */
-    if (strcmp(c->path, "/") == 0 || strcmp(c->path + 1, P->tag) == 0)
+    bool code = strcmp(c->path + 1, P->tag) == 0;
+    if (strcmp(c->path, "/") == 0 || code) {
+        bool *said = code ? &P->said_code : &P->said_page;
+        if (!*said)
+            printf("setup: the page is opened%s\n", code ? " - by the second code" : "");
+        *said = true;
         return http_send(c, "200 OK", "text/html", "", portal_page, sizeof portal_page - 1, true);
+    }
     /* another panel's code read by a phone still on this one (the owner
        2026-12-19 00:30: "the QR code defines which to look at") */
     if (strlen(c->path) == PORTAL_TAG_LEN && strspn(c->path + 1, "0123456789ABCDEF") == PORTAL_TAG_LEN - 1) {
@@ -853,12 +870,16 @@ bool portal_take_join(portal_join_t *out) {
     return true;
 }
 
-/* A scan to be made (portal.h). The page's "scan" stays 1 until then. */
-bool portal_take_scan(void) {
-    if (P == NULL || !P->scan_due)
-        return false;
-    P->scan_due = false;
-    return true;
+/* A scan to be made (portal.h). The page's "scan" stays 1 until it is
+   done: it takes some seconds (delivery 71). */
+bool portal_wants_scan(void) {
+    return P && P->scan_due;
+}
+
+/* It is done (portal.h). */
+void portal_scanned(void) {
+    if (P)
+        P->scan_due = false;
 }
 
 /* A network to be forgotten (portal.h). */

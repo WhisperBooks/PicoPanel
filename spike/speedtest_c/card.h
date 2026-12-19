@@ -161,8 +161,9 @@ typedef struct {
 /* Core 0: the last stream's counts, copied into out. */
 void card_stream_stats(card_stream_stats_t *out);
 
-/* THE BOOKS (delivery 15, the link's /books): every .epub on the card,
-   eight folders deep - since delivery 46 in the card's own SQLite
+/* THE BOOKS (delivery 15, the link's /books): every .epub on the card - and
+   since delivery 73 every .m4b, .m4a and .mp3 (catalog_type) -, eight folders
+   deep, since delivery 46 in the card's own SQLite
    catalogue (catalog.h), brought up to date after each mount; only a book
    in it is ever served. */
 

@@ -470,9 +470,48 @@ static void stream_waits(void) {
 }
 #endif
 
-/* The signal's strength now, in dBm (0 when not known). */
+/* Core 0 is in lwIP: in a poll of it, or in a packet the radio's driver
+   handed to it (__wrap_cyw43_cb_process_ethernet). */
+static bool in_lwip;
+/* A packet is being worked through now. */
+static bool in_packet;
+/* Packets that came inside another, dropped. */
+static uint32_t packets_inside;
+
+/* The driver's own, which hands a packet to lwIP. */
+void __real_cyw43_cb_process_ethernet(void *cb_data, int itf, size_t len, const uint8_t *buf);
+/* In its place (the linker's --wrap, CMakeLists.txt). */
+void __wrap_cyw43_cb_process_ethernet(void *cb_data, int itf, size_t len, const uint8_t *buf);
+
+/* NO PACKET INSIDE ANOTHER (delivery 70). Asked anything (the signal, a
+   join), the radio's driver hands lwIP the packets that come while it waits
+   for the answer (cyw43_do_ioctl). Asked from one of lwIP's callbacks, that
+   is lwIP begun again inside itself, which it is not made for: its notes of
+   the first packet are written over, and a connection being reset is reset
+   again, deeper each time, until the stack is full (link.c's ended). So
+   nothing here asks the radio from inside lwIP (rssi_now), and should
+   something yet do so, the packet is dropped, as the driver itself does
+   while it waits to send: TCP sends it again. */
+void __wrap_cyw43_cb_process_ethernet(void *cb_data, int itf, size_t len, const uint8_t *buf) {
+    if (in_packet) {
+        packets_inside++;
+        return;
+    }
+    bool was = in_lwip;
+    in_lwip = true;
+    in_packet = true;
+    __real_cyw43_cb_process_ethernet(cb_data, itf, len, buf);
+    in_packet = false;
+    in_lwip = was;
+}
+
+/* The signal's strength now, in dBm; 0 when not known - inside lwIP too,
+   where the radio is not to be asked (above). The main loop's, then: the
+   signal each second (signal_take), a timing's end (report), a join. */
 static int32_t rssi_now(void) {
     int32_t rssi = 0;
+    if (in_lwip)
+        return 0;
     if (cyw43_wifi_get_rssi(&cyw43_state, &rssi) != 0)
         rssi = 0;
     return rssi;
@@ -556,15 +595,14 @@ static void signal_line(char *out, size_t cap) {
 static char panel_shown[SCREEN_LINE_LEN];
 #endif
 
-/* The screen's lines: the board, its address, the signal (read again
-   when fresh), the mode, the panel and its books (delivery 60: the owner
+/* The screen's lines: the board, its address, the signal (as the main loop
+   last read it - until delivery 70 the radio was asked here, deep in the
+   stack and inside lwIP too), the mode, the panel and its books (delivery 60: the owner
    12:00, "Card swap should update UI"), what it is doing and the last
    result. Returns
    how many. */
-static int build_status(char lines[][SCREEN_LINE_LEN], const char *doing, bool fresh) {
+static int build_status(char lines[][SCREEN_LINE_LEN], const char *doing) {
     int n = 0;
-    if (fresh)
-        signal_take();
     memset(lines, 0, SCREEN_LINES * SCREEN_LINE_LEN);
     char hhmm[24];
     clock_format(time_us_64(), false, hhmm, sizeof hhmm);   /* "22:16:05" - "" before NTP */
@@ -606,7 +644,7 @@ static void __attribute__((noinline)) show_status(const char *doing) {
         snprintf(last_doing, sizeof last_doing, "%s", doing);
     if (!screen_on)
         return;
-    int n = build_status(lines, doing, true);
+    int n = build_status(lines, doing);
     if (!screen_show(screen_mode, (const char (*)[SCREEN_LINE_LEN])lines, n))
         printf("screen: core 1 did not answer\n");
 #else
@@ -615,7 +653,7 @@ static void __attribute__((noinline)) show_status(const char *doing) {
 }
 
 #if SCREEN
-/* The same, without waiting and without asking the radio (a download's
+/* The same, without waiting (a download's
    progress; the clock each minute): dropped when core 1 has not drawn
    the one before. Never inlined, as show_status. */
 static void __attribute__((noinline)) post_status(const char *doing) {
@@ -624,7 +662,7 @@ static void __attribute__((noinline)) post_status(const char *doing) {
         snprintf(last_doing, sizeof last_doing, "%s", doing);
     if (!screen_on)
         return;
-    int n = build_status(lines, doing, false);
+    int n = build_status(lines, doing);
     if (!screen_post(screen_mode, (const char (*)[SCREEN_LINE_LEN])lines, n)) {
         signal_shown[0] = '\0';          /* dropped: tried again */
 #if CARD
@@ -1947,9 +1985,16 @@ static err_t start_answer(void) {
     return pump();
 }
 
-/* The timing is done: printed, and shown on the screen. */
+/* A timing is done and to be reported by the main loop (delivery 70: the
+   signal is asked of the radio, not to be done inside lwIP); no new
+   connection is taken until then (busy). */
+static bool report_due;
+/* When its last byte was acknowledged. */
+static absolute_time_t report_end;
+
+/* The timing is done: printed, and shown on the screen. The main loop's. */
 static void __attribute__((noinline)) report(void) {
-    int64_t us = absolute_time_diff_us(conn.t0, get_absolute_time());
+    int64_t us = absolute_time_diff_us(conn.t0, report_end);
     double secs = (double)us / 1e6;
     double rate = secs > 0 ? (double)conn.total / secs / 1e6 : 0;
     long rssi = (long)rssi_now();
@@ -2013,8 +2058,10 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
         err_t e = end_conn();            /* closed first: the reader is done */
         if (conn.source == SRC_GRAB)
             printf("grab: sent\n");     /* a picture, not a timing */
-        else if (conn.source != SRC_LOG)
-            report();
+        else if (conn.source != SRC_LOG) {
+            report_end = get_absolute_time();
+            report_due = true;
+        }
         return e;
     }
     return pump();
@@ -2071,7 +2118,7 @@ static bool busy(void) {
     if (reading.active)
         return true;
 #endif
-    return conn.pcb != NULL;
+    return conn.pcb != NULL || report_due;
 }
 
 /* lwIP: a reader connects - taken when no other is being answered. */
@@ -2326,6 +2373,10 @@ int main(void) {
         printf("card: %s - it is looked for every %u s; /format makes one FAT32\n", card_state(),
                CARD_WATCH_MS / 1000u);
 #endif
+#if SCREEN
+    if (screen_on)
+        signal_take();                   /* the first; the main loop's from here on */
+#endif
     show_status("waiting");
 
     /* lwIP and the WiFi driver run here, as fast as the loop goes; and a
@@ -2343,8 +2394,18 @@ int main(void) {
     while (true) {
         watch_feed();
         core0_at = CORE0_AT_LWIP;
+        in_lwip = true;                  /* its timers' callbacks too */
         cyw43_arch_poll();
+        in_lwip = false;
         watch_quick();
+        if (report_due) {
+            report();
+            report_due = false;
+        }
+        if (packets_inside) {            /* something asked the radio from inside lwIP */
+            printf("wifi: %lu packets came inside another - dropped\n", (unsigned long)packets_inside);
+            packets_inside = 0;
+        }
 #if SCREEN
         core0_at = CORE0_AT_CLOCK;
         /* the clock on the screen's top line kept to the minute while

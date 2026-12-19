@@ -1,4 +1,4 @@
-# Handover - 2026-12-19, delivery 69 (written at 66; brought up to date)
+# Handover - 2026-12-19, delivery 76 (written at 66; brought up to date)
 
 For a session starting cold. Read README.md, CLAUDE.md (its rules; its
 "Where things stand" and delivery log have every step's why), then
@@ -9,37 +9,38 @@ and what the last deliveries left to be seen. Written again at delivery 65
 
 ## First thing: what is going on as this is written
 
-1. THE RESTOUCH IS FILLING the 128 GB card (/fill, build 59) since about
-   17:04:50: done about 09:55 on 2026-12-19. SEEN at 23:43: 50.5 of 128.0
-   GB, 2.11 MB/s at every mark, nothing wrong (the Presto's: 2.17). Nothing
-   installed on it, its card left in, until then; broken off, /fill goes on
-   where it stopped.
-   AT THE END: its /log ("complete"), then the card in the PC and
-   verify_fill <drive> (some 22 minutes) - as the Presto's (spike.md 18).
-2. THEN 64 OR LATER ONTO THE RESTOUCH, left in the same place (the bad one:
-   0.14 - 0.16 MB/s at -65), and THE STEP TEST there: spike.md 31's script
-   with the ResTouch's address. Some 2 minutes a run there, 50 in all. It
-   is the test that says what 100 ms is worth where much is lost; the good
-   place is done (the Presto: the silence halved, 5% of speed not shown).
+1. THE RESTOUCH'S FILL IS DONE AND RIGHT (09:56, the owner 12:12; spike.md
+   18's end) - not to be run again. Its card is FULL: /format it or delete its
+   FILL files before books go on. The board still ran 59 then; 70 since 12:29.
+2. THE STEP TEST IS DONE ON BOTH PANELS (spike.md 31): 100 ms - the same speed,
+   the longest pause 1.4 s to 0.4. Settled.
 3. THE WIFI SET FROM A PHONE IS MADE (68; spike.md 32): 68 starts, joins
-   and serves books on the Presto (01:27); /SETUP ITSELF IS UNSEEN ON A
-   BOARD: 32's eight steps on the Presto, with his iPad and Pixel 10a. NOT on
-   the ResTouch before its fill is done (1). NEXT: 70, /factory-reset
+   and serves books on the Presto (01:27); THE SETUP SEEN on the ResTouch with
+   the Pixel (12:29, build 70) - it works; what was wrong with it is mended in
+   71 (spike.md 35). The iPad on the Presto (13:20, build 71): it joined, but
+   its page came only through Settings - 72 makes the setup two plain steps
+   (36, "TO SEE": does the second code open the page on the iPad?). The rest
+   of 32's eight steps: not yet. NEXT: 77, /factory-reset
    (spike.md 13), with his "Resetting" message, 5 seconds counted down, then a
    blank screen.
 4. THE SHIELD'S READER FROZE on Play of a streamed book (01:29) and Android
    closed it: the reader's fault (handoff-epubunum.md 9; in Epubunum's zip
    809 with all of that file - the owner 01:43: "I'll get a session to fix
    epubunum in the AM"). 69 puts the sound before a copy and says in /log
-   what each sound got: spike.md 33, "To see".
+   what each sound got (33). His reader 0.0.812 no longer freezes (11:41).
+   THEN, WITH 69: the Presto restarted each time the app was closed during a
+   copy, and a book opened again at once was refused (503). 70 mends both:
+   spike.md 34 and its "To see" - THE FIRST THING TO TRY. What is left for
+   the reader: handoff-epubunum.md 10.
 5. WHEN IT SUITS, "To see on a board", below: of 60 - 63 only the start, the
    signal line and the panel's line have been seen.
 
 ## Where things stand, in one screen
 
-- GITHUB'S HEAD WAS 68 (e6ad65b, 2026-12-19 01:19, the owner's): the same as
-  68 here, file for file. 69 goes on top; look again before starting.
-- THE PRESTO RUNS 68 (its /log of 01:32), THE RESTOUCH 59.
+- GITHUB'S HEAD WAS 69 (dac31e1, 2026-12-19 10:27, the owner's), looked at
+  12:12: the same as 69 here, file for file. 70 and 71 go on top, in order; look again before starting.
+- BOTH PANELS RUN 75 (their /logs of 15:08), audiobooks on both cards, opened
+  and heard from both.
 - THE SIDE-BY-SIDE DAY (spike.md 26): the panels are alike - the card reads
   and writes within a few hundredths. THE WIFI'S PLACE IS ALL: 1.7 MB/s by
   the router; in one bedroom 0.08 to 1.3, by a few metres, the hour, a
@@ -56,8 +57,8 @@ and what the last deliveries left to be seen. Written again at delivery 65
 - EVERY PAIRING MADE BEFORE BUILD 56 IS UNDER THE OLD NAME "PicoPanel":
   each reader pairs again with a panel once it runs 56 or later (the
   owner 09:06: "breaking pairings isn't an issue at this stage").
-- FOR EPUBUNUM'S SESSION: notes/handoff-epubunum.md, all of it in that
-  repository since its zip 809 (notes/picopanel.md). The owner
+- FOR EPUBUNUM'S SESSION: notes/handoff-epubunum.md; 0 - 9 are in that
+  repository since its zip 809 (notes/picopanel.md), 10 AND 11 ARE NOT. The owner
   means to work on the reader's library store next ("it should be
   possible to find out which server(s) had a book as there may be
   multiple copies").
@@ -77,8 +78,15 @@ and what the last deliveries left to be seen. Written again at delivery 65
 | 67 licenses | licenses/: what the firmware holds from elsewhere. |
 | 68 wifi-setup | The WiFi from a phone (32); the SD driver's GPL 3 half out. |
 | 69 sound-first | link.c, link.h: a copy gives way to a player's sound; a sound's lines in /log (33). |
+| 70 stack-crash | link.c, main.c, CMakeLists.txt: a reader that goes away restarts nothing; a block beside a copy (34). |
+| 71 setup-sound | setup.c, portal.c, portal.h, portal_page.html/.h, link.c: a look around that sees, the portal's end, a sound at a book's speed (35). |
+| 72 setup-steps | setup.c, portal.c, portal_page.html/.h: the setup in two steps, its quick end (36). |
+| 73 audiobooks | catalog.c, catalog.h, card.h, link.c: .m4b and .mp3 listed and served (37). |
+| 74 m4a | catalog.c: .m4a too; what epubunum needs to play one from a panel (handoff-epubunum.md 11). |
+| 75 sound-memory | link.c: a sound leaves lwIP memory for the rest (38). |
+| 76 index-speed | link.c: a connection its player left open no longer halves an .m4b's index (39). |
 
-68 alone has CMakeLists.txt. The deliveries before: CLAUDE.md's log.
+68 and 70 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 
 ## To see on a board, in this order
 
@@ -278,7 +286,7 @@ empty-file test in seven steps as the pattern).
   passed, then the book asked from 0 four times while it was being
   sent - handoff-epubunum.md 5; since 49 /log says why a call fails.
 - /factory-reset (the WiFi set from a phone is made - 32): the next
-  thing (spike.md 13 - numbered delivery 70; his answers of 2026-12-19 in it).
+  thing (spike.md 13 - numbered delivery 77; his answers of 2026-12-19 in it).
 - NO .uf2 FROM BEFORE 68 TO BE GIVEN TO ANYONE: GPL 3 code in them (licenses/
   README.md). GitHub's history has those files too.
 - A panel's id travels with its card: two panels given copies of one
@@ -295,18 +303,10 @@ empty-file test in seven steps as the pattern).
 - Duplicate books folded; the link's list paged or "changed since"
   (epubunum first); parental controls; OTP at the end
   (11).
-- AUDIOBOOKS ARE TO BE LISTED AND SERVED TOO (the owner 2026-12-18 11:53:
-  "it should also see AudioBooks as we're going to allow serving those as
-  well" - "for later"). Nothing written yet. Today the panel lists .epub
-  files alone (catalog.c's is_epub, the one place that chooses), and /book
-  serves only what is listed. ASK: which files (.m4b alone, or .mp3 and
-  folders of .mp3 as one audiobook), and whether EPUB-wrapped ones are
-  wanted as well (the two ways set out 2026-12-16 20:32). THE LINK FIRST:
-  /books does not say what KIND a book is, and a reader that expects
-  EPUBs must not be given others unasked - epubunum's Link-protocol.md.
-  CLAUDE.md's rule "a path served only when it is an .epub" changes with
-  it. To look at then: the catalogue needs the kind kept, and FAT32's
-  4 GB a file.
+- AUDIOBOOKS ARE LISTED (73, 74, spike.md 37): .m4b, .m4a and .mp3 by name; the
+  Delphi reader folds .mp3 parts itself but CANNOT PLAY ONE FROM A PANEL YET
+  (handoff-epubunum.md 11, its slice 3). Open: readers that do not know them are
+  given them too; the link's /books has no kind. FAT32's 4 GB a file holds.
 - FOR THE PRODUCT'S INSTRUCTIONS (26): away from mirrors and big metal
   things, not beside other electronics; a few centimetres can be worth 8 dB.
 - MORE THAN THREE LISTENERS at once: he is content with three (15:41).

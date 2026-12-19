@@ -28,7 +28,9 @@
    - /slice (delivery 62): a part of a book - an audio file lying in it -
      as a file of its own for a reader's player, by Range, signed in its
      address; up to three at a time, beside the one stream of /book -
-     and ahead of it: a whole book crawls while a player waits (69).
+     and ahead of it: a whole book crawls while a player waits (69);
+     a /book of a length asked while the stream has another is sent
+     beside it the same way (70).
    Not here yet: the link site
    (tickets), 6a (a reader asking for a code), Bonjour. Core 0's: called
    from lwIP's callbacks and the main loop. */

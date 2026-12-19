@@ -206,6 +206,10 @@ function(speedtest_firmware name)
         endif()
     endif()
 
+    # A packet handed to lwIP by the radio's driver goes through main.c's
+    # guard first: never one inside another (delivery 70).
+    target_link_options(${name} PRIVATE LINKER:--wrap=cyw43_cb_process_ethernet)
+
     # The board's prints go to USB serial.
     pico_enable_stdio_usb(${name} 1)
     pico_enable_stdio_uart(${name} 0)

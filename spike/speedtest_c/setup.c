@@ -30,11 +30,23 @@
 /* After the link was lost, the known networks alone are tried this long
    before the hotspot comes, in ms: a router restarting. */
 #define LOST_PATIENCE_MS 120000u
-/* A scan may take this long, in ms. */
+/* A sweep over the channels may take this long, in ms. */
 #define SCAN_MS 10000u
+/* Sweeps in one look around, and the fewest. ONE SWEEP IS NOT ENOUGH
+   (delivery 71): it takes the chip half a second, and on the owner's two
+   panels, 2026-12-19, saw 0 - 3 networks; a panel that missed its own put up
+   the hotspot at an ordinary start. */
+#define SWEEPS 6
+#define SWEEPS_LEAST 2
+/* Sweeps with the hotspot up: a phone on it, or about to be, hears nothing of
+   it while the radio is on other channels. */
+#define SWEEPS_HOTSPOT 4
+/* Rounds of tries before the hotspot comes when a network known was seen but
+   not joined, or nothing at all was seen. */
+#define ROUNDS 2
 /* With no phone on the hotspot the known networks are looked for this often,
    in ms. */
-#define LOOK_AGAIN_MS 45000u
+#define LOOK_AGAIN_MS 30000u
 /* After /setup they are left alone this long, in ms: the setup is wanted. */
 #define ASKED_PATIENCE_MS 600000u
 /* Who is on the hotspot is asked this often, in ms. */
@@ -42,10 +54,14 @@
 /* A phone is gone when it has not been seen for this long, in ms. */
 #define PHONE_GONE_MS 6000u
 /* Once joined, the hotspot goes on this long at most, in ms, for the page to
-   hear of it ... */
-#define TELL_MS 15000u
+   hear of it. NOT COUNTED ON since delivery 72: neither the Pixel's page nor
+   the iPad's ever asked again once the panel was joining (the panel waited 15
+   s, then 7, to the last) - the panel's own screen says it joined ... */
+#define TELL_MS 2500u
 /* ... and this long after it has. */
-#define TOLD_MS 3000u
+#define TOLD_MS 1000u
+/* The hotspot's channels: those allowed everywhere. */
+#define CHANNEL_MAX 11
 /* Devices on the hotspot asked about at most. */
 #define PHONES_MAX 8
 /* Characters of the hotspot's password. */
@@ -69,6 +85,12 @@ typedef enum {
 
 /* What the scans see. */
 static portal_nets_t nets;
+/* The last look around was a whole one (SWEEPS). */
+static bool seen_all;
+/* The channel of the strongest of them, 0 when none was seen. */
+static int best_channel;
+/* Its signal. */
+static int best_rssi;
 /* The setup's codes are on the screen. */
 static bool codes_shown;
 /* The nick the page gave, until it is taken. */
@@ -134,6 +156,10 @@ static int on_seen(void *env, const cyw43_ev_scan_result_t *r) {
         return 0;
     net.rssi = (int8_t)(r->rssi < -127 ? -127 : r->rssi > 0 ? 0 : r->rssi);
     net.locked = r->auth_mode != 0;
+    if (net.rssi > best_rssi && (r->channel & 0xff) >= 1 && (r->channel & 0xff) <= CHANNEL_MAX) {
+        best_rssi = net.rssi;
+        best_channel = r->channel & 0xff;
+    }
     for (int i = 0; i < nets.n; i++) {
         if (strcmp(nets.net[i].ssid, net.ssid) != 0)
             continue;
@@ -156,19 +182,42 @@ static int on_seen(void *env, const cyw43_ev_scan_result_t *r) {
     return 0;
 }
 
-/* Looks what networks there are, into nets. */
-static void scan(void) {
-    cyw43_wifi_scan_options_t opts;
-    memset(&opts, 0, sizeof opts);
-    nets.n = 0;
-    int rc = cyw43_wifi_scan(&cyw43_state, &opts, NULL, on_seen);
-    uint32_t from = portal_now_ms();
-    while (rc == 0 && cyw43_wifi_scan_active(&cyw43_state) && portal_now_ms() - from < SCAN_MS)
-        step();
-    printf("scan: %d networks seen%s\n", nets.n, rc ? " - the WiFi chip refused" : "");
+/* Whether the last scan saw a network: its signal, or -128. */
+static int signal_of(const char *ssid);
+
+/* One of the networks known was seen. */
+static bool known_seen(void) {
+    for (int i = 0; i < store_count(); i++)
+        if (signal_of(store_net(i)->ssid) != -128)
+            return true;
+    return signal_of(WIFI_SSID) != -128;
 }
 
-/* Whether the last scan saw a network: its signal, or -128. */
+/* Looks what networks there are, into nets: what so many sweeps see together
+   - with until_known only until a network known was seen. Every other sweep
+   listens only: an access point answers a call or is heard by its own. */
+static void scan(int sweeps, bool until_known) {
+    nets.n = 0;
+    best_channel = 0;
+    best_rssi = -128;
+    int rc = 0, sweep = 0;
+    uint32_t began = portal_now_ms();
+    while (sweep < sweeps && rc == 0 && !(until_known && sweep >= SWEEPS_LEAST && known_seen())) {
+        cyw43_wifi_scan_options_t opts;
+        memset(&opts, 0, sizeof opts);
+        opts.scan_type = (int8_t)(sweep % 2);
+        rc = cyw43_wifi_scan(&cyw43_state, &opts, NULL, on_seen);
+        uint32_t from = portal_now_ms();
+        while (rc == 0 && cyw43_wifi_scan_active(&cyw43_state) && portal_now_ms() - from < SCAN_MS)
+            step();
+        sweep++;
+    }
+    seen_all = sweep == SWEEPS;
+    printf("scan: %d networks seen in %d sweeps, %.1f s%s\n", nets.n, sweep,
+           (double)(portal_now_ms() - began) / 1000.0, rc ? " - the WiFi chip refused" : "");
+}
+
+/* As said above. */
 static int signal_of(const char *ssid) {
     for (int i = 0; i < nets.n; i++)
         if (strcmp(nets.net[i].ssid, ssid) == 0)
@@ -250,9 +299,7 @@ static bool join_one(const char *ssid, const char *pass, int n, const char **why
    those the scan saw (a phone may be about to join the hotspot: no time is
    given to the others). The built-in one is the last, number 0. */
 static bool __attribute__((noinline)) join_known(bool seen_only, const char **why) {
-    scan();
-    if (nets.n == 0)
-        scan();                          /* one scan may miss them all */
+    scan(seen_only ? SWEEPS_HOTSPOT : SWEEPS, true);
     uint32_t tried = 0;                  /* bit i: network i */
     int count = store_count();
     for (;;) {
@@ -326,15 +373,18 @@ static void __attribute__((noinline)) show_join(void) {
     snprintf(text, sizeof text, "WIFI:T:WPA;S:%s;P:%s;;", hot_name, hot_pass);
     snprintf(l2, sizeof l2, "or join %.23s", hot_name);
     snprintf(l3, sizeof l3, "password %s", hot_pass);
-    show_code(text, "WiFi setup: scan this", "with your phone's camera", l2, l3);
+    show_code(text, "Step 1 of 2: scan this with", "a phone or tablet to join it", l2, l3);
 }
 
-/* Shows the page's code; why: what the last try came to (NULL: none yet). */
+/* Shows the page's code - A STEP OF ITS OWN since delivery 72: an iPad or
+   iPhone that joined by its camera opens no page by itself (the owner
+   2026-12-19 13:25: "I had to open settings to actually get the setup page"),
+   and "if no page opens, scan this too" was passed over. why: what the last try came to (NULL: none yet). */
 static void __attribute__((noinline)) show_page(const char *why) {
     char text[40];
     snprintf(text, sizeof text, "http://" PORTAL_ADDRESS "/%s", tag);
-    show_code(text, why ? why : "Phone connected. If no page",
-              why ? "- try again on the phone" : "opens, scan this code too", "or type in its browser:", PORTAL_ADDRESS);
+    show_code(text, why ? why : "Step 2 of 2: scan this too",
+              why ? "- try again on the phone" : "to open the setup page", "or type in a browser:", PORTAL_ADDRESS);
 }
 
 /* Shows a line under the splash, the codes gone. */
@@ -403,9 +453,14 @@ static bool hotspot(bool asked, const char **why) {
     struct netif *sta = &cyw43_state.netif[CYW43_ITF_STA], *ap = &cyw43_state.netif[CYW43_ITF_AP];
     static portal_join_t join;
     make_names();
-    if (nets.n == 0)
-        scan();
+    if (asked || !seen_all)              /* asked: the last look may be hours old */
+        scan(SWEEPS, false);             /* all there are, for the page */
     leave();
+    /* on the channel of the network likely to be chosen: the radio has one
+       channel for both, and takes the hotspot along when the panel joins
+       another - the phone loses it, and the page never hears (delivery 71) */
+    if (best_channel)
+        cyw43_wifi_ap_set_channel(&cyw43_state, (uint32_t)best_channel);
     cyw43_arch_enable_ap_mode(hot_name, hot_pass, CYW43_AUTH_WPA2_AES_PSK);
     cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
     cyw43_arch_lwip_begin();
@@ -413,6 +468,7 @@ static bool hotspot(bool asked, const char **why) {
     cyw43_arch_lwip_end();
     printf(up ? "setup: the hotspot %s is up, its page at http://%s/\n" : "setup: no memory for the hotspot (%s)%s\n",
            hot_name, up ? PORTAL_ADDRESS : "");
+    printf("setup: the hotspot's channel %d\n", best_channel ? best_channel : 3);
     bool joined = false;
     shown_t shown = SHOWN_NONE;
     uint32_t began = portal_now_ms(), looked = began, counted = began, seen = began;
@@ -451,8 +507,10 @@ static bool hotspot(bool asked, const char **why) {
             save(true);                  /* from both sectors: its password is not to stay */
             shown = SHOWN_NONE;
         }
-        if (portal_take_scan())
-            scan();
+        if (portal_wants_scan()) {
+            scan(SWEEPS_HOTSPOT, false);
+            portal_scanned();
+        }
         if (portal_take_join(&join)) {
             joined = join_chosen(&join, why);
             memset(&join, 0, sizeof join);
@@ -496,7 +554,7 @@ static bool hotspot(bool asked, const char **why) {
     cyw43_arch_lwip_end();
     memset(hot_pass, 0, sizeof hot_pass);
     codes_shown = false;
-    printf("setup: the hotspot is off\n");
+    printf("setup: the hotspot is off%s\n", joined && here ? told ? " - the page knows" : " - the page did not ask" : "");
     return joined;
 }
 
@@ -504,6 +562,7 @@ static bool hotspot(bool asked, const char **why) {
 void setup_join(bool again, bool ask) {
     const char *why = NULL;
     uint32_t from = portal_now_ms();
+    int rounds = ROUNDS;
     while (true) {
         if (!ask) {
             show_busy(why ? why : again ? "WiFi lost - reconnecting" : "Connecting to WiFi");
@@ -511,7 +570,8 @@ void setup_join(bool again, bool ask) {
                 return;
             show_busy(why);
             step_for(JOIN_PAUSE_MS);
-            if (again && portal_now_ms() - from < LOST_PATIENCE_MS)
+            if ((--rounds > 0 && (known_seen() || nets.n == 0)) ||
+                (again && portal_now_ms() - from < LOST_PATIENCE_MS))
                 continue;
         }
         if (hotspot(ask, &why))

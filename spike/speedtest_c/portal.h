@@ -100,8 +100,11 @@ void portal_say(portal_state_t state, const char *text);
 /* The page asked for a network to be joined: true, once, with what it sent. */
 bool portal_take_join(portal_join_t *out);
 
-/* The page asked for a new scan: true, once. */
-bool portal_take_scan(void);
+/* The page asked for a new scan and waits: true until portal_scanned. */
+bool portal_wants_scan(void);
+
+/* The scan asked for is done. */
+void portal_scanned(void);
 
 /* The page asked for a kept network to be forgotten: true, once, with its
    name (STORE_SSID_LEN bytes). */

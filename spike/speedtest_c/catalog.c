@@ -30,6 +30,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 #include "pico/stdlib.h"
 #include "ff.h"
@@ -115,6 +116,8 @@ static uint32_t looked, added, changed, unchanged;
    with nothing said, so a book missing from a reader's list had no
    reason anywhere). */
 static uint32_t left_out;
+/* Files of the scan that are no books. */
+static uint32_t others;
 /* How many of them a scan names in /log (the log keeps 8 KB); the rest
    are only counted. */
 #define CAT_LEFT_SAID 8
@@ -463,7 +466,7 @@ static bool open_it(void) {
             return false;
         }
     }
-    looked = added = changed = unchanged = left_out = 0;
+    looked = added = changed = unchanged = left_out = others = 0;
     largest[0] = '\0';
     largest_size = 0;
     path[0] = '\0';
@@ -565,14 +568,34 @@ static bool is_cut_epub(const char *name) {
     return e[0] == '.' && (e[1] | 0x20) == 'e' && (e[2] | 0x20) == 'p' && (e[3] | 0x20) == 'u';
 }
 
-/* True for a name that ends in .epub (any case). */
-static bool is_epub(const char *name) {
+/* What is listed (catalog.h). */
+const char *catalog_type(const char *name) {
+    static const struct {
+        /* The name's end, lower case. */
+        const char *end;
+        /* Its type. */
+        const char *type;
+    } kinds[] = {{".epub", "application/epub+zip"}, {".m4b", "audio/mp4"},
+                 {".m4a", "audio/mp4"}, {".mp3", "audio/mpeg"}};
     size_t n = strlen(name);
-    if (n < 5)
-        return false;
-    const char *e = name + n - 5;
-    return e[0] == '.' && (e[1] | 0x20) == 'e' && (e[2] | 0x20) == 'p' && (e[3] | 0x20) == 'u' &&
-           (e[4] | 0x20) == 'b';
+    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
+        size_t e = strlen(kinds[i].end);
+        if (n > e && strcasecmp(name + n - e, kinds[i].end) == 0)   /* more than its end alone */
+            return kinds[i].type;
+    }
+    return NULL;
+}
+
+/* A file that is no book: counted, the first CAT_LEFT_SAID of a scan named -
+   until delivery 73 nothing said why a file was not in the list. Not the
+   panel's own files. */
+static void not_a_book(const char *what) {
+    const char *name = strrchr(what, '/');
+    name = name ? name + 1 : what;
+    if (strncmp(name, "picopanel", 9) == 0 || strncmp(name, "FILL", 4) == 0)
+        return;
+    if (others++ < CAT_LEFT_SAID)
+        printf("catalog: not listed: %s\n", what);
 }
 
 /* A few entries of the scan (catalog.h). */
@@ -629,7 +652,8 @@ int catalog_step(void) {
                 largest_size = (uint64_t)info.fsize;
                 snprintf(largest, sizeof largest, "%s", path);
             }
-            if (is_epub(info.fname) && len + 1 + name_len + 1 <= CARD_BOOK_PATH) {
+            bool book = catalog_type(info.fname) != NULL;
+            if (book && len + 1 + name_len + 1 <= CARD_BOOK_PATH) {
                 seen_t b = {path, (uint64_t)info.fsize, ((uint32_t)info.fdate << 16) | info.ftime};
                 int r = sqlport_call(seen_on_stack, &b);
                 if (r != SQLITE_OK) {
@@ -644,10 +668,12 @@ int catalog_step(void) {
                     printf("catalog: %d book%s still listed as they were\n", book_total, book_total == 1 ? "" : "s");
                     return -1;
                 }
-            } else if (is_epub(info.fname)) {
+            } else if (book) {
                 leave_out(path, "a book's path is too long for the link");
             } else if (is_cut_epub(info.fname)) {
                 leave_out(path, "a book's name is over 255 bytes (its short name shown)");
+            } else {
+                not_a_book(path);
             }
         }
         path[len] = '\0';
@@ -673,6 +699,9 @@ int catalog_step(void) {
     printf("catalog: %d book%s - %lu new, %lu changed, %lu as they were, %d gone; %lu entries looked at in %.1f s\n",
            book_total, book_total == 1 ? "" : "s", (unsigned long)added, (unsigned long)changed,
            (unsigned long)unchanged, removed, (unsigned long)looked, (double)(time_us_64() - scan_t0) / 1e6);
+    if (others)
+        printf("catalog: %lu other file%s not listed - only .epub, .m4b, .m4a and .mp3 are\n", (unsigned long)others,
+               others == 1 ? "" : "s");
     if (left_out)
         printf("catalog: %lu LEFT OUT of it - a path over %d bytes, a name over 255, or a folder over %d deep "
                "(the first %d named above)\n", (unsigned long)left_out, CARD_BOOK_PATH - 1, CAT_DEPTH,
