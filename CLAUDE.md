@@ -50,7 +50,7 @@ the product exists yet.
   the firmware from elsewhere gets its text and its line in licenses/ in the
   same delivery (licenses/README.md). Look at the license of EACH FILE taken,
   not only the repository's: the SD driver says Apache 2.0, and its SDIO
-  files are after GPL 3 code. Those texts are not ASCII-only and may hold
+  files were after GPL 3 code (taken out in 68). Those texts are not ASCII-only and may hold
   e-mail addresses: never edited.
 - NOTHING ON A BOARD IS SEEN HERE: the cloud workspace builds (below) but
   has no board. Say in every delivery, ONCE, what was built here and
@@ -124,15 +124,12 @@ the product exists yet.
 - No absolute paths, user names, machine names, e-mail addresses or
   WiFi names in tracked files.
 - VERSIONS: every delivery sets PICOPANEL_BUILD in version.h.
-- A ZIP WITH A CMakeLists.txt RESETS THE BOARD (2026-12-16 09:03): the
-  extension's Switch Board keeps its choice in the line
-  `set(PICO_BOARD ... CACHE STRING "Board type")` of CMakeLists.txt, so
-  a delivery carrying that file puts the board back to the Plus 2 W.
-  Ship CMakeLists.txt only when it really changes (07 carried it for a
-  comment - the owner's next build was the Plus 2 W's on the Presto,
-  "no image"); when it does, say in the delivery, at the top: Switch
-  Board again. The board's first serial line names the board built for
-  - check it first when a board misbehaves.
+- NO BOARD SWITCHES (the owner 2026-12-19 00:36): "There are no board
+  switches - each has its own pico-build-<board>.ps1 script". Each script
+  passes -DPICO_BOARD itself, so a delivery with CMakeLists.txt changes
+  nothing for him: never say "Switch Board" in a delivery. (Until then, with
+  the VS Code extension, such a zip put the board line back - 2026-12-16
+  09:03.) The board's first serial line still names the board built for.
 
 ## Deliveries
 
@@ -429,7 +426,7 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
 3. THE NEXT THING TO BE MADE (the owner 2026-12-18 23:53), with
    /factory-reset (23:55): the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13, its plan - delivery 68); the signal meter (bars by
+   phone (notes/spike.md 13, its plan; MADE in delivery 68 - 32; /factory-reset is 69's); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -1803,4 +1800,25 @@ notes/handover.md, README.md, CLAUDE.md, version.h (67).
   copy, the three built without the SDIO files too.
 - NOT CHECKED: the license texts in the owner's own toolchain.
 
-Last number used: 67
+Delivery 68 (on top of 67): THE WIFI SET FROM A PHONE; NO GPL CODE. Files:
+spike/speedtest_c/ setup.c, setup.h, portal.c, portal.h, portal_page.html,
+portal_page.h, store.c, store.h, no_sdio/ (all new), main.c, screen.h,
+presto_screen.c, restouch_screen.c, lwipopts.h, CMakeLists.txt;
+tools/make_page.py (new); lib/qrcodegen/ (new); lib/no-OS-FatFS-SD-SDIO-SPI-
+RPi-Pico/ VENDORED.txt, src/CMakeLists.txt; licenses/ (qrcodegen.txt new,
+index.txt, README.md); notes/spike.md (13, 32 new), notes/handover.md,
+README.md, CLAUDE.md, version.h (68). FOR THE OWNER TO DELETE:
+lib/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico/src/sd_driver/SDIO and
+src/sd_driver/rp2040_sdio.pio.h (a zip deletes nothing).
+- WHY (the owner 2026-12-19 00:23 - 00:37): "1 + 2 are correct"; "y" to the
+  WiFi's setup with the GPL code out and Nayuki's QR code in.
+- NOW: spike.md 32. The DHCP and DNS servers are written here, not taken
+  from pico-examples as the plan had it: those print each phone's address
+  and name into /log, and answer an IPv6 question with an IPv4 address.
+- SEEN HERE: the three firmwares built, -Wall -Wextra, no warnings, no SDIO
+  in them; C heap left on the Pico 2 W 11.1 KB (was 14.1), 4.5 of it taken
+  while the hotspot is up. setup.c, portal.c and store.c as they are run on
+  the PC - spike.md 32's list.
+- NOT SEEN: any of it on a board, a phone or a tablet.
+
+Last number used: 68

@@ -75,6 +75,8 @@ endif()
 # exFAT out.
 if (PICO_BOARD STREQUAL "pimoroni_presto" OR PICO_BOARD STREQUAL "pimoroni_pico_plus2_w_rp2350"
     OR PICO_BOARD STREQUAL "pico2_w")
+    # Its SDIO half is left out - after GPL 3 code, and not used (delivery 68;
+    # licenses/README.md): no_sdio/ has the few names the rest asks for.
     add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../lib/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico/src
                      ${CMAKE_BINARY_DIR}/sdcard)
 
@@ -107,6 +109,12 @@ option(SPEEDTEST_NO_COPY "Send without lwIP's copy (TX_SINGLE_PBUF off)" OFF)
 # command line: -DPICOPANEL_ROTATE_180=ON (the build folder keeps it).
 option(PICOPANEL_ROTATE_180 "Turn the ResTouch's picture 180 degrees" OFF)
 
+# The WiFi set from a phone, and kept in the board's flash (delivery 68,
+# setup.h), for the boards with a screen; Nayuki's QR codes (lib/qrcodegen,
+# VENDORED.txt); and what stands for the SD driver's SDIO half (no_sdio/).
+set(QRCODEGEN ${CMAKE_CURRENT_LIST_DIR}/../../lib/qrcodegen)
+set(SETUP_SOURCES setup.c portal.c store.c no_sdio/no_sdio.c ${QRCODEGEN}/qrcodegen.c)
+
 function(speedtest_firmware name)
     add_executable(${name} main.c clock.c)
     if (SPEEDTEST_NO_COPY)
@@ -133,6 +141,8 @@ function(speedtest_firmware name)
     target_include_directories(${name} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}
         ${CMAKE_CURRENT_LIST_DIR}/../..
+        ${CMAKE_CURRENT_LIST_DIR}/no_sdio
+        ${QRCODEGEN}
     )
 
     # lwIP by polling: one loop, no RTOS - the simplest for a timing.
@@ -154,7 +164,7 @@ function(speedtest_firmware name)
     #   SQLite's memory in PSRAM on the Plus 2 W, in SRAM on the Pico 2 W
     #   (SQL_PSRAM, sqlport.c).
     if (PICO_BOARD STREQUAL "pimoroni_presto")
-        target_sources(${name} PRIVATE presto_screen.c card.c link.c sha256.c catalog.c sqlport.c)
+        target_sources(${name} PRIVATE presto_screen.c card.c link.c sha256.c catalog.c sqlport.c ${SETUP_SOURCES})
         pico_generate_pio_header(${name} ${CMAKE_CURRENT_LIST_DIR}/presto_st7701.pio)
         target_compile_definitions(${name} PRIVATE SCREEN_PRESTO=1 PRESTO_LWIP_SRAM=1 CARD=1)
         target_link_libraries(${name}
@@ -166,10 +176,13 @@ function(speedtest_firmware name)
             hardware_psram
             no-OS-FatFS-SD-SDIO-SPI-RPi-Pico
             pico_rand
+            pico_flash
+            hardware_flash
+            pico_unique_id
             sqlite3
         )
     elseif (PICO_BOARD STREQUAL "pimoroni_pico_plus2_w_rp2350" OR PICO_BOARD STREQUAL "pico2_w")
-        target_sources(${name} PRIVATE restouch_screen.c card.c link.c sha256.c catalog.c sqlport.c)
+        target_sources(${name} PRIVATE restouch_screen.c card.c link.c sha256.c catalog.c sqlport.c ${SETUP_SOURCES})
         target_compile_definitions(${name} PRIVATE SCREEN_RESTOUCH=1 CARD=1)
         if (PICOPANEL_ROTATE_180)
             target_compile_definitions(${name} PRIVATE RESTOUCH_ROTATE_180=1)
@@ -180,6 +193,9 @@ function(speedtest_firmware name)
             hardware_spi
             no-OS-FatFS-SD-SDIO-SPI-RPi-Pico
             pico_rand
+            pico_flash
+            hardware_flash
+            pico_unique_id
             sqlite3
         )
         if (PICO_BOARD STREQUAL "pimoroni_pico_plus2_w_rp2350")
@@ -202,5 +218,5 @@ speedtest_firmware(speedtest)
 
 # Our own files with all of gcc's usual warnings (the SDK's are built as
 # the SDK builds them): a build with a warning is not delivered.
-set_source_files_properties(main.c clock.c presto_screen.c restouch_screen.c card.c link.c sha256.c catalog.c sqlport.c PROPERTIES
+set_source_files_properties(main.c clock.c presto_screen.c restouch_screen.c card.c link.c sha256.c catalog.c sqlport.c setup.c portal.c store.c no_sdio/no_sdio.c PROPERTIES
     COMPILE_OPTIONS "-Wall;-Wextra")

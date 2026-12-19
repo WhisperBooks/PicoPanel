@@ -1,0 +1,70 @@
+/* store.h - what the BOARD keeps, in its own flash (delivery 68;
+   notes/spike.md 13): the WiFi networks it knows, with their passwords, and
+   the time zone. Not on the card (the owner 2026-12-19 00:23): there with no
+   card in, not lost by a format, and the house's password not on a card
+   anyone can take out. NOT product code.
+
+   WHERE: two sectors of 4 KB near the flash's end, written in turn, so a
+   save cut short leaves the one before. Not the very last sector: a .uf2
+   for an RP2350 writes a block there (the chip's erratum E10), and only
+   there and at the start - so new firmware leaves these two alone.
+
+   The passwords are kept as they are (to be sealed with the OTP key one
+   day, spike.md 11). NEVER PRINTED, nor the networks' names. */
+
+#ifndef STORE_H
+#define STORE_H
+
+#include <stdbool.h>
+
+/* Networks kept at most. */
+#define STORE_NETS 8
+/* Bytes of a network's name, its closing NUL included. */
+#define STORE_SSID_LEN 33
+/* Bytes of a password, its closing NUL included. */
+#define STORE_PASS_LEN 64
+/* Bytes of the time zone's rule, its closing NUL included. */
+#define STORE_ZONE_LEN 56
+
+/* A network kept. */
+typedef struct {
+    /* Its name ("" : an empty place). */
+    char ssid[STORE_SSID_LEN];
+    /* Its password ("" : an open network). */
+    char pass[STORE_PASS_LEN];
+    /* 1: its name was typed, not picked from those seen - it may be a
+       hidden one, and is tried even when a scan does not show it. */
+    char typed;
+} store_net_t;
+
+/* Reads what is kept into memory. Nothing kept, or damaged: no networks, no
+   zone. Called once at the start. */
+void store_load(void);
+
+/* How many networks are kept. */
+int store_count(void);
+
+/* Network i (0 to store_count() - 1), the one added last first. */
+const store_net_t *store_net(int i);
+
+/* Adds a network at the front, in memory; one of the same name is replaced.
+   When there is no room, the one added longest ago goes. */
+void store_add(const char *ssid, const char *pass, bool typed);
+
+/* Takes a network out, in memory. False when there is none of that name. */
+bool store_forget(const char *ssid);
+
+/* The time zone's rule ("" : none set). */
+const char *store_zone(void);
+
+/* Sets the zone's rule, in memory. One too long is not taken. */
+void store_set_zone(const char *rule);
+
+/* Writes what is in memory to flash. THE SCREEN MUST BE OFF: for a tenth of
+   a second or so (0.4 s at the worst) neither core can read flash or PSRAM,
+   core 1 stands still and the Presto's panel gets no picture. wipe: both
+   sectors are written, so nothing forgotten stays in the other. Returns
+   false when it could not - what was kept before then is as it was. */
+bool store_save(bool wipe);
+
+#endif

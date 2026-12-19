@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PicoPanel WiFi</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:20px 16px 40px;background:#101d38;color:#f7efdd;font:17px/1.45 system-ui,sans-serif}
+main{max-width:480px;margin:auto}
+h1{font-size:1.35em;margin:0;color:#ffbe28}
+h2{font-size:1em;margin:26px 0 8px}
+p{margin:4px 0 0}
+[hidden]{display:none!important}
+.dim{color:#bcc6da;font-size:.9em}
+.net,.old{display:flex;align-items:center;width:100%;min-height:48px;margin:0 0 6px;padding:8px 12px;border:1px solid #35476f;border-radius:8px;background:#1a2a4d;color:inherit;font:inherit;text-align:left}
+.net span,.old span{flex:1;overflow-wrap:anywhere}
+.net i{font-style:normal;white-space:nowrap;margin-left:10px}
+.net[aria-pressed=true]{border-color:#ffbe28;box-shadow:inset 0 0 0 1px #ffbe28}
+label{display:block;margin:14px 0 4px}
+input[type=text],input[type=password]{width:100%;height:48px;padding:0 12px;border:1px solid #7f8fb3;border-radius:8px;background:#fff;color:#101d38;font:inherit}
+.tick{display:flex;align-items:center;gap:10px;min-height:44px;margin:4px 0}
+.tick input{width:22px;height:22px;margin:0}
+.go{width:100%;min-height:52px;margin-top:18px;border:0;border-radius:8px;background:#ffbe28;color:#101d38;font:inherit;font-weight:700}
+.go:disabled{opacity:.55}
+.link{min-height:44px;padding:0 4px;border:0;background:none;color:#ffbe28;font:inherit;text-decoration:underline}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#say{margin:16px 0 0;padding:12px;border-radius:8px;background:#26396a}
+#say.bad{background:#7a1f2b}
+#say.good{background:#1d5a3c}
+</style>
+<main>
+<h1 id="panel">PicoPanel</h1>
+<p>Put this panel on your WiFi.</p>
+<p id="say" role="status" hidden></p>
+<form id="form" autocomplete="off">
+<h2>Your network</h2>
+<div id="nets"><p class="dim">Looking for networks...</p></div>
+<button type="button" class="link" id="again">Look again</button>
+<button type="button" class="link" id="other">Type its name</button>
+<div id="named" hidden><label for="name">Network name</label><input type="text" id="name" maxlength="32" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+<div id="locked"><label for="pass">WiFi password</label><input type="password" id="pass" maxlength="63" autocapitalize="off" autocorrect="off" spellcheck="false">
+<label class="tick"><input type="checkbox" id="show">Show the password</label></div>
+<label for="nick">A name for this panel <span class="dim">(if you like: Kitchen, say)</span></label>
+<input type="text" id="nick" maxlength="32">
+<button class="go" id="go">Join</button>
+</form>
+<div id="old" hidden><h2>Networks it knows</h2><div id="olds"></div></div>
+<p class="dim" style="margin-top:22px">PicoPanel works on 2.4 GHz WiFi only. <span id="zone"></span></p>
+</main>
+<script>
+"use strict";
+var $ = function (id) { return document.getElementById(id); };
+var chosen = null, typing = false, joining = false, lost = 0;
+
+function hex(text) {
+  return Array.from(new TextEncoder().encode(text), function (b) { return (b + 256).toString(16).slice(1); }).join("");
+}
+function text(h) {
+  return new TextDecoder().decode(new Uint8Array((h.match(/../g) || []).map(function (b) { return parseInt(b, 16); })));
+}
+function say(words, kind) {
+  $("say").textContent = words;
+  $("say").className = kind || "";
+  $("say").hidden = !words;
+}
+function ask(path, form) {
+  var stop = new AbortController();
+  var timer = setTimeout(function () { stop.abort(); }, 8000);
+  return fetch(path, { method: form === undefined ? "GET" : "POST", body: form, cache: "no-store", signal: stop.signal })
+    .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw { why: j.why }; return j; }); })
+    .finally(function () { clearTimeout(timer); });
+}
+
+/*RULE*/
+/* The phone's time zone as a POSIX rule: the two changes of this year looked
+   for, and said as "the n-th such day of the month" so that they hold in
+   the years after. */
+function zoneRule(now) {
+  var MIN = 60000, DAY = 1440 * MIN;
+  function off(t) { return -new Date(t).getTimezoneOffset(); }
+  function two(n) { return (n < 10 ? "0" : "") + n; }
+  function name(m) { var a = Math.abs(m); return "<" + (m < 0 ? "-" : "+") + two(Math.floor(a / 60)) + (a % 60 ? two(a % 60) : "") + ">"; }
+  function clock(m) { var a = Math.abs(m); return (m < 0 ? "-" : "") + Math.floor(a / 60) + (a % 60 ? ":" + two(a % 60) : ""); }
+  function changes(year) {
+    var found = [], t = Date.UTC(year, 0, 1), end = Date.UTC(year + 1, 0, 1);
+    for (; t < end; t += DAY) {
+      var a = off(t), b = off(t + DAY);
+      if (a === b) continue;
+      var lo = t, hi = t + DAY;
+      while (hi - lo > MIN) { var mid = lo + Math.floor((hi - lo) / 2 / MIN) * MIN; if (off(mid) === a) lo = mid; else hi = mid; }
+      found.push({ wall: hi + a * MIN, up: b > a, from: a, to: b });
+    }
+    return found;
+  }
+  /* the weeks (1 - 5) that a day, moved by shift days, may be said to be in */
+  function weeks(wall, shift) {
+    var d = new Date(wall + shift * DAY), day = d.getUTCDate();
+    var last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    var w = [Math.ceil(day / 7)];
+    if (day + 7 > last && w[0] !== 5) w.push(5);
+    return { key: d.getUTCMonth() + "." + d.getUTCDay(), w: w, month: d.getUTCMonth() + 1, dow: d.getUTCDay() };
+  }
+  var year = now.getFullYear(), here = off(now.getTime()), first = changes(year);
+  if (first.length !== 2 || first[0].up === first[1].up) return name(here) + clock(-here);
+  function rule(up) {
+    var shifts = [0, 1, -1], c0 = first[0].up === up ? first[0] : first[1];
+    for (var i = 0; i < shifts.length; i++) {
+      var base = weeks(c0.wall, shifts[i]), fit = base.w.slice(), same = true;
+      for (var y = year + 1; y < year + 8 && same; y++) {
+        var c = changes(y).filter(function (x) { return x.up === up; })[0];
+        var k = c && weeks(c.wall, shifts[i]);
+        same = !!k && k.key === base.key && c.wall % DAY === c0.wall % DAY;
+        if (same) fit = fit.filter(function (w) { return k.w.indexOf(w) >= 0; });
+      }
+      if (same && fit.length) return put(base, fit[fit.length - 1], c0.wall, shifts[i]);
+    }
+    var only = weeks(c0.wall, 0);        /* no such rule: right for this year */
+    return put(only, only.w[only.w.length - 1], c0.wall, 0);
+  }
+  function put(d, week, wall, shift) {
+    return "M" + d.month + "." + week + "." + d.dow + "/" + clock(Math.round((((wall % DAY) + DAY) % DAY) / MIN) - shift * 1440);
+  }
+  var up = first[0].up ? first[0] : first[1];
+  return name(up.from) + clock(-up.from) + name(up.to) + clock(-up.to) + "," + rule(true) + "," + rule(false);
+}
+/*RULE END*/
+
+function choose(button, net) {
+  chosen = net;
+  typing = false;
+  $("named").hidden = true;
+  Array.from(document.querySelectorAll(".net")).forEach(function (b) { b.setAttribute("aria-pressed", b === button); });
+  $("locked").hidden = !net.locked;
+  if (net.locked) $("pass").focus();
+}
+function draw(j) {
+  var box = $("nets"), was = chosen && chosen.hex;
+  box.textContent = "";
+  j.nets.forEach(function (n) {
+    var net = { hex: n[0], locked: n[2] }, b = document.createElement("button"), s = document.createElement("span"), i = document.createElement("i");
+    b.type = "button";
+    b.className = "net";
+    b.setAttribute("aria-pressed", net.hex === was);
+    s.textContent = text(net.hex);
+    i.className = "dim";
+    i.textContent = (net.locked ? "" : "no password, ") + (n[1] >= -60 ? "good" : n[1] >= -72 ? "fair" : "weak");
+    b.append(s, i);
+    b.onclick = function () { choose(b, net); };
+    box.append(b);
+  });
+  if (!j.nets.length) {
+    var p = document.createElement("p");
+    p.className = "dim";
+    p.textContent = "No networks seen. Look again, or type the name.";
+    box.append(p);
+  }
+  $("olds").textContent = "";
+  j.known.forEach(function (h) {
+    var row = document.createElement("div"), s = document.createElement("span"), b = document.createElement("button");
+    row.className = "old";
+    s.textContent = text(h);
+    b.type = "button";
+    b.className = "link";
+    b.textContent = "Forget";
+    b.setAttribute("aria-label", "Forget " + text(h));
+    b.onclick = function () { ask("/forget", "ssid=" + h).then(function () { setTimeout(nets, 1500); }, oops); };
+    row.append(s, b);
+    $("olds").append(row);
+  });
+  $("old").hidden = !j.known.length;
+}
+function oops(e) {
+  say(e && e.why ? e.why : "The panel did not answer. Is this phone still on its WiFi?", "bad");
+}
+function nets() {
+  return ask("/nets").then(function (j) {
+    if (j.scan) return setTimeout(nets, 1500);
+    draw(j);
+    $("again").disabled = false;
+  });
+}
+function watch() {
+  ask("/state").then(function (j) {
+    lost = 0;
+    if (j.state === 1) return setTimeout(watch, 1500);
+    joining = false;
+    if (j.state === 2) {
+      $("form").hidden = $("old").hidden = true;
+      say("Joined. The panel is on your WiFi, at " + j.text + ". You can close this page: its own WiFi ends now.", "good");
+      return;
+    }
+    $("go").disabled = false;
+    if (j.state === 3) say(j.text + ". Check the password, or choose another network.", "bad");
+  }, function () {
+    if (++lost < 20) return setTimeout(watch, 1500);
+    joining = false;
+    $("go").disabled = false;
+    say("The panel has gone from this phone's reach: its screen says whether it joined.", "");
+  });
+}
+$("again").onclick = function () {
+  $("again").disabled = true;
+  ask("/scan", "").then(function () { setTimeout(nets, 1500); }, function (e) { $("again").disabled = false; oops(e); });
+};
+$("other").onclick = function () {
+  typing = true;
+  chosen = null;
+  Array.from(document.querySelectorAll(".net")).forEach(function (b) { b.setAttribute("aria-pressed", false); });
+  $("named").hidden = $("locked").hidden = false;
+  $("name").focus();
+};
+$("show").onchange = function () { $("pass").type = $("show").checked ? "text" : "password"; };
+$("form").onsubmit = function (e) {
+  e.preventDefault();
+  var name = typing ? hex($("name").value) : chosen && chosen.hex;
+  if (!name) return say("Choose your network first.", "bad");
+  if (name.length > 64) return say("A network's name has 32 letters at most.", "bad");
+  var pass = !typing && !chosen.locked ? "" : $("pass").value;
+  if (!typing && chosen.locked && pass.length < 8) return say("A WiFi password has at least 8 characters.", "bad");
+  var zone = "";
+  try {
+    zone = zoneRule(new Date());
+    if (Intl.DateTimeFormat().resolvedOptions().timeZone === "Europe/London") zone = zone.replace("<+00>0<+01>-1", "GMT0BST");
+  } catch (x) { }
+  var nick = encodeURIComponent($("nick").value.trim());
+  $("go").disabled = true;
+  ask("/join", "ssid=" + name + "&pass=" + hex(pass) + "&typed=" + (typing ? 1 : 0) + "&zone=" + encodeURIComponent(zone) +
+      (nick && nick.length < 100 ? "&nick=" + nick : "")).then(function () {
+    joining = true;
+    lost = 0;
+    say("Joining... this takes up to half a minute. Watch the panel's screen too.", "");
+    scrollTo(0, 0);
+    setTimeout(watch, 2000);
+  }, function (x) { $("go").disabled = false; oops(x); });
+};
+ask("/state").then(function (j) {
+  $("panel").textContent = j.panel;
+  if (j.state === 1) { $("go").disabled = true; say("Joining...", ""); watch(); }
+  if (j.state === 3) say(j.text + ".", "bad");
+}, oops);
+try { $("zone").textContent = "Its clock will follow this phone's time zone (" + Intl.DateTimeFormat().resolvedOptions().timeZone + ")."; } catch (x) { }
+nets().catch(oops);
+</script>
+</html>

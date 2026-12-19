@@ -1,7 +1,5 @@
 add_library(no-OS-FatFS-SD-SDIO-SPI-RPi-Pico INTERFACE)
 
-pico_generate_pio_header(no-OS-FatFS-SD-SDIO-SPI-RPi-Pico ${CMAKE_CURRENT_LIST_DIR}/sd_driver/SDIO/rp2040_sdio.pio)
-
 target_compile_definitions(no-OS-FatFS-SD-SDIO-SPI-RPi-Pico INTERFACE
     PICO_MAX_SHARED_IRQ_HANDLERS=8u
 )
@@ -14,8 +12,6 @@ target_sources(no-OS-FatFS-SD-SDIO-SPI-RPi-Pico INTERFACE
     ${CMAKE_CURRENT_LIST_DIR}/sd_driver/dma_interrupts.c
     ${CMAKE_CURRENT_LIST_DIR}/sd_driver/sd_card.c
     ${CMAKE_CURRENT_LIST_DIR}/sd_driver/sd_timeouts.c
-    ${CMAKE_CURRENT_LIST_DIR}/sd_driver/SDIO/rp2040_sdio.c
-    ${CMAKE_CURRENT_LIST_DIR}/sd_driver/SDIO/sd_card_sdio.c
     ${CMAKE_CURRENT_LIST_DIR}/sd_driver/SPI/my_spi.c
     ${CMAKE_CURRENT_LIST_DIR}/sd_driver/SPI/sd_card_spi.c
     ${CMAKE_CURRENT_LIST_DIR}/sd_driver/SPI/sd_spi.c

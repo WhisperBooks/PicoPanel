@@ -936,7 +936,7 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 68 (67 went to the licenses; 19 went to the
+POSIX rule for clock.c (15). MADE IN DELIVERY 68 (32, below). Numbered before as 67 and 68 (67 went to the licenses; 19 went to the
 sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips, 49 to the memory test gentle beside a book, 50 to the code review's handover, 51 to the review and its fixes, 52 to 51's first start, 53 to the hand-off of a download that keeps nothing, 54 to 51's first book, 55 to the pairings lost at the empty-file test, 56 to the panels' names and 503 with no card, 57 to the undated files, 58 to the handover written anew
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
@@ -2714,3 +2714,78 @@ to gain. WHAT IS LEFT IS THE RADIO: outside the silence both send at 0.96
 MB/s, by the router 1.6 - 1.7. No step mends that. 100 STAYS the start's
 value; 50 could gain a few hundredths here at most. Still to see: a bad
 place (the ResTouch's, 0.14 - 0.16).
+
+## 32. The WiFi set from a phone (delivery 68)
+
+13's plan, made. /factory-reset is 69's.
+
+JOINING (setup.c): a scan, then the known networks it saw, the strongest
+first; then those whose names were typed (perhaps hidden); last the one of
+wifi.cmake. None joined: the hotspot. A link lost while running: two minutes
+of that first - a router restarting. With the hotspot up and no phone on it,
+a scan every 45 s, and a known network that is back is joined.
+
+THE HOTSPOT: "PicoPanel-setup-" and four digits of the board's own chip
+number; WPA2, its password ten characters, new each time. The screen: a QR
+code that joins it, its name and password in letters. Once a phone has an
+address: a second code, http://192.168.4.1/ and the four digits - another
+panel says whose it is -, and the address in letters. DHCP, DNS and the page
+answer on the hotspot alone (portal.c). Every name is the panel, so a
+device's own question whether it is online is answered with a redirect; only
+Apple's private relay is said not to exist.
+
+THE PAGE: portal_page.html (edit that, then tools/make_page.py). The networks,
+one typed by name, the password, the panel's nick, the networks known with
+"Forget". The time zone goes along as a POSIX rule worked out in the browser
+from its own clock. Nothing is kept until it has worked.
+
+KEPT IN FLASH (store.c): eight networks and the zone, in two sectors in turn,
+the second and third from the end; a SHA-256 over each. The last sector is
+written by every .uf2 (the RP2350's E10): seen in build 66's - blocks at the
+start and one at the very end, nothing between. "Forget" writes both, so the
+password is in neither. The screen is dark while it is written.
+
+/setup on port 8000 restarts into it whatever is known; ten minutes with no
+phone, or the power off and on, and the known networks are joined again.
+
+SEEN ON THE PC - setup.c, portal.c, store.c as they are, with the SDK's lwIP
+and lwipopts.h on a TAP device, the radio made up, gcc's address and
+undefined-behaviour checks on:
+- Chrome as the phone: the redirect from Apple's address, the networks, a
+  short password, a wrong one, the right one, "Joined"; a hidden name; a
+  network forgotten (its password in neither sector); a house's network with
+  the hotspot's own addresses (192.168.4.x).
+- DHCP: an address kept, renewed, refused when it is another network's; 3000
+  broken messages, 3000 broken DNS questions, 400 broken HTTP requests, 12
+  idle connections - it went on answering.
+- The strongest network with its password changed, then the next; the router
+  back after 45 s; the hotspot after 122 s of a lost link; a damaged sector,
+  the one before used.
+- Both screens' drawing cut out of their files: the four pictures read back by
+  OpenCV's QR reader.
+- The zone's rule for the 418 zones Node knows, against clock.c, every 6.5
+  hours to the end of 2033: 417 right, Cuba's as this year's data has it.
+
+NOT SEEN: the radio (the hotspot and a scan or a join at once), the flash
+written with core 1 standing still, the Presto dark and lit again, any phone.
+
+### To see on the Presto, in this order
+
+$p is the panel's address, "http://...:8000". THE WAY BACK at any point:
+power off and on - the known networks and the built-in one are tried.
+
+1. IT STARTS AND JOINS as before. /log: "store: 0 networks kept in the
+   board's flash", "joined with network 0 of those known" (0: the built-in).
+2. THE CARD, its driver without the SDIO half: a book played, `/64/read` as
+   fast as before (2.4 MB/s).
+3. `curl.exe $p/setup` - the panel restarts and shows the first code. The
+   iPad's camera on it, "join". DOES THE PAGE OPEN BY ITSELF? If not: the
+   second code. Choose the network, its password, Join.
+4. The screen: "Connecting to WiFi", dark for a moment, "Joined your WiFi",
+   then its usual one. /log: "setup: joined, and kept", "store: written - 1
+   networks kept", the zone.
+5. `curl.exe $p/reset` - /log: "joined with network 1 of those known".
+6. /setup again with the Pixel: a wrong password first - the page and the
+   screen say "Password refused" (or "Connection failed") -, then the right.
+7. /setup once more and nobody there: after ten minutes back on the WiFi.
+8. LAST, build 68 loaded again over itself: /log still says 1 kept.

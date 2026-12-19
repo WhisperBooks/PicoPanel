@@ -1,4 +1,4 @@
-# Handover - 2026-12-19 00:05, delivery 66
+# Handover - 2026-12-19, delivery 68 (written at 66; brought up to date)
 
 For a session starting cold. Read README.md, CLAUDE.md (its rules; its
 "Where things stand" and delivery log have every step's why), then
@@ -21,18 +21,18 @@ and what the last deliveries left to be seen. Written again at delivery 65
    with the ResTouch's address. Some 2 minutes a run there, 50 in all. It
    is the test that says what 100 ms is worth where much is lost; the good
    place is done (the Presto: the silence halved, 5% of speed not shown).
-3. THE NEXT THING TO BE MADE (the owner 23:53): THE WIFI SET FROM A PHONE -
-   the hotspot, its QR code, the page that opens by itself - AND
-   /factory-reset. The plan, what is assumed and what is to be looked up
-   first: spike.md 13. He has an iPad and a Pixel 10a to try it with, and a
-   Mac, Windows, SteamOS and Linux. 1 and 2 need not be waited for.
+3. THE WIFI SET FROM A PHONE IS MADE (68; spike.md 32) AND UNSEEN ON A
+   BOARD: 32's eight steps on the Presto, with his iPad and Pixel 10a. NOT on
+   the ResTouch before its fill is done (1). NEXT: 69, /factory-reset
+   (spike.md 13), with his "Resetting" message, 5 seconds counted down, then a
+   blank screen.
 4. WHEN IT SUITS, "To see on a board", below: of 60 - 63 only the start, the
    signal line and the panel's line have been seen.
 
 ## Where things stand, in one screen
 
-- GITHUB'S HEAD IS 62 (8c9eb56, 2026-12-18 15:51, the owner's). 63 -
-  66 go on top of it, in order; look again before starting.
+- GITHUB'S HEAD WAS 66 (a55624a, 2026-12-19 00:03, the owner's). 67 and 68
+  go on top of it, in order; look again before starting.
 - THE PRESTO RUNS 64 (63 from 22:30), THE RESTOUCH 59.
 - THE SIDE-BY-SIDE DAY (spike.md 26): the panels are alike - the card reads
   and writes within a few hundredths. THE WIFI'S PLACE IS ALL: 1.7 MB/s by
@@ -67,8 +67,10 @@ and what the last deliveries left to be seen. Written again at delivery 65
 | 64 resend-step | main.c, lwipopts.h: /resend/N, the "waits:" line (31). |
 | 65 handover | Notes only: this file; 31's result and script; MEASURING's rule. |
 | 66 setup-plan | Notes only: 13's plan - the WiFi from a phone, /factory-reset. |
+| 67 licenses | licenses/: what the firmware holds from elsewhere. |
+| 68 wifi-setup | The WiFi from a phone (32); the SD driver's GPL 3 half out. |
 
-None has CMakeLists.txt. The deliveries before: CLAUDE.md's log.
+68 alone has CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 
 ## To see on a board, in this order
 
@@ -112,8 +114,8 @@ With 64 or later, on either panel (the Presto has it now):
 others, and 7 books, list from memory): a reader open, the card pulled
 several times, its books staying each time (spike.md 24).
 
-Then a start, a book and step 5 on the Pico 2 W (the least memory: 14 KB of
-C heap - the one to watch; 51 - 64 took some 670 bytes of it).
+Then a start, a book and step 5 on the Pico 2 W (the least memory: 11 KB of
+C heap since 68, 4.5 of it taken while the hotspot is up - the one to watch).
 
 ANY TEST THAT EMPTIES OR ERASES SOMETHING is written whole first, with
 a copy taken and the way back (CLAUDE.md's rule; spike.md 21 has the
@@ -148,9 +150,8 @@ empty-file test in seven steps as the pattern).
   against the delivery log). The session never commits or pushes. Every
   delivery sets PICOPANEL_BUILD in version.h and adds its entry to
   CLAUDE.md's delivery log.
-- A zip with CMakeLists.txt resets the extension's board choice: say
-  SWITCH BOARD at the top of the delivery (his scripts are not
-  affected).
+- NO BOARD SWITCHES: each board has its own pico-build-<board>.ps1 (the
+  owner 2026-12-19 00:36) - never say "Switch Board" in a delivery.
 - He tests from /log and /grab on port 8000 (no serial). His /log
   files come from PowerShell as UTF-16. He says "next" to go on, "y"
   for yes.
@@ -268,10 +269,10 @@ empty-file test in seven steps as the pattern).
 - The SHIELD's /slice refused 401 "not paired" while its /book calls
   passed, then the book asked from 0 four times while it was being
   sent - handoff-epubunum.md 5; since 49 /log says why a call fails.
-- The WiFi set from a phone, the time zone with it, /factory-reset: the next
-  thing (spike.md 13 - numbered delivery 68; his answers of 2026-12-19 in it).
-- GPL 3 CODE IN EVERY FIRMWARE: the SD driver's unused SDIO files - to be
-  taken out (licenses/README.md, Open 1; offered 2026-12-19).
+- /factory-reset (the WiFi set from a phone is made - 32): the next
+  thing (spike.md 13 - numbered delivery 69; his answers of 2026-12-19 in it).
+- NO .uf2 FROM BEFORE 68 TO BE GIVEN TO ANYONE: GPL 3 code in them (licenses/
+  README.md). GitHub's history has those files too.
 - A panel's id travels with its card: two panels given copies of one
   card share an id - and, since 56, a name. Whether the id should be
   the board's or the card's - for the owner (with the second copy in

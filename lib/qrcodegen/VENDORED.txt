@@ -1,0 +1,13 @@
+QR Code generator library (C) - vendored (PicoPanel delivery 68,
+2026-12-19; notes/spike.md 13).
+
+What: qrcodegen.c and qrcodegen.h, as they are, from the folder c/ of
+From: https://github.com/nayuki/QR-Code-generator
+Commit 9a217d4 (2026-11-03).
+Licence: MIT, Project Nayuki - at the head of each file, and in
+licenses/qrcodegen.txt.
+Changed: nothing. Not taken: the demo, the tests, the other languages.
+
+Used by spike/speedtest_c/setup.c: the WiFi setup's two codes, version 4
+at most. Third-party code: PicoPanel's own rules (ASCII only, a comment on
+every declaration) are not applied to it.

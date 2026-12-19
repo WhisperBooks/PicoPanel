@@ -15,9 +15,9 @@ where this began.
 | Folder | What it is |
 |---|---|
 | `spike/` | The timing tests: `speedtest.py` (MicroPython, throwaway) and `speedtest_c/` (the same test in C on the Pico SDK, with the board's screen off, still or drawing: the Presto's, or the ResTouch's under a W board). |
-| `lib/` | Third-party code, vendored with its licence: `no-OS-FatFS-SD-SDIO-SPI-RPi-Pico` (Carl Kugler's SD driver and ChaN's FatFs - `VENDORED.txt`); `sqlite` (SQLite 3.55.0, public domain - the card's book catalogue, `VENDORED.txt`). |
-| `licenses/` | The licenses of everything in the firmware from elsewhere, for the panel to show one day (since delivery 67): `index.txt` the list, `README.md` how it was made and what is open - THE SD DRIVER'S SDIO FILES ARE GPL 3 CODE, to be taken out before a .uf2 is given to anyone. |
-| `tools/` | `make_splash.py` (the splash's picture); `verify_fill.c` - checks a card filled by the Presto's `/fill` on Windows (notes/spike.md 18; built as `verify_fill.exe`). |
+| `lib/` | Third-party code, vendored with its licence: `no-OS-FatFS-SD-SDIO-SPI-RPi-Pico` (Carl Kugler's SD driver, without its SDIO half, and ChaN's FatFs - `VENDORED.txt`); `qrcodegen` (Nayuki's QR codes, MIT); `sqlite` (SQLite 3.55.0, public domain - the card's book catalogue, `VENDORED.txt`). |
+| `licenses/` | The licenses of everything in the firmware from elsewhere, for the panel to show one day (since delivery 67): `index.txt` the list, `README.md` how it was made and what is open. NO .uf2 FROM BEFORE DELIVERY 68 IS TO BE GIVEN TO ANYONE: GPL 3 code was in them. |
+| `tools/` | `make_splash.py` (the splash's picture); `make_page.py` (the WiFi setup's page, from its .html); `verify_fill.c` - checks a card filled by the Presto's `/fill` on Windows (notes/spike.md 18; built as `verify_fill.exe`). |
 | `notes/` | `spike.md` - the boards, the questions, the order, the results; `toolchain.md` - VS Code's Pico extension, Thonny and the Debug Probe, on Windows; `code-review.md` - the review of build 50 and what delivery 51 fixed. |
 | `version.h` | The build number: the delivery that last changed the repository. |
 | `wifi.cmake.example` | The WiFi for C builds: copied to `wifi.cmake`, which git ignores. |
@@ -82,6 +82,14 @@ A second line says where the time went - how long nothing got through,
 and what was sent again -, and `/resend/N` sets how soon lost data is
 sent again, for tests, until a restart (since delivery 64, notes/spike.md
 31).
+
+**The WiFi from a phone** (since delivery 68, notes/spike.md 32): the
+networks the panel knows are in the board's own flash, up to eight, with
+the time zone; the strongest seen is joined. When none can be - or at
+`/setup` - the panel makes a hotspot of its own and shows a QR code that
+joins it; the page that opens on the phone takes the network and its
+password. `wifi.cmake`'s network is still built in, the last to be tried.
+Switched off and on, a panel in the setup tries its networks first again.
 
 **The card and the link** (the Presto's since deliveries 12 - 15, the
 ResTouch boards' since 47): `/64/read` times the card alone, `/64/card`

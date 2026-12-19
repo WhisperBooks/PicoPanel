@@ -30,8 +30,8 @@
    pairing step's, and those still closing (delivery 15). */
 #define MEMP_NUM_TCP_PCB            12
 /* UDP pcbs: DHCP, DNS, the link's announcements (delivery 15) and SNTP
-   (delivery 30). */
-#define MEMP_NUM_UDP_PCB            7
+   (delivery 30), and the setup's two servers (delivery 68). */
+#define MEMP_NUM_UDP_PCB            9
 /* Pending ARP packets. */
 #define MEMP_NUM_ARP_QUEUE          10
 /* IPv4 only. */

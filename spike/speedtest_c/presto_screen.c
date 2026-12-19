@@ -47,6 +47,7 @@
 
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
+#include "pico/flash.h"
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
 #include "hardware/irq.h"
@@ -225,6 +226,10 @@ static uint8_t asked_kinds[SCREEN_GRAPH_MAX];
 static volatile int asked_bars_n;
 /* What core 0 asked for last: the graph's labels. */
 static char asked_labels[2][SCREEN_LABEL_LEN];
+/* What core 0 asked for last: a QR code's modules (screen_qr). */
+static uint64_t asked_qr[SCREEN_QR_MAX];
+/* What core 0 asked for last: its modules a side (0: no code). */
+static volatile int asked_qr_size;
 /* Counts core 0's asks. */
 static volatile uint32_t asked_gen;
 /* The last ask core 1 has done (mode set, picture drawn). */
@@ -250,6 +255,10 @@ static uint8_t kinds_now[SCREEN_GRAPH_MAX];
 static int bars_n_now;
 /* Core 1's own: the graph's labels. */
 static char labels_now[2][SCREEN_LABEL_LEN];
+/* Core 1's own: the QR code's modules. */
+static uint64_t qr_now[SCREEN_QR_MAX];
+/* Core 1's own: its modules a side (0: no code). */
+static int qr_size_now;
 
 /* ---- the feed's interrupts (core 1, in SRAM) ---------------------------- */
 
@@ -730,6 +739,27 @@ static void draw_graph(int s) {
     fill_rows_x(feed_fb, feed_w, ybase, ybase + s, x0, x1, WHITE);
 }
 
+/* Draws a QR code's picture (screen_qr): its lines centred, the code on
+   white between them, its modules as large as fit. s is the picture's scale
+   (1 at 240). */
+static void draw_qr(int s) {
+    static const uint8_t line_y[4] = {4, 16, 217, 229};   /* at 240 high */
+    fill_rows(feed_fb, feed_w, 0, feed_h, BLACK);
+    for (int i = 0; i < 4; i++) {
+        int x = (feed_w - (int)strlen(lines_now[i]) * 8 * s) / 2;
+        draw_text(feed_fb, feed_w, feed_h, x > 0 ? x : 0, line_y[i] * s, s, lines_now[i], WHITE);
+    }
+    int m = 185 * s / (qr_size_now + 8);   /* a module, with four of white at each side */
+    int side = m * (qr_size_now + 8);
+    int x0 = (feed_w - side) / 2, y0 = 28 * s + (185 * s - side) / 2;
+    fill_rows_x(feed_fb, feed_w, y0, y0 + side, x0, x0 + side, WHITE);
+    for (int y = 0; y < qr_size_now; y++)
+        for (int x = 0; x < qr_size_now; x++)
+            if (qr_now[y] >> x & 1u)
+                fill_rows_x(feed_fb, feed_w, y0 + (y + 4) * m, y0 + (y + 5) * m, x0 + (x + 4) * m,
+                            x0 + (x + 5) * m, BLACK);
+}
+
 /* Draws a whole picture into the one being fed: black, a coloured band
    that moves with n when band is set (so each picture differs), then the
    lines - as spike/speedtest.py's show(). The text is 16 panel pixels
@@ -744,6 +774,10 @@ static void draw_picture(bool band, uint32_t n) {
             draw_text(feed_fb, feed_w, feed_h, x > 0 ? x : 0, SPLASH_STATUS_Y * s, s, lines_now[0],
                       SPLASH_STATUS);
         }
+        return;
+    }
+    if (qr_size_now > 0 && !band) {
+        draw_qr(s);
         return;
     }
     fill_rows(feed_fb, feed_w, 0, feed_h, BLACK);
@@ -774,6 +808,8 @@ static void do_ask(uint32_t *n) {
     memcpy(bars_now, asked_bars, sizeof bars_now);
     memcpy(kinds_now, asked_kinds, sizeof kinds_now);
     memcpy(labels_now, asked_labels, sizeof labels_now);
+    qr_size_now = asked_qr_size;
+    memcpy(qr_now, asked_qr, sizeof qr_now);
 
     if (mode != mode_now) {
         int width = (mode == SCREEN_HALF || PRESTO_LWIP_SRAM) ? HALF_W : PANEL_W;
@@ -812,6 +848,7 @@ static void core1_main(void) {
     multicore_fifo_push_blocking(ok ? 1u : 0u);
     if (!ok)
         return;
+    flash_safe_execute_core_init();      /* stands still when core 0 writes flash (store.c, delivery 68) */
     for (;;) {
         core1_beats = core1_beats + 1u;  /* watched by core 0 (delivery 35) */
         if (asked_gen != done_gen) {
@@ -854,6 +891,7 @@ static void ask(screen_mode_t mode, const char lines[][SCREEN_LINE_LEN], int n) 
     memcpy(asked_kinds, staged_kinds, sizeof asked_kinds);
     memcpy(asked_labels, staged_labels, sizeof asked_labels);
     asked_bars_n = staged_n;
+    asked_qr_size = 0;
     __dmb();
     asked_gen = asked_gen + 1u;
     __sev();
@@ -868,6 +906,7 @@ static void ask_splash(const char *status) {
     asked_mode = SCREEN_STILL;
     asked_splash = true;
     asked_bars_n = 0;
+    asked_qr_size = 0;
     __dmb();
     asked_gen = asked_gen + 1u;
     __sev();
@@ -911,6 +950,27 @@ bool screen_splash(const char *status) {
     if (!wait_done(2000))
         return false;
     ask_splash(status);
+    return wait_done(2000);
+}
+
+/* Shows a QR code between its lines (screen.h), once the ask before is
+   done, and waits until it is drawn. */
+bool screen_qr(const char lines[4][SCREEN_LINE_LEN], const uint64_t *rows, int size) {
+    if (!started || !wait_done(2000))
+        return false;
+    if (size < 0 || size > SCREEN_QR_MAX)
+        size = 0;
+    memset(asked_lines, 0, sizeof asked_lines);
+    memcpy(asked_lines, lines, 4 * sizeof asked_lines[0]);
+    memcpy(asked_qr, rows, (size_t)size * sizeof asked_qr[0]);
+    asked_n = 4;
+    asked_mode = SCREEN_STILL;
+    asked_splash = false;
+    asked_bars_n = 0;
+    asked_qr_size = size;
+    __dmb();
+    asked_gen = asked_gen + 1u;
+    __sev();
     return wait_done(2000);
 }
 

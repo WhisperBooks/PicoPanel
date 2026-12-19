@@ -40,6 +40,10 @@
    /readers lists the readers heard, /pair/N asks reader N for a code,
    /code/NNNNNN sends the code it shows.
 
+   THE WIFI (delivery 68): the networks known are in the board's flash, set
+   from a phone by the panel's own hotspot (setup.h) when none of them can
+   be joined; /setup restarts the board into it - notes/spike.md 13.
+
    HOW SOON LOST DATA IS SENT AGAIN (delivery 64): /resend says TCP's step,
    /resend/N sets it to N ms until a restart - notes/spike.md 31.
 
@@ -71,6 +75,10 @@
 #include "version.h"
 #include "screen.h"
 #include "clock.h"
+#if SCREEN_PRESTO || SCREEN_RESTOUCH
+#include "setup.h"
+#include "store.h"
+#endif
 
 /* 1 for the Presto's build (CMakeLists.txt), else 0. */
 #ifndef SCREEN_PRESTO
@@ -1009,6 +1017,10 @@ static uint32_t log_from, log_len;
 static bool reset_due;
 /* When it happens (time for the answer to go). */
 static absolute_time_t reset_at;
+/* The restart asked for is /setup's, not /reset's (delivery 68). */
+static bool reset_to_setup;
+/* This start was asked for by /setup: the WiFi's setup comes first. */
+static bool setup_wanted;
 
 /* THE WATCHDOG AND THE CRASH NOTE (delivery 35, the owner 2026-12-17
    11:13: the Presto went dark - "black screen" - and off the network
@@ -1040,6 +1052,9 @@ static absolute_time_t reset_at;
 #define CORE1_NUDGE_MS 100u
 /* scratch[0]: the restart asked by /reset. */
 #define WHY_RESET 0x52534554u
+/* scratch 0 after /setup: the next start begins with the WiFi's setup
+   (delivery 68). */
+#define WHY_SETUP 0x57494649u
 /* scratch[0]: core 1 quiet - core 0 stopped feeding the watchdog. */
 #define WHY_CORE1 0x43524531u
 /* scratch[0]: a crash, its core in the low byte; scratch[1] the pc,
@@ -1180,6 +1195,8 @@ static void restart_why(char *why, size_t cap) {
 #endif
     if (s0 == WHY_RESET)
         snprintf(why, cap, "restarted by /reset");
+    else if (s0 == WHY_SETUP)
+        snprintf(why, cap, "restarted by /setup");
     else if ((s0 & 0xFFFFFF00u) == WHY_CRASH)
         snprintf(why, cap,
                  "restarted after A CRASH on core %lu: pc 0x%08lx, lr 0x%08lx, cfsr 0x%08lx%s "
@@ -1196,6 +1213,7 @@ static void restart_why(char *why, size_t cap) {
         snprintf(why, cap, "restarted by the watchdog: THE MAIN LOOP STOPPED at %s (core 1 at %s)",
                  at_name(core0_at_names, count_of(core0_at_names), c0),
                  at_name(core1_at_names, count_of(core1_at_names), c1));
+    setup_wanted = s0 == WHY_SETUP;
     for (int i = 0; i < 4; i++)
         watchdog_hw->scratch[i] = 0;
 }
@@ -1259,6 +1277,27 @@ static err_t answer_reset(void) {
     reset_at = make_timeout_time_ms(300);
     return answer_text("200 OK", "restarting in 0.3 s - the log is kept (/log)");
 }
+
+#if SCREEN
+/* Answers /setup and asks for a restart into the WiFi's setup (delivery 68):
+   the hotspot and its QR code on the panel's screen, whatever networks are
+   known. With no phone on it for ten minutes the known ones are joined
+   again. Not while a book is sent or the card filled. */
+static err_t answer_setup(void) {
+#if CARD
+    if (card_stream_busy())
+        return refuse("a book is being sent, or the card filled - try again after");
+#endif
+    if (!screen_on)
+        return refuse("the screen did not start - the setup's code could not be shown");
+    printf("restarting into the WiFi's setup in 0.3 s (/setup)\n");
+    reset_due = true;
+    reset_to_setup = true;
+    reset_at = make_timeout_time_ms(300);
+    return answer_text("200 OK", "restarting into the WiFi's setup - the code to scan is on the panel's screen; "
+                                 "/log has what came of it, once the panel is back on a network");
+}
+#endif
 
 /* /resend says TCP's step; /resend/N sets it to N ms, until a restart
    (delivery 64). Not under a book: its waits are counted in steps. */
@@ -1684,6 +1723,15 @@ static void start_link(void) {
     if (link_on)
         printf("pairing from the PC: /readers, /pair/N, /code/NNNNNN on port %d; the panel's nick: /nick, "
                "/nick/TEXT; readers ignored: /down, /up\n", PORT);
+#if SCREEN
+    /* the nick given on the setup's page (delivery 68): kept on the card, so
+       it waited for the link */
+    if (link_on) {
+        const char *nick = setup_take_nick();
+        if (nick[0] && !link_nick_set(nick))
+            printf("the nick given in the setup could not be kept\n");
+    }
+#endif
 }
 
 /* The slot changed (card_watch, a format): said on the screen, and the
@@ -1705,10 +1753,10 @@ static void card_changed(void) {
 }
 
 #if SCREEN
-/* A code to be typed is on the screen - the format's, or a reader's
-   pairing: /grab would give it to anyone on the network (delivery 60). */
+/* A code is on the screen - the format's, a reader's pairing, or the WiFi
+   setup's (delivery 68): /grab would give it to anyone on the network (delivery 60). */
 static bool code_on_screen(void) {
-    return link_code_shown() || (format_code[0] && to_ms_since_boot(get_absolute_time()) - format_code_ms <
+    return setup_shown() || link_code_shown() || (format_code[0] && to_ms_since_boot(get_absolute_time()) - format_code_ms <
                                                        FORMAT_CODE_MS);
 }
 #endif
@@ -1794,6 +1842,10 @@ static err_t start_answer(void) {
         return answer_log();
     if (strncmp(conn.req, "GET /reset", 10) == 0 && strchr(" ?\r\n", conn.req[10]))
         return answer_reset();
+#if SCREEN
+    if (strncmp(conn.req, "GET /setup", 10) == 0 && strchr(" ?\r\n", conn.req[10]))
+        return answer_setup();
+#endif
     if (strncmp(conn.req, "GET /resend", 11) == 0 && strchr(" /?\r\n", conn.req[11]))
         return answer_resend();
     if (strncmp(conn.req, "GET /grab", 9) == 0 && strchr(" ?\r\n", conn.req[9])) {
@@ -2092,10 +2144,6 @@ static void time_start(void) {
 
 /* ---- connecting to the WiFi (deliveries 18 - 19) -------------------------- */
 
-/* How long one try to join may take, in ms. */
-#define JOIN_TRY_MS 20000
-/* The pause between tries, in ms. */
-#define JOIN_PAUSE_MS 3000
 /* How long the link may be down while running before it is joined
    again, in ms (a moment's drop is the driver's to mend). */
 #define LINK_LOST_MS 5000
@@ -2114,53 +2162,28 @@ static void splash_status(const char *fmt, ...) {
 #endif
 }
 
-/* Polls the WiFi driver for ms milliseconds. */
-static void poll_for(uint32_t ms) {
-    absolute_time_t until = make_timeout_time_ms(ms);
-    while (!time_reached(until)) {
-        watch_feed();
-        cyw43_arch_poll();
-        cyw43_arch_wait_for_work_until(make_timeout_time_ms(50));
-    }
+#if SCREEN
+/* The watchdog fed while a join or the setup goes on (setup.h). */
+void setup_tick(void) {
+    core0_at = CORE0_AT_WIFI;
+    watch_feed();
 }
 
-/* One try to join the network: true when it is joined with an address;
-   else why put in *why. Watches the link itself rather than the SDK's
-   cyw43_arch_wifi_connect_timeout_ms, whose timeout says the same for a
-   network not seen and a router giving no address. */
-static bool join_try(const char **why) {
-    if (cyw43_arch_wifi_connect_async(WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK) != 0) {
-        *why = "WiFi chip refused";
-        return false;
-    }
-    bool not_seen = false;               /* the network missing at some point */
-    bool no_address = false;             /* joined, waiting for the router's address */
-    absolute_time_t until = make_timeout_time_ms(JOIN_TRY_MS);
-    while (!time_reached(until)) {
-        int st = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
-        if (st == CYW43_LINK_UP)
-            return true;
-        if (st == CYW43_LINK_BADAUTH) {
-            *why = "Password refused";
-            return false;
-        }
-        if (st == CYW43_LINK_FAIL) {
-            *why = "Connection failed";
-            return false;
-        }
-        if (st == CYW43_LINK_NONET) {    /* not seen: asked again, as the SDK does */
-            not_seen = true;
-            cyw43_arch_wifi_connect_async(WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK);
-        }
-        if (st == CYW43_LINK_NOIP)
-            no_address = true;
-        watch_feed();
-        cyw43_arch_poll();
-        cyw43_arch_wait_for_work_until(make_timeout_time_ms(50));
-    }
-    *why = no_address ? "Router gave no address" : not_seen ? "Network not found" : "No answer from WiFi";
-    return false;
+/* A line for the log and the splash (setup.h). */
+void setup_status(const char *text) {
+    splash_status("%s", text);
 }
+
+/* The zone kept in flash - the UK's when none is - taken up by the clock and
+   by the C library, whose local time dates the card's files (setup.h). */
+void setup_zone_changed(void) {
+    const char *rule = store_zone()[0] ? store_zone() : CLOCK_TZ_UK;
+    bool good = clock_set_zone(rule);
+    setenv("TZ", good ? rule : CLOCK_TZ_UK, 1);
+    tzset();
+    printf("time zone: %s\n", good ? rule : CLOCK_TZ_UK);
+}
+#endif
 
 /* The access point joined, for the log (delivery 61: the owner's Presto
    switched off and on in one place gave "a wide range" - one access
@@ -2176,23 +2199,20 @@ static void ap_words(char *out, size_t cap) {
     snprintf(out, cap, "channel %lu, access point ..%02x:%02x", (unsigned long)ch[0], b[4], b[5]);
 }
 
-/* Joins the network, trying until it is joined - a router being
-   restarted, out of reach, refusing - each try and the last reason shown
-   under the splash. again: the link was lost while running. Then the
-   power saving off (it costs the speed measured) and the address kept. */
-static void join_wifi(bool again) {
-    const char *why = NULL;
-    for (int attempt = 1;; attempt++) {
-        if (why)
-            splash_status("%s, try %d", why, attempt);
-        else
-            splash_status(again ? "WiFi lost - reconnecting" : "Connecting to WiFi");
-        if (join_try(&why))
-            break;
-        printf("not joined: %s (try %d)\n", why, attempt);
-        splash_status("%s", why);
-        poll_for(JOIN_PAUSE_MS);
-    }
+/* Joins the network (setup.c: those known, or one set from a phone), then
+   the power saving off (it costs the speed measured) and the address kept.
+   again: the link was lost while running. ask: the setup first (/setup). */
+static void join_wifi(bool again, bool ask) {
+#if SCREEN
+    setup_join(again, ask);
+#else
+    (void)ask;                           /* no screen, no setup: the built-in network until it is joined */
+    do {
+        splash_status(again ? "WiFi lost - reconnecting" : "Connecting to WiFi");
+        watch_feed();
+    } while (cyw43_arch_wifi_connect_timeout_ms(WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK,
+                                                WATCH_MS / 2u) != 0);
+#endif
     cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
     struct netif *nif = &cyw43_state.netif[CYW43_ITF_STA];
     snprintf(ip_text, sizeof ip_text, "%s", ip4addr_ntoa(netif_ip4_addr(nif)));
@@ -2234,9 +2254,12 @@ int main(void) {
         return 1;
     }
 #endif
+#if SCREEN
+    store_load();                        /* the networks known and the zone (delivery 68) */
+    printf("store: %d networks kept in the board's flash\n", store_count());
+    setup_zone_changed();                /* FAT's dates are local (delivery 51) */
+#endif
 #if CARD
-    setenv("TZ", CLOCK_TZ_UK, 1);        /* the C library's zone: FAT's dates are local (delivery 51) */
-    tzset();
     card_bus_init();                     /* the ResTouch's LCD shares the card's SPI (delivery 47) */
 #endif
 #if SCREEN
@@ -2279,7 +2302,7 @@ int main(void) {
     sys_timeout(tcp_step_ms / 2u, tcp_clock, NULL);   /* TCP's clock (delivery 64) */
     cyw43_arch_lwip_end();
     cyw43_arch_enable_sta_mode();
-    join_wifi(false);                    /* until it is joined (2.4 GHz only) */
+    join_wifi(false, setup_wanted);      /* until it is joined (2.4 GHz only) */
     time_start();                        /* the time by NTP (delivery 30) */
     printf("in PowerShell:  curl.exe -o NUL -w \"%%{speed_download} B/s`n\" "
            "http://%s:%d/64%s\n", ip_text, PORT, screen_on ? "/still" : "");
@@ -2377,7 +2400,7 @@ int main(void) {
 #endif
         if (reset_due && time_reached(reset_at)) {   /* /reset: between card writes */
             printf("restarting\n");
-            watchdog_hw->scratch[0] = WHY_RESET;     /* said at the next start */
+            watchdog_hw->scratch[0] = reset_to_setup ? WHY_SETUP : WHY_RESET;   /* said at the next start */
             watchdog_reboot(0, 0, 0);
             for (;;)
                 tight_loop_contents();
@@ -2392,7 +2415,7 @@ int main(void) {
                 link_ok_ms = now;
             } else if (now - link_ok_ms >= LINK_LOST_MS) {
                 printf("the WiFi link is lost\n");
-                join_wifi(true);
+                join_wifi(true, false);
                 link_ok_ms = to_ms_since_boot(get_absolute_time());
                 show_status("waiting");
             }

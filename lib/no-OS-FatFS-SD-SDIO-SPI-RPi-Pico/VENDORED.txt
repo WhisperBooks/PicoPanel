@@ -6,11 +6,14 @@ From: https://github.com/carlk3/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico
 Tag v3.6.2, commit 6c644cfc3ab03c161fee2dd7be4877e5b832fa71.
 Licences: Apache 2.0 (LICENSE) for the driver; FatFs's own
 (src/ff15/LICENSE.txt, a one-clause BSD-style licence).
-NOT COVERED BY THEM (found in delivery 67): src/sd_driver/SDIO and
-src/sd_driver/rp2040_sdio.pio.h are after ZuluSCSI-firmware, GPL 3
-(licenses/README.md, Open 1). Not used by PicoPanel, but built in.
 
-Taken as it is - nothing changed but line endings (CRLF in some files
+NO SDIO (delivery 68): src/sd_driver/SDIO and src/sd_driver/
+rp2040_sdio.pio.h are after ZuluSCSI-firmware, GPL 3, and PicoPanel reads
+its cards by SPI - taken out, with their three lines of src/CMakeLists.txt.
+spike/speedtest_c/no_sdio/ has the names the rest asks for. NEVER PUT BACK
+with a newer version of the library (licenses/README.md).
+
+Otherwise taken as it is - nothing changed but line endings (CRLF in some files
 made LF, as .gitattributes keeps every text file): src/CMakeLists.txt, src/sd_driver,
 src/src, src/include, src/ff15/source (diskio.c, diskio.h, ff.c, ff.h,
 ffsystem.c, ffunicode.c, 00readme.txt, !ffconf.h), the two licences.

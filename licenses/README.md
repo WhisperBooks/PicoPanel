@@ -33,20 +33,16 @@ drawn with it is in the firmware).
 
 ## Open
 
-1. THE SD DRIVER'S SDIO FILES ARE NOT COVERED. They are after
-   ZuluSCSI-firmware, which is GPL 3 (the driver's README says where they
-   come from; 329 of rp2040_sdio.c's 587 lines are in ZuluSCSI's sdio.cpp
-   word for word); the driver gives them no notice. They are in lib/ and
-   linked into all three firmwares, though the card is read by SPI and they
-   never run. Until they are out, a .uf2 given to others may fall under the
-   GPL as a whole. Tried, not applied: without them the three firmwares
-   build, 10 KB smaller, the SPI code the same.
+1. DONE in delivery 68: the SD driver's SDIO files, after ZuluSCSI-firmware
+   and so GPL 3, are out of lib/ and of the firmware (no_sdio/ has the few
+   names the rest of the driver asks for). They are still in GitHub's
+   history, and in every .uf2 built before 68: none of those to be given to
+   anyone.
 2. The newlib text is from its repository, not from the toolchain the owner
    builds with (Arm's 15.2): to be set beside that one's before a release.
 3. No separate license was found for the WiFi chip's own firmware, which
    cyw43-driver carries.
 4. PicoPanel itself has no license.
 
-Coming with the WiFi's setup: the DHCP server (MIT, Damien P. George - in
-micropython.txt's words), the DNS server (BSD-3-Clause, Raspberry Pi), the
-QR code (MIT, Project Nayuki).
+Delivery 68 added Nayuki's QR codes. Its DHCP and DNS servers are
+PicoPanel's own: nothing of pico-examples' is used.

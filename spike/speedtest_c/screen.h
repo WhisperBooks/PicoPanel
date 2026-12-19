@@ -70,6 +70,15 @@ bool screen_show(screen_mode_t mode, const char lines[][SCREEN_LINE_LEN], int n)
    when the one before is not done yet (this one then dropped). */
 bool screen_post(screen_mode_t mode, const char lines[][SCREEN_LINE_LEN], int n);
 
+/* Modules a side of a QR code at most (screen_qr). */
+#define SCREEN_QR_MAX 33
+
+/* Shows a QR code, black on white, with two lines of text over it and two
+   under it, centred (delivery 68, the WiFi's setup): size modules a side,
+   module x of row y dark when bit x of rows[y] is set. In STILL, until the
+   next screen_show, screen_post or screen_splash. Waits as screen_show. */
+bool screen_qr(const char lines[4][SCREEN_LINE_LEN], const uint64_t *rows, int size);
+
 /* Columns of the speed graph at most (delivery 20; 224 since delivery
    26 - the owner 21:28, "some columns may get overwritten due to width
    of graph": the Presto's graph is 224 pixels wide (240 less its
