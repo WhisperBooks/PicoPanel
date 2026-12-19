@@ -1989,4 +1989,15 @@ version.h (81).
   firmwares built, -Wall -Wextra, no warnings.
 - NOT SEEN: a board. NEXT: 82, the networks' list and the join.
 
-Last number used: 81
+Delivery 82 (on top of 81): THE WIFI SET ON THE PANEL ITSELF. Files:
+spike/speedtest_c/ wifiui.c, wifiui.h, aim.c, aim.h (new), setup.c, setup.h,
+portal.c, portal.h, touchtest.c, store.c, store.h, CMakeLists.txt; notes/spike.md
+(44 new), notes/wifi-network.md, notes/handoff-epubunum.md (13, 14 new),
+notes/handover.md, README.md, CLAUDE.md, version.h (82).
+- WHY: the owner 16:41 (a manual fallback); "continue" 18:23.
+- NOW: spike.md 44. The link site "probably a premium option" (18:21): handover.md.
+- SEEN HERE: all of it by a made-up finger on the PC, both screens; the three
+  firmwares built, -Wall -Wextra, no warnings.
+- NOT SEEN: a board. NEXT: 83, a home screen; 84, pairing on the panel.
+
+Last number used: 82

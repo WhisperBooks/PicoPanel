@@ -70,6 +70,8 @@ void store_clear(void);
 bool store_touch(int32_t map[STORE_TOUCH]);
 /* Sets it, in memory. */
 void store_set_touch(const int32_t map[STORE_TOUCH]);
+/* Takes it out, in memory: one that was not proved. */
+void store_no_touch(void);
 
 /* The time zone's rule ("" : none set). */
 const char *store_zone(void);

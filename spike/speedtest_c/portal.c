@@ -922,6 +922,11 @@ bool portal_take_forget(char *ssid) {
     return true;
 }
 
+/* Something waits (portal.h). */
+bool portal_asked(void) {
+    return P && (P->join_due || P->reset_due || P->forget[0]);
+}
+
 /* The factory reset (portal.h). */
 bool portal_take_reset(void) {
     if (P == NULL || !P->reset_due)

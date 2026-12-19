@@ -8,10 +8,10 @@
 #include "pico/stdlib.h"
 
 #include "touchtest.h"
+#include "aim.h"
 #include "touch.h"
 #include "keys.h"
 #include "screen.h"
-#include "store.h"
 
 /* Nothing touched for this long: the test ends, in ms. */
 #define QUIET_MS 120000u
@@ -19,7 +19,7 @@
 #define C_BACK 0x101D38
 /* The text. */
 #define C_TEXT 0xF7EFDD
-/* The cross to touch, the cursor. */
+/* The cursor, how it went. */
 #define C_HIT 0xFFBE28
 /* A letter that is wrong, words of what went wrong. */
 #define C_BAD 0xFF6B6B
@@ -34,10 +34,8 @@
 typedef enum {
     /* Not going. */
     AT_NONE = 0,
-    /* The crosses. */
+    /* The crosses (aim.h). */
     AT_AIM,
-    /* The cross that proves them. */
-    AT_PROVE,
     /* The keyboard. */
     AT_KEYS,
     /* All typed: how it went. */
@@ -53,22 +51,12 @@ static const char *const parts[] = {"pack my box", "with five", "dozen", "liquor
 #define LINE_MAX 20
 /* Presses measured, at most. */
 #define PRESSES_MAX 160
-/* Readings of a cross kept: a second and more. */
-#define AIM_READINGS 160
-/* The fewest that will do. */
-#define AIM_LEAST 6
-/* How far apart the middle ones may lie, of 4096. */
-#define AIM_APART 120
-/* The proof may be this far off, in pixels. */
-#define PROVE_OFF 12
 
 /* WHAT THE PICTURE SHOWS. Core 1 reads it while it draws: changed on core 0
    only while screen_ready() (a copy of `now` below). */
 typedef struct {
     /* Where the test is. */
     at_t at;
-    /* The cross shown (0 - ). */
-    int cross;
     /* Words of what went wrong ("" : nothing). */
     char words[SCREEN_LINE_LEN];
     /* The line being typed. */
@@ -91,14 +79,8 @@ static shown_t shown;
 static bool redraw;
 /* When something was last touched, and the first key was, in ms. */
 static uint32_t touched_ms, began_ms;
-/* It was touched at the last look. */
-static bool was_down;
-/* The crosses' places as touched, in the panel's numbers. */
-static int aimed[TOUCH_AIMS][2];
-/* The readings of the cross being touched. */
-static int16_t reading[AIM_READINGS][2];
-/* How many. */
-static int readings;
+/* The touch it began with has ended. */
+static bool armed;
 /* How far each press was from the middle of the key wanted, in pixels. */
 static int16_t off_x[PRESSES_MAX], off_y[PRESSES_MAX];
 /* How many. */
@@ -109,34 +91,7 @@ static uint32_t now_ms(void) {
     return to_ms_since_boot(get_absolute_time());
 }
 
-/* Where cross i is: the corners, a tenth in, and the proof - not in their
-   middle, where any fit is at its best. */
-static void cross_place(int i, int *x, int *y) {
-    int w, h;
-    screen_grab_size(&w, &h);
-    *x = i >= TOUCH_AIMS ? w * 2 / 3 : i == 1 || i == 2 ? w - w / 10 : w / 10;
-    *y = i >= TOUCH_AIMS ? h * 2 / 3 : i >= 2 ? h - h / 10 : h / 10;
-}
-
 /* ---- the picture (core 1) --------------------------------------------------- */
-
-/* The crosses' picture. */
-static void paint_aim(const screen_canvas_t *to, int h, bool big) {
-    int x, y, w = to->w, u = big ? 2 : 1;
-    cross_place(shown.at == AT_PROVE ? TOUCH_AIMS : shown.cross, &x, &y);
-    screen_box(to, x - 12 * u, y - u / 2, 24 * u + 1, u, C_HIT);
-    screen_box(to, x - u / 2, y - 12 * u, u, 24 * u + 1, C_HIT);
-    const screen_font_t *large = big ? FONT_24 : FONT_16, *small = big ? FONT_16 : FONT_12;
-    char line[SCREEN_LINE_LEN];
-    screen_label_mid(to, w / 2, h / 4 + 8 * u, large, "Touch the middle of the cross", C_TEXT);
-    screen_label_mid(to, w / 2, h / 4 + 22 * u, small, "with a nail, or a pen's cap", C_DIM);
-    if (shown.at == AT_PROVE)
-        snprintf(line, sizeof line, "the last: to prove it");
-    else
-        snprintf(line, sizeof line, "%d of %d", shown.cross + 1, TOUCH_AIMS + 1);
-    screen_label_mid(to, w / 2, h / 4 + 40 * u, small, line, C_TEXT);
-    screen_label_mid(to, w / 2, h / 4 + 56 * u, small, shown.words, C_BAD);
-}
 
 /* What is over the keyboard: the line wanted, the field it is typed into. */
 static void paint_field(const screen_canvas_t *to, bool big) {
@@ -176,12 +131,8 @@ static void paint(const screen_canvas_t *to) {
     screen_grab_size(&w, &h);
     bool big = w >= 480;
     screen_box(to, 0, 0, w, h, C_BACK);
-    if (shown.at == AT_AIM || shown.at == AT_PROVE) {
-        paint_aim(to, h, big);
-    } else {
-        paint_field(to, big);
-        keys_paint(to, &shown.keys);
-    }
+    paint_field(to, big);
+    keys_paint(to, &shown.keys);
     if (shown.x >= 0)
         screen_box(to, shown.x - 2, shown.y - 2, 5, 5, C_DOT);
 }
@@ -209,7 +160,7 @@ static void show(void) {
     a.x = b.x = a.y = b.y = 0;
     memset(&a.keys, 0, sizeof a.keys);
     memset(&b.keys, 0, sizeof b.keys);
-    bool all = redraw || now.at != shown.at || now.at == AT_AIM || now.at == AT_PROVE;
+    bool all = redraw || now.at != shown.at;
     if (memcmp(&a, &b, sizeof a) != 0) {
         y0 = 0;
         y1 = y1 > keys_top() ? y1 : keys_top();
@@ -222,30 +173,9 @@ static void show(void) {
     redraw = false;
 }
 
-/* ---- the crosses ------------------------------------------------------------- */
-
 /* Two numbers compared, for qsort. */
 static int by_size(const void *a, const void *b) {
     return *(const int16_t *)a - *(const int16_t *)b;
-}
-
-/* The middle of the readings of one touch, for one of the two numbers. False
-   when they lie too far apart: the pen slid. */
-static bool middle_of(int which, int *out) {
-    static int16_t v[AIM_READINGS];
-    int from = readings / 4, n = readings - from;   /* the first ones: the pen still landing */
-    for (int i = 0; i < n; i++)
-        v[i] = reading[from + i][which];
-    qsort(v, (size_t)n, sizeof v[0], by_size);
-    *out = v[n / 2];
-    return v[n * 7 / 8] - v[n / 8] <= AIM_APART;
-}
-
-/* The crosses from the first. words: why. */
-static void aim_again(const char *words) {
-    now.at = AT_AIM;
-    now.cross = 0;
-    snprintf(now.words, sizeof now.words, "%s", words);
 }
 
 /* The lines to type from the first. */
@@ -256,58 +186,6 @@ static void keys_again(void) {
     now.words[0] = '\0';
     began_ms = 0;
     keys_start("Next", !touch_learns());
-}
-
-/* The calibration kept: the flash written, the screen dark meanwhile. */
-static void keep(void) {
-    screen_show(SCREEN_OFF, NULL, 0);
-    bool ok = store_save(false);
-    printf(ok ? "touch: the calibration is kept in the board's flash\n"
-              : "touch: THE CALIBRATION COULD NOT BE KEPT - it is good until a restart\n");
-    redraw = true;
-}
-
-/* A cross was touched and let go. */
-static void aim_done(void) {
-    int x = 0, y = 0;
-    bool steady = readings >= AIM_LEAST && middle_of(0, &x) && middle_of(1, &y);
-    if (!steady) {
-        snprintf(now.words, sizeof now.words, "%s",
-                 readings < AIM_LEAST ? "a little longer, please" : "it slid - once more");
-        return;
-    }
-    now.words[0] = '\0';
-    int want[TOUCH_AIMS][2];
-    if (now.at == AT_AIM) {
-        aimed[now.cross][0] = x;
-        aimed[now.cross][1] = y;
-        printf("touch: cross %d touched at %d, %d of 4096\n", now.cross + 1, x, y);
-        if (++now.cross < TOUCH_AIMS)
-            return;
-        int worst = 0;
-        for (int i = 0; i < TOUCH_AIMS; i++)
-            cross_place(i, &want[i][0], &want[i][1]);
-        if (!touch_learn((const int (*)[2])aimed, (const int (*)[2])want, TOUCH_AIMS, &worst)) {
-            printf("touch: the crosses do not fit one another - %d pixels off\n", worst);
-            aim_again("one was off - from the first");
-            return;
-        }
-        printf("touch: the crosses fit one another within %d pixels\n", worst);
-        now.at = AT_PROVE;
-        return;
-    }
-    /* the proof: the same readings as pixels */
-    int px, py, wx, wy;
-    touch_at(&px, &py);
-    cross_place(TOUCH_AIMS, &wx, &wy);
-    int dx = px - wx, dy = py - wy;
-    printf("touch: the proof is %d, %d pixels off\n", dx, dy);
-    if (dx * dx + dy * dy > PROVE_OFF * PROVE_OFF) {
-        aim_again("that was off - from the first");
-        return;
-    }
-    keep();
-    keys_again();
 }
 
 /* ---- the keyboard -------------------------------------------------------------- */
@@ -404,15 +282,15 @@ const char *touchtest_start(bool aim) {
     memset(&now, 0, sizeof now);
     memset(&shown, 0, sizeof shown);
     now.x = now.y = -1;
-    was_down = false;
-    readings = 0;
+    armed = false;
     touched_ms = now_ms();
     redraw = true;
-    keys_start("Next", !touch_learns());
-    if (touch_learns() && (aim || touch_blind()))
-        aim_again("");
-    else
+    if (touch_learns() && (aim || touch_blind())) {
+        now.at = AT_AIM;
+        aim_start();
+    } else {
         keys_again();
+    }
     return NULL;
 }
 
@@ -425,6 +303,8 @@ bool touchtest_on(void) {
 void touchtest_stop(void) {
     if (now.at != AT_NONE)
         printf("touch: the test is over\n");
+    if (now.at == AT_AIM)
+        aim_stop();
     now.at = AT_NONE;
 }
 
@@ -432,35 +312,33 @@ void touchtest_stop(void) {
 void touchtest_step(void) {
     if (now.at == AT_NONE)
         return;
-    touch_poll();
-    bool aiming = now.at == AT_AIM || now.at == AT_PROVE;
-    int x, y, rx, ry;
-    bool down = touch_raw(&rx, &ry);
-    bool placed = touch_at(&x, &y);
-    if (down) {
-        touched_ms = now_ms();
-        if (!was_down)
-            readings = 0;
-        if (aiming && readings < AIM_READINGS) {
-            reading[readings][0] = (int16_t)rx;
-            reading[readings][1] = (int16_t)ry;
-            readings++;
+    if (now.at == AT_AIM) {
+        aim_t aimed = aim_step();
+        if (aimed == AIM_GOING)
+            return;
+        if (aimed == AIM_LEFT) {
+            touchtest_stop();
+            return;
         }
-        bool dot = placed && now.at != AT_AIM;   /* the calibration before is not to be seen at work */
-        now.x = dot ? x : -1;
-        now.y = dot ? y : -1;
-    } else if (was_down) {
-        now.x = now.y = -1;
-        if (aiming)
-            aim_done();
+        touched_ms = now_ms();
+        redraw = true;
+        armed = false;
+        keys_again();
     }
-    if (!aiming) {
-        int got = keys_touch(down && placed, x, y, now_ms());
-        if (got)
-            key_came(got, x, y);
-        now.keys = keys_look();
-    }
-    was_down = down;
+    touch_poll();
+    int x, y;
+    bool down = touch_at(&x, &y);
+    if (!down)
+        armed = true;
+    down = down && armed;
+    if (down)
+        touched_ms = now_ms();
+    now.x = down ? x : -1;
+    now.y = down ? y : -1;
+    int got = keys_touch(down, x, y, now_ms());
+    if (got)
+        key_came(got, x, y);
+    now.keys = keys_look();
     if (now_ms() - touched_ms >= QUIET_MS) {
         touchtest_stop();
         return;

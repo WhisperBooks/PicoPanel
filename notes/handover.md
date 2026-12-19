@@ -1,4 +1,4 @@
-# Handover - 2026-12-19, delivery 81 (written at 66; brought up to date)
+# Handover - 2026-12-19, delivery 82 (written at 66; brought up to date)
 
 For a session starting cold. Read README.md, CLAUDE.md (its rules; its
 "Where things stand" and delivery log have every step's why), then
@@ -25,8 +25,9 @@ and what the last deliveries left to be seen. Written again at delivery 65
    (41) - TO SEE FIRST, by /setup.
    THEN THE FALLBACK (the owner 16:41): the network set on the panel itself -
    80 HAS TOUCH on both, with a test (/touch; 42), 81 A PHONE'S KEYBOARD in
-   it (43) - TO SEE; then 82: the networks' list, the password, the join. Its
-   limits: notes/wifi-network.md.
+   it (43), 82 THE NETWORKS' LIST AND THE JOIN (44) - TO SEE, /touch first. Its
+   limits: notes/wifi-network.md. THEN, as put to him 18:22 ("continue"): 83 a
+   home screen with a menu, 84 pairing on the panel, later its settings.
 4. THE SHIELD'S READER FROZE on Play of a streamed book (01:29) and Android
    closed it: the reader's fault (handoff-epubunum.md 9; in Epubunum's zip
    809 with all of that file - the owner 01:43: "I'll get a session to fix
@@ -40,6 +41,16 @@ and what the last deliveries left to be seen. Written again at delivery 65
    signal line and the panel's line have been seen.
 
 ## Where things stand, in one screen
+
+- THE LINK SITE: "probably a premium option" (the owner 2026-12-19 18:21). The
+  panel needs none of it: its tickets stay unmade; pairing is by the code on the
+  panel's screen (6a, since 60). The reader's side: handoff-epubunum.md 13, 14.
+- THE PANEL'S OWN UI IS STILL TO BE MADE, WITH PAIRING IN IT (the owner 18:22:
+  "picopanel has a UI to do yet and that will have pairing"). Touch, the keys and
+  the smooth letters for it are 80 and 81. Its pairing, both ways round: a reader's
+  6a code shown large, with Refuse; and the readers heard, one touched, the code IT
+  shows typed on digits - what /readers, /pair/N and /code do from a PC now, so it
+  works with today's reader. Who is paired, and ending it.
 
 - GITHUB'S HEAD WAS 69 (dac31e1, 2026-12-19 10:27, the owner's), looked at
   12:12: the same as 69 here, file for file. 70 and 71 go on top, in order; look again before starting.
@@ -95,8 +106,9 @@ and what the last deliveries left to be seen. Written again at delivery 65
 | 79 wifi-notes | Notes only: wifi-network.md, the limits. |
 | 80 touch | touch.c, touchtest.c, canvas.c (new), both screens, store.c, main.c: /touch (42). |
 | 81 keyboard | keys.c, font_roboto.h, tools/make_font.py (new), canvas.c, touchtest.c: the keyboard, a phone's (43). |
+| 82 wifi-on-panel | wifiui.c, aim.c (new), setup.c, portal.c, touchtest.c, store.c: the network chosen and typed on the panel (44). |
 
-68, 70, 77, 80 and 81 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
+68, 70, 77, 80, 81 and 82 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 
 ## To see on a board, in this order
 

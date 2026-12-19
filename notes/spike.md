@@ -3322,3 +3322,35 @@ after a while; slides; delete held; the second finger; presses above and beside
 the keys; 42's tests with the new lines. Its pictures looked at.
 
 NOT SEEN: a board, a finger. TO SEE: 42's list, with this.
+
+## 44. The WiFi set on the panel itself (delivery 82)
+
+THE FALLBACK (the owner 16:41), its limits in wifi-network.md. The setup's first
+code now says "Step 1: scan with a phone / or touch here to type it in" - when a
+touch chip answers; else as before. Touched:
+- THE RESTOUCH'S FIVE CROSSES FIRST, once (aim.c, which /touch uses too). A
+  calibration not proved is taken out of memory again: before, one given up
+  half way would have been kept with the next thing saved.
+- THE LIST: five a page, the strongest first; a lock, four bars, "saved", "open".
+  Back, Look again, Type a name (a hidden network).
+- A SAVED ONE, and an open one, is joined by the one touch. Else the password on
+  the keyboard, SHOWN; refused, it is there again to be mended.
+- The joining, the keeping and what follows are the phone's page's (join_chosen).
+  The hotspot goes on meanwhile: a phone that asks something has its way.
+- Three minutes untouched: the codes again.
+- Names: plain characters; "?" for others; "Name not shown here" when little else
+  is left. Nothing typed is printed, all is wiped at the end.
+
+NOT IN IT: the time zone (the one kept, else the UK's), a nick, WPA3 alone, the
+64 digits of a key.
+
+SEEN ON THE PC (setup.c, portal.c, store.c, touch.c, aim.c, wifiui.c, keys.c as they
+are, a made-up radio, finger and both screens): the crosses; a name touched, slid
+off; a password too short, refused, mended; a hidden network with signs in its
+password; a saved one and an open one by one touch; Back; the phone's page joining
+while the list was on; no touch chip. 40's, 41's and 43's tests again. Its
+pictures looked at.
+
+NOT SEEN: a board. TO SEE: /touch first (43). Then /setup, the code touched, the
+network chosen - a saved one needs no password; to try the keyboard, "Forget" it
+on the phone's page before, or choose another.

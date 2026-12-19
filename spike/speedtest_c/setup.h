@@ -14,6 +14,9 @@
    While no phone is there the known networks are still looked for - a router
    that was only restarting is joined without anyone's doing.
 
+   WITH NO PHONE (delivery 82): the screen touched while the codes are on it, the
+   network is chosen and its password typed there (wifiui.h).
+
    THE FACTORY RESET is on the page too (factory.h): a panel on no network has
    no other place to ask it.
 

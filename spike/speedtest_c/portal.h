@@ -115,6 +115,10 @@ void portal_scanned(void);
    name (STORE_SSID_LEN bytes). */
 bool portal_take_forget(char *ssid);
 
+/* The page waits for something portal_take_join, _forget or _reset gives:
+   whoever does something else is to let them be asked (delivery 82). */
+bool portal_asked(void);
+
 /* The page asked for the factory reset, and it could be done then: true,
    once (delivery 77). */
 bool portal_take_reset(void);

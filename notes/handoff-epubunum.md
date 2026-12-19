@@ -368,3 +368,66 @@ paired - not on the network" (ids from before its build 56).
   and the other is not, or the end of its id.
 - "pairing through your account" is said of a panel that takes no tickets, whose
   own answer says so: it never will. Better its other way: the code.
+
+## 13. A HOUSE WITH A PANEL ALONE CANNOT PAIR THE READER (2026-12-19 17:36)
+
+THE OWNER, after "forget everything" (0.0.820) and with every installation taken
+off the link site ON PURPOSE (17:38): "I removed everything on link so I could
+only pair with panel" - "Should be able to pair". He could not. It is the first
+thing the buyer of a panel will do.
+
+WHY, read in 5e1086a's uMain.pas: with nothing paired StartPairing goes to the
+link site's box alone. Not in an account: a code for a site the panel is not on.
+In an account: Close, nothing else. The 6-digit way (SITE_ROW_SIX, StartLink) is
+offered only when the site cannot be reached or its code has run out. Until
+StartLink the reader's link does not run, so a panel cannot ask it either
+(its /readers does not list it).
+
+WANTED, in this order:
+1. A BOOKMANAGER HEARD THAT TAKES NO TICKETS ("ticket" false in its /info) is
+   listed at once by its nick, whatever the link site says, and pairs by 6a, as
+   webOS and Vega do it: the reader asks (POST /pair), the code is on the PANEL'S
+   screen, typed on the reader (POST /pair/confirm). PicoPanel has it since 60.
+   No PC, no account, no internet.
+2. Until then: "Pair with a code instead" (SITE_ROW_SIX as it is) in the box
+   whenever a BookManager heard is refused or takes no tickets.
+The link site first is right where BookManagers are in an account; for a panel
+it is the wrong door.
+Small: the note names the last one refused only, and ends in two full stops.
+
+## 14. Pairing thought through again - a proposal (2026-12-19 18:18)
+
+THE OWNER, the pi5 paired at last: "that worked but was a bit weird ... reader
+needs changing and some thought". A PROPOSAL; its direction - the library shows
+the code, it is typed on the reader - had his "Yeah" (18:21), and: "people may not
+want to use link site anyway - probably a premium option".
+SO, IF IT IS ONE: all of this has to work with no account, and the reader asks the
+site nothing until "Sign in" is chosen (0.0.820 registered itself there as soon as
+the box was opened: its log, 17:31:43). fpcBookManager's panel shows "Link site -
+join" first while it is in no account: that goes to the end of its list too.
+
+WHAT WAS WEIRD: the method came before the library (a box about the link site,
+then which one); the boxes say what to do on another machine and offer Back; the
+code's direction depends on who began; with nothing paired and in an account
+there was no way on (13); old pairings cannot be taken away (12).
+
+ONE SCREEN, "Libraries": every BookManager heard and every one paired, by nick.
+| It is | Its row says | Chosen |
+|---|---|---|
+| paired, heard | its books | opens it |
+| heard, same account | "pairing..." | nothing to do: the ticket |
+| heard, anything else | "not paired" | pairs, below |
+| paired, not heard | "away" | Look again / Forget it |
+Under them: "Sign in to pair them all" (the link site) - an extra, never a gate.
+Nothing heard: what to look at (is it on; the same network).
+
+PAIRING IS ALWAYS THE SAME: choose the library on the reader, type there the code
+THE LIBRARY SHOWS (Link-protocol 6a, the reader asks). Shown by a PicoPanel and by
+fpcBookManager's panel on their screens, by BookManager in its window, by a server
+with no screen in its admin program - which the reader says. A ticket refused, or
+not taken, goes on to this by itself: no error first.
+6, the code shown by the reader, stays for who begins at the other end.
+
+TO BE CHECKED THERE: that each BookManager answers 6a and shows its code; one
+with the code turned off ("--code-pairing off") is to say so on its row; six
+digits by a TV's remote, as webOS has it.

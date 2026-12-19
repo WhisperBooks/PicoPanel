@@ -90,6 +90,8 @@ the time zone; the strongest seen is joined. When none can be - or at
 joins it; the page that opens on the phone takes the network and its
 password. `wifi.cmake`'s network is still built in, the last to be tried.
 Switched off and on, a panel in the setup tries its networks first again.
+With no phone (since delivery 82, notes/spike.md 44): touch the code on the
+panel, choose the network, type its password on the panel's own keyboard.
 `/factory-reset` (since delivery 77, notes/spike.md 40) puts a code on the
 panel's screen, and `/factory-reset/NNNN` with it makes the panel a new one:
 its networks, time zone, id, name, nick and pairings erased, the books kept,

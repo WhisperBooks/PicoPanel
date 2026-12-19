@@ -18,6 +18,9 @@
 #include "portal.h"
 #include "screen.h"
 #include "store.h"
+#include "aim.h"
+#include "touch.h"
+#include "wifiui.h"
 
 /* How long one try to join may take, in ms. */
 #define JOIN_TRY_MS 20000u
@@ -88,6 +91,11 @@ typedef enum {
     SHOWN_BUSY
 } shown_t;
 
+/* How long step waits for something to come, in ms: shorter while the screen is
+   touched - a finger is quick. */
+static uint32_t step_ms = 20;
+/* The touch chip answers: the codes' screen says so. */
+static bool touchable;
 /* What the scans see. */
 static portal_nets_t nets;
 /* The last look around was a whole one (SWEEPS). */
@@ -136,7 +144,7 @@ static void step(void) {
     setup_tick();
     cyw43_arch_poll();
     portal_poll();
-    cyw43_arch_wait_for_work_until(make_timeout_time_ms(20));
+    cyw43_arch_wait_for_work_until(make_timeout_time_ms(step_ms));
 }
 
 /* The same for ms milliseconds. */
@@ -378,7 +386,10 @@ static void __attribute__((noinline)) show_join(void) {
     snprintf(text, sizeof text, "WIFI:T:WPA;S:%s;P:%s;;", hot_name, hot_pass);
     snprintf(l2, sizeof l2, "or join %.23s", hot_name);
     snprintf(l3, sizeof l3, "password %s", hot_pass);
-    show_code(text, "Step 1 of 2: scan this with", "a phone or tablet to join it", l2, l3);
+    if (touchable)
+        show_code(text, "Step 1: scan with a phone", "or touch here to type it in", l2, l3);
+    else
+        show_code(text, "Step 1 of 2: scan this with", "a phone or tablet to join it", l2, l3);
 }
 
 /* Shows the page's code - A STEP OF ITS OWN since delivery 72: an iPad or
@@ -469,6 +480,55 @@ static bool __attribute__((noinline)) join_chosen(const portal_join_t *j, const 
     return true;
 }
 
+/* The network chosen and typed on the panel itself (wifiui.h), the hotspot going
+   on: true when it is joined. Ends too when the page wants something done. */
+static bool __attribute__((noinline)) own_screen(const char **why) {
+    static portal_join_t own;            /* core 0's stack is 4 KB */
+    bool joined = false;
+    step_ms = 4;
+    if (touch_blind()) {                 /* the ResTouch's foils, the first time */
+        aim_t aimed = AIM_GOING;
+        aim_start();
+        while (aimed == AIM_GOING && !portal_asked()) {
+            step();
+            aimed = aim_step();
+        }
+        if (aimed == AIM_GOING)
+            aim_stop();
+        if (aimed != AIM_DONE) {
+            step_ms = 20;
+            return false;
+        }
+    }
+    printf("setup: on the panel's own screen\n");
+    wifiui_open(&nets);
+    wifiui_t want = WIFIUI_GOING;
+    while (!joined && want != WIFIUI_CLOSED && !portal_asked()) {
+        step();
+        if (portal_wants_scan()) {       /* the page's: both have what is seen */
+            scan(SWEEPS_HOTSPOT, false);
+            portal_scanned();
+            wifiui_nets(&nets);
+        }
+        want = wifiui_step(&own);
+        if (want == WIFIUI_SCAN) {
+            scan(SWEEPS_HOTSPOT, false);
+            wifiui_nets(&nets);
+        } else if (want == WIFIUI_JOIN) {
+            portal_say(PORTAL_JOINING, "");
+            joined = join_chosen(&own, why);
+            memset(&own, 0, sizeof own);
+            if (!joined) {
+                codes_shown = true;      /* the password again: no picture of it */
+                wifiui_failed(*why);
+            }
+        }
+    }
+    wifiui_close();
+    step_ms = 20;
+    return joined;
+}
+
 /* The hotspot, its page and its codes, until a network is joined. asked: by
    /setup. False when it could not be made, or after ASKED_PATIENCE_MS with no
    phone on it: the known networks are then to be tried. */
@@ -496,6 +556,8 @@ static bool hotspot(bool asked, const char **why) {
     shown_t shown = SHOWN_NONE;
     uint32_t began = portal_now_ms(), looked = began, counted = began, seen = began;
     bool here = false;                   /* a phone is on it */
+    bool let_go = true;                  /* the screen is not touched since it was shown */
+    touchable = touch_start();
     unsigned phones = 0;                 /* addresses given when none was */
     while (up && !joined) {
         step();
@@ -528,6 +590,20 @@ static bool hotspot(bool asked, const char **why) {
                 show_android(NULL);
             else
                 show_page(NULL);
+        }
+        if (touchable) {
+            int x, y;
+            touch_poll();
+            bool down = touch_raw(&x, &y);
+            if (down && let_go) {
+                joined = own_screen(why);
+                shown = SHOWN_NONE;
+                looked = portal_now_ms();
+                began = looked;          /* after /setup: the setup is still wanted */
+            }
+            let_go = !down && !joined;
+            if (joined)
+                break;
         }
         char gone[STORE_SSID_LEN];
         if (portal_take_forget(gone) && store_forget(gone)) {

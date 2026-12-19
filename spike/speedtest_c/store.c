@@ -229,6 +229,11 @@ void store_set_touch(const int32_t map[STORE_TOUCH]) {
     kept.touch.sum = touch_sum();
 }
 
+/* Takes it out (store.h). */
+void store_no_touch(void) {
+    memset(&kept.touch, 0, sizeof kept.touch);
+}
+
 /* ---- the networks and the zone -------------------------------------------- */
 
 /* How many are kept (store.h): they stand without gaps. */

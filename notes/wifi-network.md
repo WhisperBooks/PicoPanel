@@ -19,7 +19,7 @@ tried it.
 | WPA2 and WPA3 together | joined, as WPA2 | NOT SEEN |
 | WPA and WPA2 together | joined, as WPA2, if it takes AES | NOT SEEN |
 | Open, no password | joined | CODE; NOT SEEN on a board |
-| WPA3 only | NO | asked as WPA2 only; the radio's driver has WPA3: to be added |
+| WPA3 only | NO | asked as WPA2 only; the radio's driver has WPA3: to be added, with such a network to try it on |
 | WPA (the first, TKIP) only | NO | the driver has it; old and weak: not planned |
 | WEP | NO | not in the driver; not planned |
 | Enterprise: a user name too (work, university) | NO | not in the driver |
@@ -39,8 +39,8 @@ tried it.
 | | Today, on the phone's page | On the panel, to come |
 |---|---|---|
 | 8 - 63 plain characters | yes | yes |
-| A blank in it, at its ends too | yes, kept as typed | yes, the blank shown as a mark |
-| 64 hex digits (the key itself) | NO: 63 at most | yes; the page too |
+| A blank in it, at its ends too | yes, kept as typed | yes: the cursor shows where it ends |
+| 64 hex digits (the key itself) | NO: 63 at most | NO: the place it is kept in has room for 63 |
 | Anything else - a pound sign, e-acute, Russian, Chinese | NO, refused | NO |
 
 - PLAIN CHARACTERS are those of codes 32 - 126: A - Z, a - z, 0 - 9, the blank
@@ -61,7 +61,7 @@ some 10 Chinese characters, 16 Russian, 32 English.
 | | The phone's page | On the panel, to come |
 |---|---|---|
 | A name picked from the list | any | any: touched, not typed |
-| ... as it is SHOWN | any | English now; accented Latin, Greek and Russian with a larger font; the rest "Name not shown", with its signal |
+| ... as it is SHOWN | any | English, "?" for other letters ("Caf?"); "Name not shown here" when little is left. Accented Latin, Greek and Russian with a larger font, later |
 | A hidden network, its name typed | any | plain characters only |
 
 - A HIDDEN NETWORK WITH ANOTHER NAME cannot be set on the panel: the phone's
@@ -102,7 +102,7 @@ some 10 Chinese characters, 16 Russian, 32 English.
 | Way | Needs | State |
 |---|---|---|
 | The phone's page (hotspot, QR code) | a phone, tablet or computer with WiFi | made (68); Android's step mended in 78, not seen yet |
-| On the panel: touch the network, type the password | nothing else | to come: touch first, then the keyboard |
+| On the panel: touch the network, type the password | nothing else | made in 82 (spike.md 44), not seen on a board |
 | `wifi.txt` on the card | a computer with a card reader | offered, not decided |
 | `wifi.cmake` | a build | made; for development |
 
