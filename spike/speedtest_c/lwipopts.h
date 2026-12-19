@@ -86,6 +86,20 @@
 #define TCP_MSS                     1460
 /* The receive window. */
 #define TCP_WND                     (8 * TCP_MSS)
+/* TCP'S CLOCK IS OURS, SO IT CAN BE CHANGED WHILE THE BOARD RUNS (delivery
+   64, the owner 2026-12-18 23:15: a test that needs other firmware needs
+   the panel moved, and is no test). lwIP counts its waits in steps
+   (TCP_SLOW_INTERVAL; tcp.c only divides by it, so a variable will do):
+   main.c's tcp_step_ms, set by /resend/N, 100 at the start (delivery 63;
+   lwIP's own is 500). What was neither acknowledged nor shown missing by a
+   later packet is sent again after three steps at least, doubled each time
+   for the same data (notes/spike.md 30). */
+extern unsigned int tcp_step_ms;
+/* A step, in ms: main.c's tcp_clock calls tcp_tmr twice in each. */
+#define TCP_SLOW_INTERVAL           ((u32_t)tcp_step_ms)
+/* lwIP's own timer calls tcp_tmr too, at a time fixed when it is compiled
+   (a table in its timeouts.c): put out of the way, once an hour. */
+#define TCP_TMR_INTERVAL            3600000
 /* The send buffer: 16 segments in flight before an ACK is needed. */
 #define TCP_SND_BUF                 (16 * TCP_MSS)
 /* Segments the send buffer may be split into. */
@@ -102,8 +116,8 @@
 void speedtest_time_set(unsigned long secs, unsigned long us);
 /* lwIP's SNTP hands the time it got to main.c. */
 #define SNTP_SET_SYSTEM_TIME_US(secs, us) speedtest_time_set((secs), (us))
-/* lwIP's timers: its own and one for SNTP. */
-#define MEMP_NUM_SYS_TIMEOUT        (LWIP_NUM_SYS_TIMEOUT_INTERNAL + 1)
+/* lwIP's timers: its own, one for SNTP and one for TCP's clock (main.c). */
+#define MEMP_NUM_SYS_TIMEOUT        (LWIP_NUM_SYS_TIMEOUT_INTERNAL + 2)
 
 /* Statistics: only TCP's and the heap's (delivery 25 - their out-of-
    memory counts colour the speed graph); the rest off. */

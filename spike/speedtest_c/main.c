@@ -40,6 +40,9 @@
    /readers lists the readers heard, /pair/N asks reader N for a code,
    /code/NNNNNN sends the code it shows.
 
+   HOW SOON LOST DATA IS SENT AGAIN (delivery 64): /resend says TCP's step,
+   /resend/N sets it to N ms until a restart - notes/spike.md 31.
+
    On Windows, in PowerShell (curl.exe, not curl):
      curl.exe -o NUL -w "%{speed_download} B/s`n" http://IP:8000/64/draw */
 
@@ -61,6 +64,8 @@
 #include "lwip/netif.h"
 #include "lwip/ip4_addr.h"
 #include "lwip/stats.h"
+#include "lwip/timeouts.h"
+#include "lwip/priv/tcp_priv.h"
 #include "lwip/apps/sntp.h"
 
 #include "version.h"
@@ -193,12 +198,63 @@ typedef struct {
     /* Which connection this is: on_accept's count (delivery 51 - a
        pairing step's answer goes only to the connection that asked). */
     uint32_t serial;
+    /* WHERE A TIMING'S TIME WENT (delivery 64), for its "waits:" line.
+       When bytes were last acknowledged, in ms (0: the timing not begun). */
+    uint32_t acked_ms;
+    /* Times nothing was acknowledged for SILENT_MS or more. */
+    uint32_t silences;
+    /* Those times together, in ms. */
+    uint32_t silent_ms;
+    /* The longest of them, in ms. */
+    uint32_t silent_max_ms;
+    /* Resends at once: a later packet had shown the loss. */
+    uint32_t resent_quick;
+    /* Resends after waiting for TCP's clock. */
+    uint32_t resent_waited;
+    /* lwIP was mending a loss at once when last looked at (TF_INFR). */
+    bool was_quick;
 } conn_t;
 
 /* The connection: one at a time; a second is refused. */
 static conn_t conn;
 /* Connections taken so far (conn.serial). */
 static uint32_t conn_count;
+
+/* TCP'S CLOCK (delivery 64): lwIP counts its waits in steps of this many
+   ms (lwipopts.h's TCP_SLOW_INTERVAL), changed by /resend/N until the next
+   restart - so two values are compared with the panel never touched. */
+#define TCP_STEP_MS 100u
+/* The least /resend/N may set, in ms. */
+#define TCP_STEP_MIN_MS 20u
+/* The most, in ms. */
+#define TCP_STEP_MAX_MS 1000u
+/* The step now, in ms - always even (lwipopts.h declares it). */
+unsigned int tcp_step_ms = TCP_STEP_MS;
+/* Nothing acknowledged for this long in a timing counts as silence, in
+   ms: some twenty pings. */
+#define SILENT_MS 100u
+
+/* lwIP: half a step has passed - TCP's timers run (its tcp_tmr does the
+   slow ones at every second call), and the next half is asked for. A
+   resend the timing waited for can only begin in here: counted. */
+static void tcp_clock(void *arg) {
+    (void)arg;
+    const struct tcp_pcb *pcb = conn.pcb;
+    u8_t before = pcb ? pcb->nrtx : 0;
+    tcp_tmr();
+    if (conn.pcb && conn.pcb == pcb && pcb->nrtx > before)   /* on_err takes a dead one away */
+        conn.resent_waited++;
+    sys_timeout(tcp_step_ms / 2u, tcp_clock, NULL);
+}
+
+/* Looked at each time round the main loop: lwIP began to mend a loss at
+   once (one begun and over within a round is not seen). */
+static void watch_quick(void) {
+    bool quick = conn.pcb && (conn.pcb->flags & TF_INFR) != 0;
+    if (quick && !conn.was_quick)
+        conn.resent_quick++;
+    conn.was_quick = quick;
+}
 
 /* The screen is running (the Presto's started at power-on). */
 static bool screen_on;
@@ -1204,6 +1260,31 @@ static err_t answer_reset(void) {
     return answer_text("200 OK", "restarting in 0.3 s - the log is kept (/log)");
 }
 
+/* /resend says TCP's step; /resend/N sets it to N ms, until a restart
+   (delivery 64). Not under a book: its waits are counted in steps. */
+static err_t __attribute__((noinline)) answer_resend(void) {
+    const char *r = conn.req + 11;       /* after "GET /resend" */
+    char text[160];
+    if (*r == '/') {
+        char *end;
+        unsigned long n = strtoul(r + 1, &end, 10);
+        if (end == r + 1 || !strchr(" ?\r\n", *end) || n < TCP_STEP_MIN_MS || n > TCP_STEP_MAX_MS || n % 2u) {
+            snprintf(text, sizeof text, "/resend/N: N in ms, even, %u to %u", TCP_STEP_MIN_MS, TCP_STEP_MAX_MS);
+            return refuse(text);
+        }
+#if CARD
+        if (card_stream_busy())
+            return refuse("a book is being sent, or the card filled - try again after");
+#endif
+        if (n != tcp_step_ms)
+            printf("resend: steps of %lu ms (were %u)\n", n, tcp_step_ms);
+        tcp_step_ms = (unsigned int)n;
+    }
+    snprintf(text, sizeof text, "what is lost is sent again in steps of %u ms%s - /resend/N sets it, until a restart",
+             tcp_step_ms, tcp_step_ms == TCP_STEP_MS ? " (as at the start)" : "");
+    return answer_text("200 OK", text);
+}
+
 /* Starts /log: the ring's last bytes from the start of a whole line (the
    oldest, cut by the ring, left out); the main loop's pump sends them. */
 static err_t __attribute__((noinline)) answer_log(void) {
@@ -1713,6 +1794,8 @@ static err_t start_answer(void) {
         return answer_log();
     if (strncmp(conn.req, "GET /reset", 10) == 0 && strchr(" ?\r\n", conn.req[10]))
         return answer_reset();
+    if (strncmp(conn.req, "GET /resend", 11) == 0 && strchr(" /?\r\n", conn.req[11]))
+        return answer_resend();
     if (strncmp(conn.req, "GET /grab", 9) == 0 && strchr(" ?\r\n", conn.req[9])) {
 #if SCREEN
         if (!screen_on)
@@ -1804,6 +1887,7 @@ static err_t start_answer(void) {
     conn.fed0 = screen_frames_fed();
 #endif
     conn.t0 = get_absolute_time();
+    conn.acked_ms = to_ms_since_boot(conn.t0);
     if (tcp_write(conn.pcb, header, (u16_t)len, TCP_WRITE_FLAG_COPY) != ERR_OK) {
         printf("the header could not be sent\n");
         return end_conn();
@@ -1841,6 +1925,9 @@ static void __attribute__((noinline)) report(void) {
            (unsigned long)(conn.total >> 20), conn.source == SRC_CARD ? " from the card" : "",
            secs, rate, rate * 8, rssi, screen_text,
            conn.gentle ? " - held gentle beside a book, not the WiFi's own speed" : "");
+    printf("waits: steps of %u ms; silent %lu times, %.1f s, the longest %.2f s; resent %lu at once, %lu after "
+           "waiting\n", tcp_step_ms, (unsigned long)conn.silences, (double)conn.silent_ms / 1e3,
+           (double)conn.silent_max_ms / 1e3, (unsigned long)conn.resent_quick, (unsigned long)conn.resent_waited);
 #if CARD
     if (conn.source == SRC_CARD)
         stream_waits();
@@ -1854,6 +1941,16 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
     (void)pcb;
     conn.acked += len;
     conn.moved_ms = to_ms_since_boot(get_absolute_time());
+    if (conn.acked_ms != 0) {            /* a timing: how long since the last */
+        uint32_t quiet = conn.moved_ms - conn.acked_ms;
+        conn.acked_ms = conn.moved_ms;
+        if (quiet >= SILENT_MS) {
+            conn.silences++;
+            conn.silent_ms += quiet;
+            if (quiet > conn.silent_max_ms)
+                conn.silent_max_ms = quiet;
+        }
+    }
 #if CARD
     if (conn.stream_mine)                /* the card's buffers the reader has */
         card_stream_acked(conn.acked > conn.header_len ? conn.acked - conn.header_len : 0);
@@ -2178,6 +2275,9 @@ int main(void) {
         printf("the WiFi chip did not start - restarting in %u s\n", WATCH_MS / 1000u);
         start_failed();
     }
+    cyw43_arch_lwip_begin();
+    sys_timeout(tcp_step_ms / 2u, tcp_clock, NULL);   /* TCP's clock (delivery 64) */
+    cyw43_arch_lwip_end();
     cyw43_arch_enable_sta_mode();
     join_wifi(false);                    /* until it is joined (2.4 GHz only) */
     time_start();                        /* the time by NTP (delivery 30) */
@@ -2221,6 +2321,7 @@ int main(void) {
         watch_feed();
         core0_at = CORE0_AT_LWIP;
         cyw43_arch_poll();
+        watch_quick();
 #if SCREEN
         core0_at = CORE0_AT_CLOCK;
         /* the clock on the screen's top line kept to the minute while

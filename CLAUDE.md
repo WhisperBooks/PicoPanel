@@ -97,6 +97,13 @@ the product exists yet.
   own result, with its place and rssi, two or three rounds - and it is
   the HARDER TEST of the firmware (resends, slow acknowledgements, the
   30 s give-up, lwIP short of memory).
+  TWO SETTINGS ARE COMPARED ON A PANEL THAT IS NOT TOUCHED (the owner
+  2026-12-18 23:15, of 62 against 63): "To change firmware you have to
+  physically move the device and load new firmware then put it back. It
+  will therefore never be exactly the same physical test conditions." So:
+  an endpoint that changes the setting while the board runs, short runs of
+  each in turn with the order turned round each round, the rssi beside each
+  (spike.md 31 has the script).
 - THE BOARDS (2026-12-15 18:28): the Presto; a Pico Plus 2 W getting
   headers, then ON THE RESTOUCH (the Presto's twin but for the screen); a
   Pico 2 WH from 12-16 (the cheaper board); a Pico Plus 2 WITHOUT WiFi
@@ -356,6 +363,14 @@ a few metres and a fan moved took the Presto from 0.13 to 0.96 MB/s, and
 nothing on the screen could show where was good. Unseen on a board.
 2026-12-18 (delivery 62): /slice - A READER'S PLAYER PLAYS FROM THE PANEL,
 three at a time, beside a book (spike.md 29). Unseen on a board.
+2026-12-18 (delivery 63): LOST PACKETS SENT AGAIN SOONER - lwIP's steps 100
+ms, not 500: some twice the speed in a lossy room ON THE PC (spike.md 30);
+on the owner's desk a tenth at most, not proved.
+2026-12-18 (delivery 64): /resend/N - that step changed while the board runs,
+so two are compared with the panel not touched; each timing says how long
+nothing got through (spike.md 31). SEEN 23:35 - 23:45, the Presto in the
+bedroom's best place: at 100 ms half the silence of 500, the longest gap
+0.5 s for 1.5; 5% more speed, which luck could give. The bad place: to do.
 
 NEXT (the owner set himself a reminder for noon 2026-12-17):
 1. DONE 2026-12-17 09:28 - 10:10 (delivery 34): 32, 11, 32 by the
@@ -405,9 +420,10 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
    a progress indicator for format - a bar filling up type thing". If it holds, the send window
    (TCP_SND_BUF, 23 KB) can grow towards the card's 128 KB ring.
    After a loop: /1/still, then /grab (spike.md 14).
-3. Then, offered and waiting: the WiFi set by QR code at the first start,
+3. THE NEXT THING TO BE MADE (the owner 2026-12-18 23:53), with
+   /factory-reset (23:55): the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13 - delivery 63); the signal meter (bars by
+   phone (notes/spike.md 13, its plan - delivery 67); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -1711,4 +1727,59 @@ README.md, CLAUDE.md, version.h (62).
   (FatFs walks its clusters from the start); whether lwIP's 48 KB is
   enough for three sounds and a book at once (nomem in /log's "seen").
 
-Last number used: 62
+Delivery 63 (on top of 62): WHAT IS LOST SENT AGAIN SOONER. No
+CMakeLists.txt - no Switch Board. Files: spike/speedtest_c/lwipopts.h, link.c
+(a comment); notes/spike.md (13: the WiFi setup renumbered 64; 26: 4a and 4b;
+30 new), notes/handover.md, CLAUDE.md, version.h (63).
+- WHY (the owner's logs of 2026-12-18 16:09 and 16:28): one book to the
+  SHIELD from the ResTouch 0.37 MB/s with 2326 resends, to MONSTER from the
+  Presto 0.79 with 593, both readers on cable.
+- NOW: TCP_TMR_INTERVAL 50 (lwIP's is 250).
+- SEEN HERE: the three firmwares built (gcc 13.2), -Wall -Wextra, no
+  warnings. On the PC the SDK's lwIP itself with our lwipopts.h, in a
+  simulated room fitted to those two books: spike.md 30.
+- NOT SEEN: a board - whether the bedroom loses as the made-up room does.
+
+Delivery 64 (on top of 63): /resend/N - THE RESEND STEP CHANGED WHILE IT
+RUNS; WHERE A TIMING'S TIME WENT. No CMakeLists.txt - no Switch Board. Files:
+spike/speedtest_c/main.c, lwipopts.h, link.c (a comment); notes/spike.md (13:
+the WiFi setup renumbered 65; 26: 4c; 30: tried on a desk; 31 new),
+notes/handover.md, README.md, CLAUDE.md, version.h (64).
+- WHY (the owner 2026-12-18 23:15): a test of two firmwares "is fatally
+  flawed" - the panel is moved to load each; "an endpoint that altered the
+  value for TCP_TMR_INTERVAL" would do it.
+- NOW: lwipopts.h - TCP_SLOW_INTERVAL is main.c's tcp_step_ms (100 at each
+  start, as 63); lwIP's own TCP timer out of the way, tcp_clock calls
+  tcp_tmr; one more lwIP timeout. /resend, /resend/N. A "waits:" line after
+  each /N timing: silences of 100 ms or more, resends at once and waited for.
+- SEEN HERE: the three firmwares built (gcc 13.2), -Wall -Wextra, no
+  warnings; 56 bytes more SRAM on the Pico 2 W. The new code cut out of
+  main.c and run on the PC with the SDK's lwIP: spike.md 31.
+- NOT SEEN: a board.
+
+Delivery 65 (on top of 64): THE HANDOVER WRITTEN AGAIN. Notes only (no
+CMakeLists.txt - no Switch Board). Files: notes/handover.md (whole),
+notes/spike.md (13: the WiFi setup renumbered 66; 31: the script, the
+owner's run), CLAUDE.md (MEASURING's rule; 64 seen), version.h (65).
+- WHY (the owner 2026-12-18 23:48): "Lets do a session handover".
+- NOW: what is going on (the ResTouch's fill) first; the day in one screen;
+  the boards and which card is in which; how he works, with this session's
+  faults; what was offered and not answered.
+- SEEN HERE: the three firmwares built, -Wall -Wextra, no warnings (the
+  code as 64's; version.h only). GitHub's head looked at: 62.
+- NOT KNOWN, and said so in it: whether the fill goes well; the id on the
+  card being filled.
+
+Delivery 66 (on top of 65): THE NEXT THING PLANNED - THE WIFI SET FROM A
+PHONE, AND /factory-reset. Notes only (no CMakeLists.txt - no Switch Board).
+Files: notes/spike.md (13: the plan; renumbered 67), notes/handover.md,
+CLAUDE.md, version.h (66).
+- WHY (the owner 2026-12-18 23:53 - 23:57): "Actually Caprtive portal phone
+  setup seems like a good next step"; "There should also be a factory-reset
+  endpoint that resets everything".
+- SEEN HERE: the three firmwares built, -Wall -Wextra, no warnings (the code
+  as 64's; version.h only).
+- NOT CHECKED, and listed in the plan: how the chip, the phones and the
+  flash behave. Two of its lines are assumed, not his answer.
+
+Last number used: 66

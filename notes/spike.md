@@ -936,7 +936,7 @@ panel/uPanelQr.pas written again in C; the network kept on the card
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 63 (19 went to the
+POSIX rule for clock.c (15). Proposed as delivery 67 (19 went to the
 sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips, 49 to the memory test gentle beside a book, 50 to the code review's handover, 51 to the review and its fixes, 52 to 51's first start, 53 to the hand-off of a download that keeps nothing, 54 to 51's first book, 55 to the pairings lost at the empty-file test, 56 to the panels' names and 503 with no card, 57 to the undated files, 58 to the handover written anew
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
@@ -962,6 +962,68 @@ time at friends". So, assumed until he says otherwise:
 - SETUP ON DEMAND too: a touch on the splash (both screens have touch)
   - for a new network where a known one is also in reach.
 - Forgetting a network: from the portal's page.
+
+THE NEXT THING TO BE MADE (the owner 2026-12-18 23:53: "Actually Caprtive
+portal phone setup seems like a good next step"; 23:55: "There should also
+be a factory-reset endpoint that resets everything"; 23:57, what he can test
+with: "iPad tablet and Google Pixel 10a phone (plus Mac, Windows, SteamOS,
+Linux etc)"). The plan put to him then. ASKED, NOT ANSWERED, SO ASSUMED -
+the first two lines:
+- THE NETWORKS IN THE BOARD'S FLASH, not on the card: there with no card in,
+  not lost by a format, the house's password not on a card anyone can take
+  out. The price: a card moved to another panel does not bring its WiFi.
+- A FACTORY RESET KEEPS THE BOOKS (/format is there for the card).
+- WHEN: no network known, or none of the known ones joined; /setup on port
+  8000 at any time (the tests need no lost network). By touch later - no
+  touch is read on either panel yet.
+- WHILE IT IS BEING MADE the network built in by wifi.cmake stays, as the
+  last to be tried: a fault in the setup must not lock him out.
+- THE HOTSPOT'S PASSWORD is made at random and is on the panel's screen
+  alone (its QR code and, for a computer, in letters): a secret as a pairing
+  code is - never logged, /grab refused meanwhile (code_on_screen). The
+  house's WiFi password: never logged, never sent back by the page, nor
+  shown by any endpoint.
+- THE PAGE: the networks seen, strongest first, one typed by name (hidden),
+  its password; the known ones, each to be forgotten; the panel's nick; the
+  time zone, from the browser; the factory reset.
+- WHAT HAPPENED IS SAID ON THE PANEL'S SCREEN, not only on the page: the
+  chip has one radio, so joining the house's network may move the hotspot to
+  that network's channel and the phone off it (to be seen).
+- THE PRESTO FIRST; the Pico 2 W's 14 KB of C heap are what may not do.
+
+/factory-reset: a code on the panel's screen, /factory-reset/NNNN with it
+does it - as /format, and for its reason (port 8000 has no password). GONE:
+the networks and the time zone in flash; on the card the settings file (id,
+name, nick, pairings) and the catalogue (made again). KEPT: the books, the
+firmware. The readers are told goodbye, the board restarts and is in the
+setup as a new one is. Three things in it:
+- The built-in network would be joined at once and the setup never seen:
+  after a reset the setup comes first, the built-in one only when nobody
+  has finished it in some minutes.
+- NO CARD IN, NO RESET (409): the id and pairings are on it and would come
+  back with it.
+- A panel on no network has no endpoint to call: the same on the setup page.
+A reader will list the old panel as away until it is taken off there (by
+its design as read, not seen). ASK BEFORE THE FIRST REAL TRY: it erases the
+pairings - the test written whole first (CLAUDE.md).
+
+TO LOOK UP, NOT GUESSED AT (nothing below was checked this night but that
+the SDK 2.3.1 has cyw43_arch_enable_ap_mode and cyw43_wifi_scan, and its
+lwIP no DHCP server):
+- pico-examples' access point example: its DHCP and DNS servers, and the
+  licence in each file before it is copied in.
+- Whether the CYW43 is a hotspot and joined at once in this driver, and what
+  the hotspot's channel does then.
+- What each device asks to find out whether it is behind a portal, and what
+  answer opens the page: iPadOS and macOS, Android, Windows, NetworkManager
+  (Linux, SteamOS). Android's "private DNS".
+- Writing flash while core 1 feeds the Presto's screen (the SDK's
+  flash_safe_execute), and which sector is free: the end of it, past the
+  program, and whether a .uf2 leaves it be.
+- The QR code's size: the string is some 60 bytes, so some 33 modules a
+  side; with its white edge that is 5 pixels a module on the Presto's 240.
+- The zone: a browser gives a name ("Europe/London"); clock.c takes a POSIX
+  rule. A table, or the rule worked out by the page.
 
 
 ## 14. /grab and /log - debugging from the PC (delivery 22, the owner 2026-12-16 20:54)
@@ -2355,6 +2417,37 @@ restart.
   Whether the mirror was behind them in A - C: asked, not answered. FOR
   THE PRODUCT'S INSTRUCTIONS: away from mirrors and big metal things, not
   beside other electronics; a few centimetres can be worth 8 dB.
+- THE BOOK (Order of the Phoenix, 836614532 bytes), both readers on CABLE:
+  the panel's hop to the router is the only WiFi in it.
+  4a, THE SHIELD FROM THE RESTOUCH ALONE, 15:31:00 - 16:08:54: 2273.5 s =
+  0.37 MB/s (the same book, board and reader the night before by the
+  router: 1.22). RESENT 2326 (92 then), shut 0, nomem 0; a resend in 142
+  of its 143 columns; the ring empty 0.1 s, full 1883.9 s: the card never
+  waited for. THE AIR LOSES PACKETS all the time, about one spell a second
+  - every 360 KB. The SHIELD's screen saver came on at 16:08: the download
+  went on.
+  4b, MONSTER FROM THE PRESTO ALONE, 16:09:53 - 16:27:33: 1060.0 s = 0.79
+  MB/s, RESENT 593, shut 0, nomem 0, the ring empty 0.0 s; its few columns
+  with no resend 1.07 - 1.20.
+  WHAT A RESEND COSTS, from the two together: 1733 more resends, 1213 s
+  more - some 0.7 S EACH, and 1.3 MB/s with none. (Two panels, two
+  places: a reckoning, not a proof. It gives the router's STILL book of
+  2026-12-17, 92 resends, 1.18 - it was 1.22; but its DRAW book, 465, 0.86
+  where it was 1.21, so a resend is not always that dear.) lwIP's timer
+  steps are half a second (TCP_TMR_INTERVAL 250, twice that), each wait
+  for the same data doubled. At 0.2 s each 4a would have been 0.75 MB/s.
+  A finer TCP_TMR_INTERVAL: tried on the PC, delivery 63 (30).
+  4c, BOTH AT ONCE, the same book: the Presto's, 16:29:10 - 16:52:16:
+  1386.0 s = 0.60 MB/s where it was 0.79 alone - a quarter less; RESENT
+  898 (593 alone), shut 0, nomem 0, the ring empty 0.0 s. Its last four
+  minutes ran at 0.76, the rest at 0.57; why is not known. The ResTouch's,
+  16:28:58 - 16:55:16, stopped on the SHIELD by the owner after 254264840
+  bytes: 1578 s = 0.16 MB/s where it was 0.37 alone; RESENT 1603 (one a
+  second, as in 4a), shut 0, nomem 0, the ring empty 0.0 s, rssi -65 at its
+  end. NOT (ONLY) THE SHARING: in the three minutes it had alone after the
+  Presto's end it ran at 0.14, no faster (0.13 - 0.20 all through). So its
+  place had got worse since 4a, and what two at once cost each other is not
+  known from this run - the Presto's quarter may be the room's as well.
 - 56 SEEN ON A BOARD: a reader asking /books with the cards out (11:58) had
   503 from both panels, said once in each /log, and no book was sent again
   after. THE CARD SWAP: each panel took the other card's name, id,
@@ -2453,3 +2546,136 @@ reader shows a book and is silent.
   till the first sound, and after a seek near the end of a big book; paused
   five minutes, then on; two readers playing and a third downloading -
   no break in the sound, "nomem" in the book's line of /log.
+
+## 30. What is lost sent again sooner (delivery 63)
+
+4a and 4b (26): the card, the readers and lwIP's memory were never waited
+for; the bedroom's air lost something about once a second, and each time
+cost some 0.7 s. WHY SO DEAR: lwIP counts its resend time in steps of 500
+ms and never waits less than three of them (its spread, sv, does not fall
+below 3 - tcp_in.c). A loss that later packets show is mended at once; one
+that takes the rest of the window with it waits 1 - 1.5 s, then twice that.
+
+TRIED ON THE PC: the SDK's own lwIP (2.3.1's) with our lwipopts.h, in
+simulated time, sending 100 MB to a made-up reader (an acknowledgement each
+second packet or 40 ms, at once when one is missing) over a made-up radio.
+Short spells in which everything is lost, 2.4 and 0.8 a second, gave
+today's two books back with the steps as they were (0.41 and 0.34 for the
+0.37, 0.78 for the 0.79), so these rooms were used. MB/s (% of the data
+sent twice), the mean of three runs; the heads are the steps:
+
+      | Room                         | 500 ms (was) | 250 ms     | 100 (63)   | 50 ms      |
+      |------------------------------|--------------|------------|------------|------------|
+      | the ResTouch's of 4a         | 0.41 (1.6)   | 0.64 (1.5) | 0.86 (1.7) | 1.07 (1.6) |
+      | the same, another fit        | 0.34 (2.1)   | 0.55 (1.9) | 0.85 (1.9) | 1.00 (2.0) |
+      | the Presto's of 4b           | 0.78 (0.7)   | 0.96 (0.8) | 1.27 (0.5) | 1.33 (0.7) |
+      | worse, as set B              | 0.16 (3.7)   | 0.29 (3.7) | 0.48 (3.9) | 0.67 (3.8) |
+      | by the router                | 1.51 (0.1)   | 1.60 (0.0) | 1.63 (0.0) | 1.64 (0.1) |
+      | no loss                      | 1.57         | 1.57       | 1.57       | 1.57       |
+      | late, not lost: 100 ms, 1/s  | 1.35 (0.0)   | 1.35 (0.0) | 1.41 (0.1) | 1.43 (0.3) |
+      | late, not lost: 250 ms, 2/s  | 1.05 (0.0)   | 1.10 (0.2) | 1.07 (0.9) | 0.99 (1.6) |
+
+100 ms TAKEN: some twice the speed where data is lost, no slower anywhere
+tried; 50 begins to send again what was only late. The longest silence in
+4a's room fell from 7.5 s to 2.9, in set B's from 10.5 to 4.5 - for a
+player that is the gap its buffer must cover.
+
+WHAT ELSE GOES BY THAT CLOCK (read in lwIP 2.3.1's tcp.c): what is never
+acknowledged is given up after some 4 minutes, not 19 (ours gives up at 30
+s first, a sound's at 30 minutes); a PAUSED player is asked each 12 s, not
+each minute, and is given up when 12 askings running are not answered - 2
+minutes after it has gone, not 12. One that answers is never given up.
+
+A MADE-UP ROOM, NOT HIS: the spells' length and shape are guesses that fit
+two books. TO SEE: 31, the two in turn on one panel not touched.
+
+TRIED (the owner, the Presto alone, NOT in the bedroom but on a desk, "similar
+rssi" - -65 at 22:30; 2026-12-18 22:42 - 23:08), /64/still, KB/s in the
+order run: 63: 771, 638, 836; 62 (63 with lwIP's 250 put back): 774, 668,
+716; 63 again: 857, 827, 822. Means: 63 792 (749, then 835), 62 719 - 63 A TENTH
+FASTER, NOT THE HALF AND MORE the made-up room gave (0.78 to 1.27), and
+63's own two sets differ by as much: one time in eight luck alone would
+give it. The made-up rooms were fitted to the bedroom, so this does not say
+they are wrong THERE - still to be tried; but a like signal elsewhere gains
+little, and "0.7 s a resend" (26) is not shown: "resent" counts the quick
+resends (a later packet showed the loss) and the waited ones alike, and
+only for books. How much of a run is silence - what 63 shortens - and how
+much the radio going slowly: 31.
+NO TEST AT ALL, THE OWNER 23:15: "To change firmware you have to physically
+move the device and load new firmware then put it back. It will therefore
+never be exactly the same physical test conditions." So 31.
+
+## 31. The resend step changed while it runs (delivery 64)
+
+The owner 2026-12-18 23:15: "The only way to do this properly would be to
+have an endpoint that altered the value for TCP_TMR_INTERVAL".
+
+/resend says the step, /resend/N sets it (N in ms, even, 20 to 1000; 100 at
+each start; not while a book is sent or the card filled). 500 is lwIP's own
+(all before 63), 100 is 63's.
+
+HOW, the SDK not touched: tcp.c only divides by TCP_SLOW_INTERVAL, so that
+may be a variable (main.c's tcp_step_ms). TCP_TMR_INTERVAL stands in a
+constant table in timeouts.c and may not: lwIP's own timer is put out of the
+way (once an hour) and main.c's tcp_clock calls tcp_tmr twice a step.
+
+EACH TIMING SAYS WHERE ITS TIME WENT, a line after its own in /log: "waits:
+steps of 100 ms; silent 12 times, 3.4 s, the longest 0.90 s; resent 45 at
+once, 12 after waiting". Silent: nothing acknowledged for 100 ms or more. At
+once: a later packet showed the loss. Only what is silent can be gained by
+the step; the rest is the radio's own speed.
+
+SEEN ON THE PC: the code cut out of main.c, in 30's simulation with the real
+lwIP - the same speeds as with the step compiled in (six runs each: 0.40 and
+0.40, 0.89 and 0.89 in 4a's room; 0.76, 1.25 in 4b's; 0.16, 0.49 in set B's;
+1.57 with no loss), the longest silence the true one; the step changed each
+1 and 10 s under a download, which ended well; fourteen addresses, good and bad.
+
+THE TEST: 16 MB runs, the step changed before each and the order turned
+round each time (500 100, 100 500 ...), so a room that gets better or worse
+does so for both; the panel not touched from the first to the last.
+
+THE SCRIPT, for PowerShell; $p is the panel's whole address
+("http://...:8000"). Each line: round, step, KB/s, rssi at the run's end, the
+"waits:" line. Its sleeps let the panel close one connection before the next.
+
+    $runs = foreach ($i in 1..12) {
+        $order = if ($i % 2) { 500, 100 } else { 100, 500 }
+        foreach ($step in $order) {
+            curl.exe -s "$p/resend/$step" | Out-Null
+            Start-Sleep 2
+            $speed = [double](curl.exe -s -o NUL -w "%{speed_download}" "$p/16/still")
+            Start-Sleep 2
+            $log = curl.exe -s "$p/log"
+            Start-Sleep 2
+            $line = "$($log | Select-String ' MB in ' | Select-Object -Last 1)"
+            $why = "$($log | Select-String 'waits:' | Select-Object -Last 1)"
+            $rssi = [int][regex]::Match($line, 'rssi (-?\d+)').Groups[1].Value
+            $run = [pscustomobject]@{ Step = $step; KBs = [math]::Round($speed / 1000); Rssi = $rssi }
+            Write-Host "$i  $step  $($run.KBs) KB/s  $rssi dBm  $why"
+            $run
+        }
+    }
+    $runs | Group-Object Step | ForEach-Object {
+        $kbs = ($_.Group | Measure-Object KBs -Average).Average
+        $sig = $_.Group | Measure-Object Rssi -Average -Minimum -Maximum
+        "{0} ms: {1:n0} KB/s, rssi {2:n1} ({3} to {4})" -f $_.Name, $kbs, $sig.Average, $sig.Minimum, $sig.Maximum
+    }
+
+RUN BY THE OWNER, 2026-12-18 23:35 - 23:45: the Presto (64) in the bedroom,
+in the best of its places there, -57 to -59 dBm (a mean of -58 for both),
+12 rounds of 16 MB. 64 IS SEEN ON A BOARD.
+
+      | Step   | KB/s, mean | All the time | Silent         | Outside it | At once | Waited | Longest silence, runs with a wait |
+      |--------|------------|--------------|----------------|------------|---------|--------|-----------------------------------|
+      | 500 ms | 871        | 238 s        | 27.6 s (11.6%) | 956 KB/s   | 31      | 15     | 1.35 s a run, 1.51 at most        |
+      | 100 ms | 913        | 223 s        | 14.9 s (6.7%)  | 969 KB/s   | 37      | 19     | 0.35 s a run, 0.53 at most        |
+
+THE SILENCE IS HALVED (signs of the twelve pairs turned every way: one time
+in 23 by luck) and the longest is a quarter of what it was - for a player,
+what counts. THE SPEED: 100 ahead in 8 rounds of 12, 5% in the mean - one
+time in four by luck alone, so not shown; and there was at most an eighth
+to gain. WHAT IS LEFT IS THE RADIO: outside the silence both send at 0.96
+MB/s, by the router 1.6 - 1.7. No step mends that. 100 STAYS the start's
+value; 50 could gain a few hundredths here at most. Still to see: a bad
+place (the ResTouch's, 0.14 - 0.16).

@@ -2065,7 +2065,8 @@ static void step_err(void *arg, err_t err) {
     step_end(false, text);
 }
 
-/* lwIP: every 2 s - a step that takes too long is given up. */
+/* lwIP: every four steps of TCP's clock (0.4 s, /resend/N - lwipopts.h) -
+   a step that takes too long is given up. */
 static err_t step_poll(void *arg, struct tcp_pcb *pcb) {
     (void)arg;
     (void)pcb;

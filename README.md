@@ -77,6 +77,10 @@ way (since delivery 09): `/64/off`, `/64/still`, `/64/draw` - no half
 its picture 180 degrees (since delivery 48). Beside a book being sent
 to a reader, a `/N/` test is held gentle (since delivery 49 - it left
 lwIP short of memory) and its line says so: not the WiFi's own speed.
+A second line says where the time went - how long nothing got through,
+and what was sent again -, and `/resend/N` sets how soon lost data is
+sent again, for tests, until a restart (since delivery 64, notes/spike.md
+31).
 
 **The card and the link** (the Presto's since deliveries 12 - 15, the
 ResTouch boards' since 47): `/64/read` times the card alone, `/64/card`
