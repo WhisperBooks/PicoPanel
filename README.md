@@ -16,6 +16,7 @@ where this began.
 |---|---|
 | `spike/` | The timing tests: `speedtest.py` (MicroPython, throwaway) and `speedtest_c/` (the same test in C on the Pico SDK, with the board's screen off, still or drawing: the Presto's, or the ResTouch's under a W board). |
 | `lib/` | Third-party code, vendored with its licence: `no-OS-FatFS-SD-SDIO-SPI-RPi-Pico` (Carl Kugler's SD driver and ChaN's FatFs - `VENDORED.txt`); `sqlite` (SQLite 3.55.0, public domain - the card's book catalogue, `VENDORED.txt`). |
+| `licenses/` | The licenses of everything in the firmware from elsewhere, for the panel to show one day (since delivery 67): `index.txt` the list, `README.md` how it was made and what is open - THE SD DRIVER'S SDIO FILES ARE GPL 3 CODE, to be taken out before a .uf2 is given to anyone. |
 | `tools/` | `make_splash.py` (the splash's picture); `verify_fill.c` - checks a card filled by the Presto's `/fill` on Windows (notes/spike.md 18; built as `verify_fill.exe`). |
 | `notes/` | `spike.md` - the boards, the questions, the order, the results; `toolchain.md` - VS Code's Pico extension, Thonny and the Debug Probe, on Windows; `code-review.md` - the review of build 50 and what delivery 51 fixed. |
 | `version.h` | The build number: the delivery that last changed the repository. |

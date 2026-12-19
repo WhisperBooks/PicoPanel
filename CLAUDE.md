@@ -46,6 +46,12 @@ the product exists yet.
   in the SRAM vector table at the start (delivery 35) - the vendored
   file not touched. Read a vendored library's handlers before trusting
   a crash to say anything.
+- LICENSES (delivery 67, the owner 2026-12-19 00:25): whatever is added to
+  the firmware from elsewhere gets its text and its line in licenses/ in the
+  same delivery (licenses/README.md). Look at the license of EACH FILE taken,
+  not only the repository's: the SD driver says Apache 2.0, and its SDIO
+  files are after GPL 3 code. Those texts are not ASCII-only and may hold
+  e-mail addresses: never edited.
 - NOTHING ON A BOARD IS SEEN HERE: the cloud workspace builds (below) but
   has no board. Say in every delivery, ONCE, what was built here and
   what only the boards can show.
@@ -423,7 +429,7 @@ NEXT (the owner set himself a reminder for noon 2026-12-17):
 3. THE NEXT THING TO BE MADE (the owner 2026-12-18 23:53), with
    /factory-reset (23:55): the WiFi set by QR code at the first start,
    several networks kept, setup when all fail, the time zone from the
-   phone (notes/spike.md 13, its plan - delivery 67); the signal meter (bars by
+   phone (notes/spike.md 13, its plan - delivery 68); the signal meter (bars by
    rssi - noted, his "nice feature for the UI"); the graph always at
    224 columns (asked whether worth it - no answer yet); the main loop's
    longest pause per column (for the amber dips).
@@ -1782,4 +1788,19 @@ CLAUDE.md, version.h (66).
 - NOT CHECKED, and listed in the plan: how the chip, the phones and the
   flash behave. Two of its lines are assumed, not his answer.
 
-Last number used: 66
+Delivery 67 (on top of 66): THE LICENSES FOLDER. No code (no CMakeLists.txt -
+no Switch Board). Files: licenses/ (new: index.txt, README.md and 13 texts),
+lib/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico/VENDORED.txt, notes/spike.md (13: his
+answers, what was looked up, two panels at once; renumbered 68),
+notes/handover.md, README.md, CLAUDE.md, version.h (67).
+- WHY (the owner 2026-12-19 00:23 - 00:30): "Check the licenses first"; "We
+  should start a licenses folder for when the UI will need the ability to
+  display them for legal reasons later".
+- FOUND: GPL 3 code linked into every firmware so far - the SD driver's SDIO
+  half, never used (licenses/README.md, Open 1). Taking it out: offered.
+- SEEN HERE: the three firmwares built, -Wall -Wextra, no warnings (the code
+  as 64's; version.h only). The list made from their link maps. In a scratch
+  copy, the three built without the SDIO files too.
+- NOT CHECKED: the license texts in the owner's own toolchain.
+
+Last number used: 67

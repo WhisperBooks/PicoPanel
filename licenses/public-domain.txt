@@ -1,0 +1,8 @@
+In the public domain; no notice is asked for.
+
+SQLite 3.55.0 - https://www.sqlite.org/copyright.html
+font8x8 by Daniel Hepper, after Marcel Sondaar's VGA fonts -
+  https://github.com/dhepper/font8x8
+xoroshiro128** by David Blackman and Sebastiano Vigna, and splitmix64 by
+  Sebastiano Vigna (in the Pico SDK's pico_rand) -
+  https://creativecommons.org/publicdomain/zero/1.0/

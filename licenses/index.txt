@@ -1,0 +1,14 @@
+# The licenses the panel is to show (README.md says how this is read).
+# show | name | license | files, in the order shown
+must | Raspberry Pi Pico SDK | BSD-3-Clause | pico-sdk.txt
+must | CYW43 WiFi driver | Raspberry Pi's, for its own chips only | cyw43-driver.txt
+must | lwIP | BSD-3-Clause | lwip.txt
+must | TinyUSB | MIT | tinyusb.txt
+must | SD card driver (Carl Kugler) | Apache-2.0 | sd-driver.txt apache-2.0.txt
+must | CMSIS | Apache-2.0 | cmsis.txt apache-2.0.txt
+must | Presto screen driver (Pimoroni) | MIT | pimoroni-st7701.txt
+must | Tiny printf (Marco Paland) | MIT | pico-printf.txt
+must | MicroPython, parts of | MIT | micropython.txt
+must | newlib, the C library | BSD-style, several | newlib.txt
+may | FatFs (ChaN) | FatFs, BSD-style | fatfs.txt
+may | SQLite, font8x8, xoroshiro | Public domain | public-domain.txt

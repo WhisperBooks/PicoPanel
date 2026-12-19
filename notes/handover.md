@@ -189,8 +189,8 @@ empty-file test in seven steps as the pattern).
 
 ## Waiting on the owner
 
-0. "First thing", above - and the two lines assumed in spike.md 13's plan
-   (the networks in flash; a factory reset keeps the books).
+0. "First thing", above. (The two lines assumed in spike.md 13's plan:
+   "1 + 2 are correct", 2026-12-19 00:23.)
 1. OFFERED 2026-12-18, not answered: a "TRY IT HERE" check on the screen (a
    few seconds sent, then good / OK / poor - the signal alone misleads); the
    signal's mean over a timing in its line (now one reading at its end); the
@@ -269,7 +269,9 @@ empty-file test in seven steps as the pattern).
   passed, then the book asked from 0 four times while it was being
   sent - handoff-epubunum.md 5; since 49 /log says why a call fails.
 - The WiFi set from a phone, the time zone with it, /factory-reset: the next
-  thing (spike.md 13 - numbered delivery 67).
+  thing (spike.md 13 - numbered delivery 68; his answers of 2026-12-19 in it).
+- GPL 3 CODE IN EVERY FIRMWARE: the SD driver's unused SDIO files - to be
+  taken out (licenses/README.md, Open 1; offered 2026-12-19).
 - A panel's id travels with its card: two panels given copies of one
   card share an id - and, since 56, a name. Whether the id should be
   the board's or the card's - for the owner (with the second copy in

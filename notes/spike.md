@@ -929,14 +929,14 @@ with no network known, the box makes its own hotspot (a password made
 for each box); the panel shows the hotspot and a QR code that joins it
 in one scan; the phone's captive portal lists the networks the box sees
 and takes the password. On the Pico: the CYW43's access-point mode,
-pico-examples' DHCP and DNS servers (BSD 3-clause) for the portal, a QR
+pico-examples' DHCP server (MIT) and DNS server (BSD 3-clause) for the portal, a QR
 code of "WIFI:T:WPA;S:<name>;P:<password>;;" by fpcBookManager's own
 panel/uPanelQr.pas written again in C; the network kept on the card
 (sealed with the OTP key later - 11). Asked of the owner: where the
 Zero's own is, to match it. THE TIME ZONE COMES WITH IT (the owner
 22:17 - 22:19, "Phone setting it is a good plan"): the phone's browser
 knows its zone - the setup page sends it with the network, stored as a
-POSIX rule for clock.c (15). Proposed as delivery 67 (19 went to the
+POSIX rule for clock.c (15). Proposed as delivery 68 (67 went to the licenses; 19 went to the
 sending without the copy, 20 - 29 to the graph, /grab, /log, /reset, a stopped book, 30 to the time, 31 to the session's handover, 34 to the morning's comparison, 35 to the watchdog, 36 to a book held for the stream, 37 to its first run, 38 to the graph's true max, 39 to the card watched and formatted, 40 to the format's first failure, 41 to its writes watched, 42 to the format mended and a card's own id, 43 to the card filled and checked, 44 to the dirty markers, 45 to 1024 books, 46 to the SQLite catalogue, 47 to the ResTouch's card, 48 to its card read between strips, 49 to the memory test gentle beside a book, 50 to the code review's handover, 51 to the review and its fixes, 52 to 51's first start, 53 to the hand-off of a download that keeps nothing, 54 to 51's first book, 55 to the pairings lost at the empty-file test, 56 to the panels' names and 503 with no card, 57 to the undated files, 58 to the handover written anew
 and the graph's colours - 10, 14), the Presto first;
 delivery 18's status line under the splash is where it will say what
@@ -967,8 +967,8 @@ THE NEXT THING TO BE MADE (the owner 2026-12-18 23:53: "Actually Caprtive
 portal phone setup seems like a good next step"; 23:55: "There should also
 be a factory-reset endpoint that resets everything"; 23:57, what he can test
 with: "iPad tablet and Google Pixel 10a phone (plus Mac, Windows, SteamOS,
-Linux etc)"). The plan put to him then. ASKED, NOT ANSWERED, SO ASSUMED -
-the first two lines:
+Linux etc)"). The plan put to him then. The first two lines were assumed;
+HIS ANSWER, 2026-12-19 00:23: "1 + 2 are correct":
 - THE NETWORKS IN THE BOARD'S FLASH, not on the card: there with no card in,
   not lost by a format, the house's password not on a card anyone can take
   out. The price: a card moved to another panel does not bring its WiFi.
@@ -1025,6 +1025,41 @@ lwIP no DHCP server):
 - The zone: a browser gives a name ("Europe/London"); clock.c takes a POSIX
   rule. A table, or the rule worked out by the page.
 
+LOOKED UP 2026-12-19 00:23 - 00:35 (the sources read; nothing run):
+- LICENSES: licenses/README.md. The QR code by Nayuki's C library (MIT), not
+  uPanelQr.pas written again: its Reed-Solomon functions are Nayuki's step
+  for step, with no credit in the file - fpcBookManager's to put right.
+- HOTSPOT AND JOINING AT ONCE: yes - pico-examples' access_point_wifi_
+  provisioning does it; the hotspot follows to the router's channel. Its
+  code is not to be copied: it prints the WiFi's password, keeps it before
+  it has worked, and puts it back in the page.
+- FLASH: while it is written neither core can read flash or PSRAM, and core 1
+  must stand still (flash_safe_execute, with core 1 ready for it) - the
+  Presto's feed stops, so the screen goes off first. The last sector is left
+  for the RP2350's E10 workaround; the two before it in turn, so a save cut
+  short leaves the one before. Not looked at: whether a .uf2 leaves them be.
+- THE PAGE OPENING BY ITSELF: each system asks for a known address by plain
+  HTTP and opens the page when the answer is another than expected. Two
+  reports, both of iPhones' iOS, not seen on his iPad: the page failing to
+  open by itself on iOS 26, and nothing shown after joining by the camera's
+  QR code (Apple's developer forum, 805035
+  and 852321; the second not read whole). So, once a device has joined, the
+  panel shows a SECOND QR CODE, to the page itself. Android's newer way
+  (DHCP option 114) wants a real HTTPS certificate: the old way is used.
+
+/factory-reset'S END (the owner 00:23): "a Resetting message with a 5
+seconds countdown then a blank screen" - then the flash is written and the
+board restarts.
+
+TWO PANELS IN SETUP AT ONCE (the owner 00:29, 00:30: "the QR code defines
+which to look at"): two networks, each QR code with its own name and
+password; both at 192.168.4.1, but a phone is on one at a time. So:
+- the hotspot's name from the BOARD's own id, not the card's (copies of one
+  card share an id: one name with two passwords);
+- the second QR code carries the panel's tag: read by a phone still on the
+  other panel, the page says so;
+- the page says which panel it is, and is never kept by the browser;
+- other panels' hotspots are left out of the networks listed.
 
 ## 14. /grab and /log - debugging from the PC (delivery 22, the owner 2026-12-16 20:54)
 
