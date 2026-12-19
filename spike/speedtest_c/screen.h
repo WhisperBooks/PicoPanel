@@ -235,6 +235,10 @@ uint32_t screen_frames_drawn(void);
    (every mode but OFF), the ResTouch's whole pictures sent over SPI. */
 uint32_t screen_frames_fed(void);
 
+/* How bright the screen is when lit (delivery 87), 1 to 100 percent as the eye
+   takes it; 100 until set. At once when it is lit; dark stays dark. Core 0. */
+void screen_set_brightness(int percent);
+
 /* CORE 1 WATCHED (delivery 35): core 1 counts each time round its loop,
    and keeps where it is in SRAM that a watchdog restart leaves alone -
    core 0 stops feeding the watchdog when the count stands still

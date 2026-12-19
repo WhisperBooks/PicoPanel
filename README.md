@@ -28,7 +28,7 @@ where this began.
 |---|---|---|---|---|
 | Pimoroni Presto (a whole device) | RP2350B, 8 MB PSRAM, 16 MB flash | RM2 (CYW43439) | 4", 480 x 480, ST7701 fed every frame by the chip; capacitive | yes |
 | Pimoroni Pico Plus 2 W on a Waveshare Pico-ResTouch-LCD-3.5 (headers being soldered) | RP2350B, 8 MB PSRAM, 16 MB flash | RM2 (CYW43439) | 3.5", 480 x 320, ILI9488 with its own memory; resistive (XPT2046) | yes - read by SPI, on the LCD's bus (delivery 47) |
-| Raspberry Pi Pico 2 WH (from 2026-12-16), the cheaper board | RP2350A, 520 KB, 4 MB flash | CYW43439 | the ResTouch's, when on it | the ResTouch's |
+| Raspberry Pi Pico 2 WH - GIVEN UP 2026-12-19 (no PSRAM: too little memory; CLAUDE.md) | RP2350A, 520 KB, 4 MB flash | CYW43439 | the ResTouch's, when on it | the ResTouch's |
 
 The same radio on every W board. First numbers (notes/spike.md 4): a
 Pico in C sends 1.4 - 1.7 MB/s by the router, about half a Zero 2 W's
@@ -57,6 +57,20 @@ set: **notes/toolchain.md** (Windows: VS Code's Raspberry Pi Pico extension). Th
 
 `build/speedtest.uf2`: hold BOOT, plug in, drop it onto the drive.
 **The WiFi password is compiled into the .uf2** - never pass one on.
+
+**New firmware over the WiFi** (since delivery 85, notes/spike.md 45), once a
+panel runs 85 or later: with `UPDATE_KEY` in `wifi.cmake`, from the folder of
+the build,
+
+    curl.exe -T speedtest.bin http://IP:8000/update/KEY
+
+(the `.bin`, not the `.uf2`). It is looked at first - whole, and this board's -,
+then written beside the one that runs, the screen dark meanwhile, and started on
+trial: it stays once it has been on the network for 15 seconds; until then any
+restart is the old one's again. `/update` says what runs; built without
+`UPDATE_KEY`, it puts a code on the panel's screen, used in place of KEY. A
+`.uf2` over USB works as before.
+
 **On the Presto, do the MicroPython timings and copy its files off
 first** - a C build may overwrite its launcher and examples
 (notes/toolchain.md 5). The board prints to USB serial (any terminal):
@@ -72,7 +86,7 @@ it at power-on, and a word after the number sets what the screen does
 while it sends - `/64/off` (dark), `/64/still`, `/64/draw` (redrawn all
 the time), `/64/half` (240 x 240 doubled). The board's line says which,
 how fast it drew and how often the panel was fed (notes/spike.md 7).
-The Plus 2 W and Pico 2 W builds drive the ResTouch 3.5's screen the same
+The Plus 2 W build drives the ResTouch 3.5's screen the same
 way (since delivery 09): `/64/off`, `/64/still`, `/64/draw` - no half
 (notes/spike.md 8); `-DPICOPANEL_ROTATE_180=ON` at the configure turns
 its picture 180 degrees (since delivery 48). Beside a book being sent
@@ -97,6 +111,8 @@ panel's screen, and `/factory-reset/NNNN` with it makes the panel a new one:
 its networks, time zone, id, name, nick and pairings erased, the books kept,
 the setup first after. Five seconds are counted down before anything is
 erased. The setup's page has it too.
+`/brightness` (since delivery 87, notes/spike.md 46) says how bright the screen is,
+`/brightness/N` sets it, 1 to 100, kept in the panel.
 `/touch` (since delivery 80, notes/spike.md 42) tries the touch panel out - the
 ResTouch's is calibrated first - with the panel's own keyboard, a phone's
 (since 81, 43); `/touch/stop` ends it.

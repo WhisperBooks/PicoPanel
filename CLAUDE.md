@@ -5,6 +5,172 @@ up to date with every change. The rules follow fpcBookManager's and
 epubunum's CLAUDE.md (same owner, same conventions); where this file is
 silent, those apply.
 
+## SESSION HANDOVER (2026-12-19 23:45, with delivery 87)
+
+For a session starting cold: this first, then Rules and Deliveries below, then
+the parts of notes/spike.md it names. It replaces what an older note says where
+they differ. The session of 2026-12-19 made 67 - 87.
+
+WHERE IT STANDS
+- BOTH PANELS TAKE UPDATES OVER THE WIFI (the owner 23:21: "OK, both update"; 23:25:
+  86, the number alone new, "gives me a way to verify update with no code changes
+  (it did)" - ONE WITH NO CODE IN IT IS WORTH SENDING FOR THAT). They go onto power
+  supplies (23:28), off the PC's USB: what they print is had by /log. FROM NOW ON A DELIVERY NEEDS NO USB CABLE: he builds and runs his script.
+- GITHUB'S HEAD AT 23:40 (38bda76 "Keyboard", 19:10) WAS STILL DELIVERY 82, file
+  for file; he was told to push before the session changes. Look again.
+- 83, 84 and 86 are notes only; 84 the Pico 2 W given up; 85 the update; 87 (this)
+  the brightness, the USB left properly, and this handover.
+- A panel today: an SD card of books (.epub, .m4b, .m4a, .mp3) served to
+  epubunum's readers over WiFi, streamed and copied; its WiFi set from a phone,
+  or on its own screen; /factory-reset. Still the spike's program
+  (spike/speedtest_c), not the product; its own UI is to be made.
+
+| Seen on the owner's panels | Build | spike.md |
+|---|---|---|
+| Both play an audio-only .m4b; "nomem" 0 with a copy and a /grab | 75 | 38 |
+| /factory-reset, the code to the restart; the 9 books listed again | 77 | 40 |
+| The reader stops its copy, and lets its player go, on the way back | 75 | 38 |
+| New firmware over the WiFi, on both - his word, no log of it seen | 85 | 45 |
+
+| MADE, ON BOTH PANELS (87 when he sends it), NOTHING HEARD OF IT YET | Build | spike.md |
+|---|---|---|
+| An .m4b's index at full speed ("still takes all ... after 5 s" near 1 MB/s) | 76 | 39 |
+| An Android phone told "Sign in to network", not given the second code | 78 | 41 |
+| Touch on both screens, the ResTouch's calibration: /touch | 80 | 42 |
+| The keyboard, a phone's, in the same test | 81 | 43 |
+| The WiFi chosen and typed on the panel: /setup, the code touched | 82 | 44 |
+| /brightness/N on both screens; does 99 to 100 jump on the Presto? | 87 | 46 |
+| Windows still knowing a panel on its USB after many restarts | 87 | 46 |
+
+NOTHING OF EITHER TOUCH CHIP HAS BEEN SEEN TO WORK: 80 - 82 were tried with a
+made-up finger only. ASK FOR THE TWO /touch LOGS BEFORE BUILDING ON THEM - both
+panels have it on board now: `curl.exe $p/touch`, then `$p/log`, the same with $r.
+
+THE UPDATE, IN SHORT (update.c, update.h; spike.md 45)
+- `curl.exe -T speedtest.bin http://ADDRESS:8000/update/KEY`, KEY being UPDATE_KEY
+  in his wifi.cmake; `/update` says what runs. His script, kept outside the
+  repository, one a board, sends it and asks /update until the trial is over
+  (23:06; put to him with the key read from wifi.cmake).
+- THE KEY IS A SECRET like the others: never asked for, never printed, not in a note.
+- Two copies in flash, A and B; the new one on trial, kept after 15 s on the
+  network; else the old one is started again and says so.
+- FOR GOOD, now that both boards have the table: the places of the copies in
+  update.c and tools/partitions.json DO NOT CHANGE (3 MB each; the firmware has
+  1.07), the image's mark (mark_t) and the version in its header stay as they are -
+  the firmware on the board looks for them in the one sent. NO FIRMWARE FROM BEFORE
+  85 ON THESE BOARDS: it crashes at each start; 85 or later over USB mends it.
+- A DELIVERY THAT BREAKS THE START OR THE WIFI IS TO UNDO ITSELF - seen with the
+  chip's boot ROM in an emulator, not yet on a panel. One that breaks
+  /update itself, or crashes later than the 15 s, is not: then USB. Whatever
+  touches main.c's on_recv, start_answer or trial_step is tried with curl first.
+- NOT HEARD: whether the networks were kept (a panel that came back on the network
+  has them, or wifi.cmake's), how long the screen was dark, a trial that failed.
+- HE ASKED (22:27) whether it wears the device: the flash is good for some 100,000
+  erasures a block by its kind's data sheets, an update is one - told so.
+
+NEXT, as put to him at 18:22 ("continue"; the numbers are five up since)
+1. 88, A HOME SCREEN: its name, books, WiFi, what is being sent; a menu. Put to
+   him, not answered: covers on it, or plain facts only?
+2. 89, PAIRING ON THE PANEL (his 18:22: "picopanel has a UI to do yet and that
+   will have pairing"), both ways round: a reader's 6a code shown large, with
+   Refuse; and the readers heard, one touched, the code IT shows typed on digits.
+   What /readers, /pair/N and /code/NNNNNN do from a PC now. Who is paired, and
+   ending one - the panel cannot do that yet.
+3. Later, settings: the brightness (87 has the working part), nick, time zone, /format, /factory-reset, the licenses.
+
+TWO BOARDS: THE PRESTO AND THE PLUS 2 W. The owner 22:02: "OK, scrap pico2w" -
+told that it has no PSRAM, so that SQLite's 65 KB are in its 520 KB of SRAM with all
+else, and 6.2 KB of C heap were left in 82. It is not built, not tested and not
+reckoned with any more. Its code is still there, unbuilt (SQL_PSRAM 0, CARD_SLOTS
+3, CONNS_MAX 4, the small found bitmap): out when a file is worked on anyway, not
+for its own sake. Notes older than this that weigh its memory no longer bind.
+THE C HEAP THAT IS LEFT (__HeapLimit less end, from the .elf), 85: the Presto 17.4
+KB, the Plus 2 W 40.6; the setup's hotspot takes 4.1 (portal_t), each sound or
+block beside the stream 0.6. The Presto is the one to watch now; what is large and
+not for DMA can go to its PSRAM.
+THE PSRAM, 8 MB on both: SQLite 4 (set aside; what it really uses was never
+measured), the update's image 2, the found books' bits 1/8; 1.9 MB free. The 2 MB
+are used only while an update comes in: a screen's pictures could have them too.
+THE FLASH, 16 MB: spike.md 45 has the table; 6 MB past the copies are free.
+
+TOUCH AND SCREENS, HOW THEY ARE MADE
+- touch.c reads the chip (touch_poll often; touch_at: pixels). aim.c calibrates.
+  keys.c is the keyboard. wifiui.c is the pattern for a new screen: a state
+  `now`, a copy `shown` that CORE 1 DRAWS FROM, changed only while screen_ready();
+  screen_paint(paint, y0, y1) for the rows that changed; a button counts when let
+  go on it; the touch that opened a screen does nothing on it (armed).
+- canvas.c draws: screen_round, screen_label and Roboto at 12, 16, 24, 36
+  (tools/make_font.py). The Presto's picture is 240 x 240, the ResTouch's 480 x
+  320: every measure twice, `big`.
+- WHAT IS TYPED IS NEVER LOGGED, and wiped at the end. Only /touch logs keys, of
+  lines it gives itself.
+
+LEARNED THE HARD WAY, 67 - 85
+- NOTHING ASKS THE RADIO (cyw43_...) INSIDE LWIP'S CALLBACKS or from the screen's
+  code: the driver hands packets on meanwhile, 17 calls deep, and the stack of 4
+  KB overflows (34).
+- lwIP's heap is 48 KB: a book's 16 segments and a sound's 14 fill it. Ask
+  lwip_stats.mem before reading the card for a write (38).
+- WHAT IS READ OF THE FLASH BESIDE THE PROGRAM ITSELF is read at XIP_NOCACHE_NOALLOC_
+  NOTRANSLATE_BASE: at XIP_BASE there is the running copy's 3 MB and no more (45).
+- THE FLASH IS WRITTEN WITH THE SCREEN DARK (store.h), and image_t in store.c DOES
+  NOT CHANGE: another layout loses every kept network. New things go behind it, as
+  the calibration did (42).
+- WHAT IS KEPT WITHOUT A NETWORK BESIDE IT (calibration, brightness) carries "alone",
+  else a panel on wifi.cmake's network starts into the setup (store_emptied; 46).
+- picopanel-link.txt HAS A .new BESIDE IT after a write cut short, and it is read:
+  whatever deletes one deletes both, the .new first (40).
+- A hotspot has no internet: Android keeps mobile data for its browser (41). An
+  iPad opens no page by itself (36).
+- scratch registers are lost with the power: what is to outlast the plug is kept
+  in the flash (store_emptied).
+
+THE READER (epubunum; another session works on it - MAKE NO ZIP FOR IT)
+- notes/handoff-epubunum.md 10 - 14 are for it and not in its repository when last
+  looked (4df68b1, 22:49: zip 820, "Forget everything"; its notes/picopanel.md ends
+  at 9). THE ONE THAT MATTERS, 13: with nothing paired, a house with a
+  panel alone cannot pair the Delphi reader. 14: pairing thought through again - a
+  proposal; that the library shows the code and the reader types it had his
+  "Yeah" (18:21).
+- THE LINK SITE: "probably a premium option" (18:21). The panel needs none of it.
+- The SHIELD forgot everything at 17:30 (reader 0.0.820); then paired with the
+  pi5 (18:18). With the Presto: not heard.
+
+THE PANELS, as last known
+- The Presto: reset 16:25, so a new id; PicoPanel-6ca5, nick "presto", 9 books.
+- Both: build 86, updated over the WiFi, 23:25; 87 sent to him after.
+- The ResTouch: PicoPanel-08ea, nick "ResTouch", 8 books, 2 pairings (as at 15:08).
+  Its card is often marked DIRTY: not ejected in Windows, harmless.
+
+OPEN, HIS TO SAY
+- The id, name and pairings: with the card, as now, or a second copy in the board's
+  flash? Offered, not answered.
+- The PC's test programs (below) into tools/bench? Offered, not answered.
+- For the product: updates signed, and fetched from the internet or taken off the
+  card; nothing of it made (45's end).
+- wifi.txt on the card as another way in: offered (79), not answered.
+- A panel to be given away wants a build without
+  wifi.cmake's network (40).
+- WPA3 alone, 64-digit keys, names in other letters: notes/wifi-network.md.
+
+THE BENCHES ARE NOT IN THE REPOSITORY and go with the workspace. All run the
+firmware's own files on the PC over made-up hardware:
+- the setup: setup.c, portal.c, store.c, factory.c and the touch files with lwIP
+  over a TAP device, a made-up radio and clock, the page in Chromium, the finger
+  from a file;
+- the link: link.c the same way, a reader in Python, the radio's speed and delay
+  set, MEM_SIZE made smaller to find what starves;
+- the keyboard and the calibration: touch.c, aim.c, keys.c, touchtest.c over
+  made-up chips with noise, the screens written out as pictures AND LOOKED AT;
+- the update: update.c over a made-up flash, and the chip's own boot ROM
+  (github.com/raspberrypi/pico-bootrom-rp2350, tags A2 and A4, built with
+  -DUSE_64K_BOOTROM=1 -DPICO_REAL_LAYOUT=0 it prints what it decides) in Unicorn;
+- card.c's text files: the real FatFs on an image in memory, the power cut at
+  each write.
+They found faults that reading did not. Write them again for what is changed. The
+stack: CFLAGS=-fstack-usage at the first cmake, the deepest path added up from the
+.su files and the .elf's calls; main's worst is 3.9 KB of 4 (85).
+
 ## What this is
 
 PicoPanel: a BookManager in firmware on an RP2350 board - the books on
@@ -52,6 +218,8 @@ the product exists yet.
   not only the repository's: the SD driver says Apache 2.0, and its SDIO
   files were after GPL 3 code (taken out in 68). Those texts are not ASCII-only and may hold
   e-mail addresses: never edited.
+- NOTHING ASKS THE RADIO FROM INSIDE LWIP'S CALLBACKS, nor from the screen's
+  code (delivery 70; notes/spike.md 34).
 - NOTHING ON A BOARD IS SEEN HERE: the cloud workspace builds (below) but
   has no board. Say in every delivery, ONCE, what was built here and
   what only the boards can show.
@@ -110,6 +278,8 @@ the product exists yet.
   an endpoint that changes the setting while the board runs, short runs of
   each in turn with the order turned round each round, the rssi beside each
   (spike.md 31 has the script).
+- THE PICO 2 W IS GIVEN UP (the owner 2026-12-19 22:02: "OK, scrap pico2w"):
+  not built, not tested. What is said of it below and in the notes is history.
 - THE BOARDS (2026-12-15 18:28): the Presto; a Pico Plus 2 W getting
   headers, then ON THE RESTOUCH (the Presto's twin but for the screen); a
   Pico 2 WH from 12-16 (the cheaper board); a Pico Plus 2 WITHOUT WiFi
@@ -149,7 +319,8 @@ one).
   then `git submodule update --init --depth 1` for lib/cyw43-driver,
   lib/lwip, lib/mbedtls, lib/tinyusb, lib/btstack); PICO_SDK_PATH set;
   picotool is fetched and built by the SDK at the first build. Build for
-  EVERY BOARD (pimoroni_presto, pimoroni_pico_plus2_w_rp2350, pico2_w)
+  BOTH BOARDS (pimoroni_presto, pimoroni_pico_plus2_w_rp2350; not pico2_w
+  since 84)
   before delivering, with a made-up WiFi (-DWIFI_SSID=test
   -DWIFI_PASSWORD=testtest). NOT THE NO-COPY BUILD (the owner
   2026-12-17 22:07: "Ignore no-copy for builds - it has been found to
@@ -170,9 +341,9 @@ one).
 
 ## Where things stand
 
-HANDOVER: notes/handover.md (2026-12-18, after delivery 60) - read it
-first; it says where everything stands. Below, the running record; the
-delivery log has each step's why.
+HANDOVER: "SESSION HANDOVER" at this file's beginning (2026-12-19, after
+delivery 82); notes/handover.md has what is older and still holds. Below, the
+running record; the delivery log has each step's why.
 
 (The handover of 2026-12-16 23:33 follows.)
 
@@ -2000,4 +2171,52 @@ notes/handover.md, README.md, CLAUDE.md, version.h (82).
   firmwares built, -Wall -Wextra, no warnings.
 - NOT SEEN: a board. NEXT: 83, a home screen; 84, pairing on the panel.
 
-Last number used: 82
+Delivery 83 (on top of 82): SESSION HANDOVER. Notes only (no CMakeLists.txt).
+Files: CLAUDE.md (its beginning), notes/handover.md, version.h (83).
+- WHY: the owner 21:57 "write session handover in claude.md".
+- FOUND ON THE WAY: the Pico 2 W's C heap is down to 6.2 KB (9.9 in 79) - in the
+  handover. The home screen is 84 now, pairing on the panel 85.
+
+Delivery 84 (on top of 83): THE PICO 2 W GIVEN UP. Notes only (no
+CMakeLists.txt). Files: CLAUDE.md (the handover, Rules, Deliveries), README.md,
+notes/handover.md, version.h (84).
+- WHY: the owner 22:02 "OK, scrap pico2w", after "why is the pico low when the
+  plus 2w isn't?" (22:01): no PSRAM.
+- NOT DONE: its code is left where it is, unbuilt. The home screen is 85 now,
+  pairing on the panel 86.
+
+Delivery 85 (on top of 84): NEW FIRMWARE OVER THE WIFI. Files:
+spike/speedtest_c/ update.c, update.h (new), main.c, store.c, CMakeLists.txt;
+tools/partitions.json (new); wifi.cmake.example; notes/spike.md (45 new),
+notes/handover.md, README.md, CLAUDE.md, version.h (85).
+- WHY: the owner 22:23 "Would OTA updates be possible?", 22:26 "yes".
+- NOW: PUT /update/KEY (UPDATE_KEY in wifi.cmake, else a code on the screen); two
+  copies, the new one on trial; /update says what runs. spike.md 45.
+- SEEN HERE: the chip's boot ROM (A2 and A4) over what update.c writes, the power
+  cut at each stage; real curl; both firmwares built, -Wall -Wextra, no warnings.
+- NOT SEEN: a board. NEXT: 45's five steps; 86, a home screen; 87, pairing.
+- SEEN SINCE: both panels updated over the WiFi (the owner 23:21: "OK, both
+  update"). No log seen; which of 45's steps were done was not said.
+
+Delivery 86 (on top of 85): SESSION HANDOVER, brought up to 85. Notes only (no
+CMakeLists.txt). Files: CLAUDE.md (its beginning), notes/handover.md,
+notes/spike.md (45), version.h (86).
+- WHY: the owner 23:21 "Add recent stuff to session handover and I'll change
+  session".
+- NOT TO BE SENT TO THE PANELS for its own sake: the firmware is 85's, the number
+  alone is new. NEXT: 87, a home screen; 88, pairing on the panel.
+- SEEN SINCE: sent over the WiFi to check the update itself (23:25: "it did").
+
+Delivery 87 (on top of 86): BRIGHTNESS; THE USB LEFT PROPERLY. Files:
+spike/speedtest_c/ main.c, store.c, store.h, screen.h, presto_screen.c,
+restouch_screen.c, CMakeLists.txt; notes/spike.md (46 new), notes/handover.md,
+README.md, CLAUDE.md (the handover too), version.h (87).
+- WHY: the owner 23:30 (brightness), 23:25 and 23:28 (Windows losing the panels),
+  23:32 "Update the session handover as well".
+- NOW: /brightness/N, 1 to 100, kept in the board's flash; tud_disconnect and 0.6 s
+  before an update's writing and before a restart asked for. spike.md 46.
+- SEEN HERE: store.c in 18 sequences, also against 86's; the update's and the touch's
+  tests again; both firmwares built, -Wall -Wextra, no warnings.
+- NOT SEEN: a board. NEXT: 88, a home screen; 89, pairing on the panel.
+
+Last number used: 87

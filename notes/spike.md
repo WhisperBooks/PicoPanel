@@ -3354,3 +3354,127 @@ pictures looked at.
 NOT SEEN: a board. TO SEE: /touch first (43). Then /setup, the code touched, the
 network chosen - a saved one needs no password; to try the keyboard, "Forget" it
 on the phone's page before, or choose another.
+
+## 45. New firmware over the WiFi (delivery 85)
+
+THE OWNER 22:23: "Would OTA updates be possible?"; 22:26 "yes" to having it before
+the home screen. update.c, update.h; tools/partitions.json.
+
+HOW IT IS SENT. UPDATE_KEY in wifi.cmake (a word of 8 or more letters, digits, -
+or _), then from the build's folder, with $p the panel's address:
+
+    curl.exe -T speedtest.bin $p/update/KEY
+    curl.exe $p/update
+
+No UPDATE_KEY: /update puts a code on the panel's screen, good for 60 s and one
+update. Five wrong words and none is taken until a restart. Refused while a book
+is sent or the card filled.
+
+WHAT HAPPENS
+1. The image comes into PSRAM (2 MB of it). Nothing is written yet; broken off,
+   nothing was. Looked at: whole, this board's, from 85 on - each firmware has a
+   mark in it with its board, build and end (mark_t).
+2. The screen says UPDATING, the readers are told goodbye, the screen goes dark
+   and the image is written beside the one that runs, each part read back.
+3. The boot ROM starts it ON TRIAL. It stays when it has been on the network for 15
+   s (a blink of the screen: one bit is written). A crash, a stop, the plug, or no
+   network within 4 minutes: the old one is started again and its /log says so.
+   /update tells which copy runs, and what the other is.
+
+THE FLASH
+| From | To | What |
+|---|---|---|
+| 0 | 4 KB | the table (after the first update; before it the firmware as a .uf2 puts it) |
+| 4 MB | 7 MB | copy A |
+| 7 MB | 10 MB | copy B |
+| 10 MB | the end | free, but for what the board keeps, in the last 12 KB (store.h) |
+
+- THE FIRST UPDATE OF A BOARD MAKES THE TWO COPIES, nothing to be done by hand:
+  what runs is copied to A, the new one written to B, the table last, over the
+  running firmware's own first sector - from code in SRAM (last()).
+- THE TABLE IN A BOARD IS NEVER WRITTEN AGAIN: 3 MB a copy for good; the firmware
+  has 1.07. Its words in update.c are picotool's, from tools/partitions.json.
+- THE CHIP LAYS A WINDOW over the running copy at XIP_BASE: every firmware is
+  built for the flash's start and runs in either. PAST THE COPY'S 3 MB NOTHING CAN
+  BE READ THERE: store.c reads the flash itself now (XIP_NOCACHE_NOALLOC_
+  NOTRANSLATE_BASE). Writing always took true places.
+- THE VERSION IN THE HEADER is not the build: the one sent gets the running one's
+  plus one, so that the same build, or an older, stays too when sent on purpose.
+- A .uf2 OVER USB GOES ON WORKING: the boot ROM puts it into the copy that does not
+  run, starts it and erases the other's beginning.
+- NO FIRMWARE FROM BEFORE 85 ON A BOARD THAT HAS THE TABLE: it would read what the
+  board keeps through the window and crash at each start. 85 or later over USB
+  mends it.
+
+SEEN HERE. The chip's OWN BOOT ROM, from Raspberry Pi's source, in both versions
+(A2, A4), run in an emulator over a made-up flash, with update.c as it is writing
+that flash, both boards' images:
+- the first update; on trial; not confirmed: the old one; confirmed: it stays;
+  an older build, the same build; a .uf2 over USB on either copy, and an update after;
+- the power cut in the middle of the writes (some 110 places of the first update,
+  90 of a later one, and in the confirming): the old one starts, every time but
+  one: THE FIRST UPDATE'S LAST STEP, the table itself, a twentieth of a second or
+  so - the board then waits for a .uf2 over USB;
+- a flash that does not take what is written: said, the old one goes on;
+- what the board keeps: untouched by all of it.
+Real curl to the code that receives: with "Expect: 100-continue" and without,
+broken off, the wrong board's image, a .uf2, build 84's, wrong words, codes.
+Both boards' firmware built, -Wall -Wextra, no warnings. Stack and C heap as in 84.
+
+SEEN ON BOTH PANELS, 2026-12-19: each was given 85 over USB and then took an update
+over the WiFi (the owner 23:21: "OK, both update"). No log was seen, nor said how
+long the screen was dark or whether step 5 below was tried.
+
+NOT RUN HERE, so known from the panels alone: the flash chip, its times, the PSRAM and core 1
+meanwhile, the watchdog, the trial's 15 seconds (main.c's trial_step). How long
+the screen is dark is a guess: half a minute at most.
+
+TO SEE, as it was given to him - 5 not heard of. THE PANEL BESIDE THE PC THE FIRST
+TIME, USB at hand
+1. UPDATE_KEY in wifi.cmake; 85 by USB as always. The networks, the zone, the nick
+   as they were; /log: "update: build 85 runs".
+2. The same 85 sent: curl.exe -T speedtest.bin $p/update/KEY. The answer; UPDATING;
+   dark; the splash; some 15 s after the join a blink, "updated".
+3. curl.exe $p/update: "build 85 runs from copy B; the other copy is build 85".
+   The networks still there. /log.
+4. Again: copy A.
+5. Once more, and THE PLUG PULLED during the splash: /update says the copy from
+   before, "tried and NOT kept".
+
+NOT SAFE ENOUGH FOR A PRODUCT: the word goes over the network readable, and the
+image is not signed. For that: images signed, the key's other half in the firmware;
+the chip can ask for it at every start, which is set once and for good (OTP).
+
+## 46. How bright; leaving the USB properly (delivery 87)
+
+BRIGHTNESS (the owner 23:30: "If I'm gonna put them on power then brightness
+control would be nice"). `/brightness` says it, `/brightness/N` sets it, 1 to 100, at
+once. Three seconds after the last change, nothing being sent, it is written to
+the board's flash (store.c, behind the calibration) - the screen blinks. The splash
+has it too. A factory reset forgets it: 100.
+- THE PRESTO: Pimoroni's own curve (their set_backlight): 181 to 946 of the PWM's
+  6200 for 1 to 99, then all for 100 - most of what this backlight can do is below a
+  sixth, by their word. SHOULD 99 TO 100 BE A JUMP, the curve is the thing to change
+  (presto_screen.c's screen_set_brightness).
+- THE RESTOUCH: its backlight was on or off until now; PWM at 1 kHz, the percent
+  squared, from a hundredth up (restouch_screen.c).
+- NOT IN IT: dimming by itself, by the clock or untouched; the Presto has a light
+  sensor, not used. A slider belongs in the settings (CLAUDE.md, NEXT 3).
+
+THE USB (the owner 23:25: "they keep becoming USB devices. I noticed that if I don't
+eject eventually I need to reboot to get them recognised again"; 23:28: the RP2350
+drive comes only with BOOT held, and in the end not even then). BOOT held is the
+chip's own loader, so it is WINDOWS' SIDE THAT IS STUCK then, not the panel. What may
+bring it there: the panel fell silent while it wrote the flash and went away at the
+restart without a word. Now usb_leave() (main.c) does what a pulled plug does
+(tud_disconnect), and waits 0.6 s, before an update's writing and before each
+restart asked for; a crash's is as it was. On a charger nothing is waited for. NOT
+PROVEN to be the cause. He puts the panels on power supplies (23:28): /log and
+/update need no cable.
+
+SEEN HERE: store.c with 18 sequences of brightness, networks, calibration, reset, in
+both directions with the store of 86 - no network lost, the setup first only where
+it was; 42's and 45's tests again; both firmwares built, no warnings.
+
+NOT SEEN: a board. TO SEE: `$p/brightness/30`, /5, /99, /100 on both by eye; the blink;
+a restart with the brightness as set; on the PC's USB, some restarts in a row.

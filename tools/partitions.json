@@ -1,0 +1,20 @@
+{
+  "version": [1, 0],
+  "unpartitioned": {
+    "families": ["absolute"],
+    "permissions": {"secure": "rw", "nonsecure": "rw", "bootloader": "rw"}
+  },
+  "partitions": [
+    {
+      "name": "PicoPanel A", "id": 0, "start": "4096K", "size": "3072K",
+      "families": ["rp2350-arm-s"],
+      "permissions": {"secure": "rw", "nonsecure": "rw", "bootloader": "rw"}
+    },
+    {
+      "name": "PicoPanel B", "id": 1, "start": "7168K", "size": "3072K",
+      "families": ["rp2350-arm-s"],
+      "permissions": {"secure": "rw", "nonsecure": "rw", "bootloader": "rw"},
+      "link": ["a", 0]
+    }
+  ]
+}

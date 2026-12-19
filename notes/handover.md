@@ -1,44 +1,10 @@
-# Handover - 2026-12-19, delivery 82 (written at 66; brought up to date)
+# Handover - the older part (written at 65; put right 2026-12-19, delivery 83)
 
-For a session starting cold. Read README.md, CLAUDE.md (its rules; its
-"Where things stand" and delivery log have every step's why), then
-notes/spike.md - this file only says where things stand, what is waiting,
-and what the last deliveries left to be seen. Written again at delivery 65
-(the owner 23:48: "Lets do a session handover"): the session of 2026-12-18
-10:00 - 00:05 made deliveries 59 - 66.
-
-## First thing: what is going on as this is written
-
-1. THE RESTOUCH'S FILL IS DONE AND RIGHT (09:56, the owner 12:12; spike.md
-   18's end) - not to be run again. Its card is FULL: /format it or delete its
-   FILL files before books go on. The board still ran 59 then; 70 since 12:29.
-2. THE STEP TEST IS DONE ON BOTH PANELS (spike.md 31): 100 ms - the same speed,
-   the longest pause 1.4 s to 0.4. Settled.
-3. THE WIFI SET FROM A PHONE IS MADE (68; spike.md 32): 68 starts, joins
-   and serves books on the Presto (01:27); THE SETUP SEEN on the ResTouch with
-   the Pixel (12:29, build 70) - it works; what was wrong with it is mended in
-   71 (spike.md 35). The iPad on the Presto (13:20, build 71): it joined, but
-   its page came only through Settings - 72 makes the setup two plain steps
-   (36, "TO SEE": does the second code open the page on the iPad?). The rest
-   of 32's eight steps: not yet. /factory-reset IS MADE AND SEEN (77;
-   40: the Presto, 16:25). The setup after it failed the Pixel for minutes: 78
-   (41) - TO SEE FIRST, by /setup.
-   THEN THE FALLBACK (the owner 16:41): the network set on the panel itself -
-   80 HAS TOUCH on both, with a test (/touch; 42), 81 A PHONE'S KEYBOARD in
-   it (43), 82 THE NETWORKS' LIST AND THE JOIN (44) - TO SEE, /touch first. Its
-   limits: notes/wifi-network.md. THEN, as put to him 18:22 ("continue"): 83 a
-   home screen with a menu, 84 pairing on the panel, later its settings.
-4. THE SHIELD'S READER FROZE on Play of a streamed book (01:29) and Android
-   closed it: the reader's fault (handoff-epubunum.md 9; in Epubunum's zip
-   809 with all of that file - the owner 01:43: "I'll get a session to fix
-   epubunum in the AM"). 69 puts the sound before a copy and says in /log
-   what each sound got (33). His reader 0.0.812 no longer freezes (11:41).
-   THEN, WITH 69: the Presto restarted each time the app was closed during a
-   copy, and a book opened again at once was refused (503). 70 mends both:
-   spike.md 34 and its "To see" - THE FIRST THING TO TRY. What is left for
-   the reader: handoff-epubunum.md 10.
-5. WHEN IT SUITS, "To see on a board", below: of 60 - 63 only the start, the
-   signal line and the panel's line have been seen.
+START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 87,
+what is waiting, what comes next. THIS FILE keeps what is older and still holds:
+the deliveries from 59, the checks on a board not done yet, what the review left,
+how the owner works, what is settled, what is open. Where they differ, CLAUDE.md's
+is right.
 
 ## Where things stand, in one screen
 
@@ -52,10 +18,9 @@ and what the last deliveries left to be seen. Written again at delivery 65
   shows typed on digits - what /readers, /pair/N and /code do from a PC now, so it
   works with today's reader. Who is paired, and ending it.
 
-- GITHUB'S HEAD WAS 69 (dac31e1, 2026-12-19 10:27, the owner's), looked at
-  12:12: the same as 69 here, file for file. 70 and 71 go on top, in order; look again before starting.
-- THE PRESTO RUNS 77, reset 16:25: a new id and name, NO PAIRINGS - each reader
-  pairs with it again. The ResTouch ran 75 (15:08). Audiobooks on both cards,
+- BOTH PANELS RUN 85 since the evening of 2026-12-19, updated over the WiFi (45).
+- THE PRESTO WAS RESET at 16:25 (77): a new id and name, NO PAIRINGS - each reader
+  pairs with it again. Audiobooks on both cards,
   opened and heard from both (75).
 - THE SIDE-BY-SIDE DAY (spike.md 26): the panels are alike - the card reads
   and writes within a few hundredths. THE WIFI'S PLACE IS ALL: 1.7 MB/s by
@@ -74,7 +39,7 @@ and what the last deliveries left to be seen. Written again at delivery 65
   each reader pairs again with a panel once it runs 56 or later (the
   owner 09:06: "breaking pairings isn't an issue at this stage").
 - FOR EPUBUNUM'S SESSION: notes/handoff-epubunum.md; 0 - 9 are in that
-  repository since its zip 809 (notes/picopanel.md), 10 AND 11 ARE NOT. The owner
+  repository since its zip 809 (notes/picopanel.md), 10 - 14 ARE NOT. The owner
   means to work on the reader's library store next ("it should be
   possible to find out which server(s) had a book as there may be
   multiple copies").
@@ -107,8 +72,13 @@ and what the last deliveries left to be seen. Written again at delivery 65
 | 80 touch | touch.c, touchtest.c, canvas.c (new), both screens, store.c, main.c: /touch (42). |
 | 81 keyboard | keys.c, font_roboto.h, tools/make_font.py (new), canvas.c, touchtest.c: the keyboard, a phone's (43). |
 | 82 wifi-on-panel | wifiui.c, aim.c (new), setup.c, portal.c, touchtest.c, store.c: the network chosen and typed on the panel (44). |
+| 83 handover | Notes only: CLAUDE.md's beginning, this file put right. |
+| 84 no-pico2w | Notes only: the Pico 2 W given up. |
+| 85 wifi-update | update.c, update.h, tools/partitions.json (new), main.c, store.c: new firmware over the WiFi, /update (45). |
+| 86 handover | Notes only: CLAUDE.md's beginning brought up to 85. |
+| 87 brightness | store.c, store.h, screen.h, both screens, main.c: /brightness; the USB left properly before a restart (46). |
 
-68, 70, 77, 80, 81 and 82 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
+68, 70, 77, 80, 81, 82, 85 and 87 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 
 ## To see on a board, in this order
 
@@ -147,13 +117,6 @@ With 64 or later, on either panel (the Presto has it now):
 10. TWO PANELS ON AT ONCE, each paired, each streaming to one reader -
    what 56's names are for. SEEN on 59: two whole-book downloads at once
    (4c, spike.md 26); two players: not yet.
-
-59's OWN FIX SHOWS ONLY ON THE PICO 2 W WITH 100 BOOKS OR MORE (the
-others, and 7 books, list from memory): a reader open, the card pulled
-several times, its books staying each time (spike.md 24).
-
-Then a start, a book and step 5 on the Pico 2 W (the least memory: 11 KB of
-C heap since 68, 4.5 of it taken while the hotspot is up - the one to watch).
 
 ANY TEST THAT EMPTIES OR ERASES SOMETHING is written whole first, with
 a copy taken and the way back (CLAUDE.md's rule; spike.md 21 has the
@@ -218,18 +181,17 @@ empty-file test in seven steps as the pattern).
 
 | Board | Runs | State |
 |---|---|---|
-| Plus 2 W on the ResTouch 3.5 | build 59 | In the bedroom's bad place, FILLING the 128 GB card (formatted about 17:00). That card was PicoPanel-08ea with MONSTER paired; a format keeps the id and pairings in memory - so it should be still: not seen. |
-| Presto | build 64 | In the bedroom, its best place there (-58). Has the 30 GB Harry Potter card: 8 books, PicoPanel-fc40, the SHIELD paired with it. |
-| Pico 2 W | - | To try (it fits the ResTouch too). |
-| NVIDIA SHIELD | epubunum's reader, on cable | Paired with PicoPanel-fc40 12:59. |
-| MONSTER (Windows, Win64) | epubunum's reader, on cable | Paired with PicoPanel-08ea 12:55 - the card now being filled. |
-| An LG TV (webOS) | ReaderWebOS | Could not pair before 60 (spike.md 27); to be tried with 64. |
+| Presto | 77 or later | Reset 2026-12-19 16:25: PicoPanel-6ca5, nick "presto", the 30 GB card, 9 books. |
+| Plus 2 W on the ResTouch 3.5 | 75 or later | PicoPanel-08ea, nick "ResTouch", the 128 GB card (its fill done and right, 09:56), 8 books, 2 pairings. |
+| Pico 2 W | - | GIVEN UP (the owner 2026-12-19 22:02). |
+| NVIDIA SHIELD | epubunum's reader 0.0.820, on cable | Forgot everything 17:30; paired with the pi5 18:18. |
+| MONSTER (Windows, Win64) | epubunum's reader, on cable | Paired with PicoPanel-08ea 2026-12-18 12:55. |
+| An LG TV (webOS) | ReaderWebOS | Could not pair before 60 (spike.md 27); not heard since. |
 | Ember32 (Amazon Ember 32" TV, Fire OS 8) | epubunum's reader, Android 32-bit | Will not hold an 800 MB book - handoff-epubunum.md 7. THE OWNER'S REAL TEST (2026-12-18 16:05): "ResTouch + Ember32 in same room both using Wifi". Not known to have been paired with a panel. |
 
 ## Waiting on the owner
 
-0. "First thing", above. (The two lines assumed in spike.md 13's plan:
-   "1 + 2 are correct", 2026-12-19 00:23.)
+0. CLAUDE.md's "SESSION HANDOVER": the /touch logs first.
 1. OFFERED 2026-12-18, not answered: a "TRY IT HERE" check on the screen (a
    few seconds sent, then good / OK / poor - the signal alone misleads); the
    signal's mean over a timing in its line (now one reading at its end); the
@@ -325,8 +287,8 @@ empty-file test in seven steps as the pattern).
   (epubunum first); parental controls; OTP at the end
   (11).
 - AUDIOBOOKS ARE LISTED (73, 74, spike.md 37): .m4b, .m4a and .mp3 by name; the
-  Delphi reader folds .mp3 parts itself but CANNOT PLAY ONE FROM A PANEL YET
-  (handoff-epubunum.md 11, its slice 3). Open: readers that do not know them are
+  Delphi reader plays an .m4b from a panel since 2026-12-19 15:10
+  (handoff-epubunum.md 11). Open: readers that do not know them are
   given them too; the link's /books has no kind. FAT32's 4 GB a file holds.
 - FOR THE PRODUCT'S INSTRUCTIONS (26): away from mirrors and big metal
   things, not beside other electronics; a few centimetres can be worth 8 dB.
@@ -341,9 +303,9 @@ Everything here is rebuilt from CLAUDE.md's recipe (apt's ARM toolchain
 - gcc-arm-none-eabi, libnewlib-arm-none-eabi and
 libstdc++-arm-none-eabi-newlib, gcc 13.2; the Pico SDK 2.3.1 cloned
 with its lwip, cyw43-driver and tinyusb submodules; PICO_SDK_PATH set;
-a made-up WiFi: -DWIFI_SSID=test -DWIFI_PASSWORD=testtest). Build all
-three firmwares before a delivery (pimoroni_presto,
-pimoroni_pico_plus2_w_rp2350, pico2_w) with -Wall -Wextra on ours and
+a made-up WiFi: -DWIFI_SSID=test -DWIFI_PASSWORD=testtest). Build
+both firmwares before a delivery (pimoroni_presto,
+pimoroni_pico_plus2_w_rp2350; not pico2_w any more) with -Wall -Wextra on ours and
 no warnings - never the no-copy build (the owner 2026-12-17 22:07) -
 and the extension's layout once (a fake .pico-sdk) when CMakeLists.txt
 changes: THIS SESSION'S WORKSPACE REFUSED the made-up home folder that

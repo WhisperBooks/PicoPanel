@@ -47,9 +47,15 @@
    THE TOUCH PANEL (delivery 80): /touch tries it out (touchtest.h), /touch/aim
    calibrates the ResTouch's again, /touch/stop ends it.
 
+   HOW BRIGHT (delivery 87): /brightness says it, /brightness/N sets it, 1 to
+   100; kept in the board's flash.
+
    THE FACTORY RESET (delivery 77): /factory-reset puts a code on the panel's
    screen, /factory-reset/NNNN with it does it (factory.h); on the setup's
    page too.
+
+   NEW FIRMWARE OVER THE WIFI (delivery 85): PUT /update/KEY with
+   speedtest.bin (update.h); /update says what runs.
 
    HOW SOON LOST DATA IS SENT AGAIN (delivery 64): /resend says TCP's step,
    /resend/N sets it to N ms until a restart - notes/spike.md 31.
@@ -66,6 +72,7 @@
 #include "pico/stdlib.h"
 #include "pico/stdio_usb.h"
 #include "pico/stdio/driver.h"
+#include "tusb.h"
 #include "pico/cyw43_arch.h"
 #include "hardware/clocks.h"
 #include "hardware/watchdog.h"
@@ -125,6 +132,7 @@
 #include "sqlport.h"
 #if SCREEN
 #include "factory.h"
+#include "update.h"
 #endif
 #endif
 
@@ -162,7 +170,10 @@ typedef enum {
     /* /grab (delivery 22): the screen's picture as a BMP file. */
     SRC_GRAB,
     /* /log (delivery 28): the serial port's last lines. */
-    SRC_LOG
+    SRC_LOG,
+    /* PUT /update/KEY (delivery 85): new firmware coming IN - total its
+       bytes, queued those here. */
+    SRC_UPDATE
 } source_t;
 
 /* The bytes sent: i & 0xFF, as speedtest.py. Static, so lwIP may point
@@ -760,6 +771,8 @@ static const char *modes_text(const char *number) {
     return text;
 }
 
+/* Says so when the connection ends with new firmware only partly here (below). */
+static void update_broken(void);
 /* Ends the connection: lwIP's callbacks taken off, closed (or aborted
    when closing fails, or when abort_it - a connection given up, whose
    other end may never answer a close: delivery 35). Returns ERR_ABRT
@@ -778,6 +791,7 @@ static err_t finish_conn(bool abort_it) {
         card_stream_stop();
     conn.stream_mine = false;
 #endif
+    update_broken();
     struct tcp_pcb *pcb = conn.pcb;
     conn.pcb = NULL;
     if (pcb) {
@@ -1121,6 +1135,11 @@ static bool setup_wanted;
 #define WHY_SETUP 0x57494649u
 /* scratch[0] after a factory reset (delivery 77). */
 #define WHY_FACTORY 0x4E455731u
+/* scratch[0] while a new firmware is on trial (delivery 85), its build in
+   scratch[1]: should it stop, the old one says so. */
+#define WHY_TRIAL 0x54524C31u
+/* scratch[0]: the trial found no network in TRIAL_JOIN_MS. */
+#define WHY_NO_NET 0x54524C32u
 /* scratch[0]: core 1 quiet - core 0 stopped feeding the watchdog. */
 #define WHY_CORE1 0x43524531u
 /* scratch[0]: a crash, its core in the low byte; scratch[1] the pc,
@@ -1273,6 +1292,10 @@ static void restart_why(char *why, size_t cap) {
                  (s3 & CFSR_STKOF) ? " - A STACK OVERFLOWED (pc and lr may be noise)" : "",
                  at_name(core0_at_names, count_of(core0_at_names), c0),
                  at_name(core1_at_names, count_of(core1_at_names), c1));
+    else if (s0 == WHY_TRIAL)
+        snprintf(why, cap, "THE NEW FIRMWARE, build %lu, STOPPED OR WAS RESTARTED on its trial", (unsigned long)s1);
+    else if (s0 == WHY_NO_NET)
+        snprintf(why, cap, "THE NEW FIRMWARE, build %lu, joined no network on its trial", (unsigned long)s1);
     else if (s0 == WHY_CORE1)
         snprintf(why, cap, "restarted by the watchdog: CORE 1 STOPPED at %s (core 0 at %s)",
                  at_name(core1_at_names, count_of(core1_at_names), c1),
@@ -1330,6 +1353,34 @@ static void watch_feed(void) {
     watchdog_update();
 }
 
+/* How long the PC is given to see the panel leave its USB, in ms. */
+#define USB_LEAVE_MS 600u
+
+/* LEAVES THE USB BEFORE A RESTART OR AN UPDATE'S WRITING (delivery 87, the owner
+   2026-12-19 23:25: Windows no longer knew the panels after some updates, till
+   ejected or restarted): as a plug pulled, not gone silent in the middle. What is
+   printed after goes to /log alone. A PC that is not there is not waited for. */
+static void usb_leave(void) {
+    if (!tud_connected())
+        return;
+    stdio_flush();
+    stdio_set_driver_enabled(&stdio_usb, false);
+    tud_disconnect();
+    absolute_time_t until = make_timeout_time_ms(USB_LEAVE_MS);
+    while (!time_reached(until)) {
+        watch_feed();
+        sleep_ms(10);
+    }
+}
+
+#if SCREEN && CARD
+/* Back on it: the update was not done. */
+static void usb_back(void) {
+    tud_connect();
+    stdio_set_driver_enabled(&stdio_usb, true);
+}
+#endif
+
 /* A start that cannot go on once the watchdog runs: left to it - the
    board restarts in WATCH_MS and tries again, the log kept (returning
    from main would end in a breakpoint, taken for a crash). */
@@ -1368,6 +1419,48 @@ static err_t answer_setup(void) {
 #endif
 
 #if SCREEN
+/* A brightness set is written to flash once it has stood this long, in ms, and
+   nothing is sent: the screen goes dark for it, and a slider's every step is not
+   to wear the flash. */
+#define BRIGHT_SAVE_MS 3000u
+/* A brightness set is not written yet. */
+static bool bright_due;
+/* When it may be. */
+static absolute_time_t bright_at;
+
+/* /brightness says how bright the screen is; /brightness/N sets it, 1 to 100
+   (delivery 87). */
+static err_t __attribute__((noinline)) answer_brightness(void) {
+    const char *r = conn.req + 15;       /* after "GET /brightness" */
+    char text[120];
+    if (*r == '/') {
+        char *end;
+        unsigned long n = strtoul(r + 1, &end, 10);
+        if (end == r + 1 || !strchr(" ?\r\n", *end) || n < 1 || n > 100)
+            return refuse("/brightness/N: N from 1 to 100");
+        if ((int)n != store_bright()) {
+            store_set_bright((int)n);
+            bright_due = true;
+            bright_at = make_timeout_time_ms(BRIGHT_SAVE_MS);
+            printf("brightness: %lu\n", n);
+        }
+        screen_set_brightness((int)n);
+    }
+    snprintf(text, sizeof text, "brightness %d of 100%s - /brightness/N sets it", store_bright(),
+             bright_due ? ", kept in a few seconds (the screen blinks)" : "");
+    return answer_text("200 OK", text);
+}
+
+/* Writes it, from the main loop, the screen dark meanwhile (store.h). */
+static void __attribute__((noinline)) bright_save(void) {
+    bright_due = false;
+    screen_mode_t was = screen_mode;
+    screen_show(SCREEN_OFF, NULL, 0);
+    printf(store_save(false) ? "brightness: kept\n" : "brightness: NOT KEPT - good until a restart\n");
+    screen_mode = was;
+    show_status(last_doing);
+}
+
 /* /touch: the touch panel tried out; /touch/aim: calibrated first;
    /touch/stop: over (delivery 80; touchtest.h). */
 static err_t __attribute__((noinline)) answer_touch(void) {
@@ -1797,7 +1890,9 @@ typedef enum {
     /* /format. */
     ASK_FORMAT = 0,
     /* /factory-reset (delivery 77). */
-    ASK_FACTORY
+    ASK_FACTORY,
+    /* /update (delivery 85). */
+    ASK_UPDATE
 } ask_t;
 /* The code /format or /factory-reset put on the screen (4 digits; "" when
    none) - never printed or logged (CLAUDE.md: secrets, as a pairing code). */
@@ -1967,6 +2062,7 @@ void factory_tick(void) {
 
 /* The restart into the setup (factory.h). */
 void factory_restart(void) {
+    usb_leave();
     watchdog_hw->scratch[0] = WHY_FACTORY;
     watchdog_reboot(0, 0, 0);
     for (;;)
@@ -1986,6 +2082,213 @@ static void __attribute__((noinline)) do_factory(void) {
     char text[SCREEN_LINE_LEN];
     snprintf(text, sizeof text, "%s", why);
     show_status(text);
+}
+
+/* ---- new firmware over the WiFi (delivery 85; update.h) -------------------- */
+
+/* Wrong words taken before none is, until a restart: nobody on the network
+   tries one after another. */
+#define UPDATE_TRIES 5
+/* What the writing waits, so that the answer goes out and the screen is read,
+   in ms. */
+#define UPDATE_WAIT_MS 2000u
+/* A firmware on trial stays once it has been on the network this long, in ms. */
+#define TRIAL_MS 15000u
+/* ... and is given up when it has joined none this long after its start: the
+   old one is started again. */
+#define TRIAL_JOIN_MS 240000u
+/* An image is here and good: written by the main loop. */
+static bool update_due;
+/* It is being written: this port takes no connection. */
+static bool update_going;
+/* Wrong words so far. */
+static int update_wrong;
+/* The main loop was entered at, in ms. */
+static uint32_t joined_ms;
+/* When the trial's end was last tried, in ms. */
+static uint32_t trial_tried_ms;
+
+/* Why none can be taken now; NULL: one can. */
+static const char *update_busy(void) {
+    return format_due || factory_due || update_due ? "the panel is about to do something else"
+           : card_stream_busy() || reading.active  ? "the card is busy (a book to a reader, or a fill) - try again after"
+                                                   : update_refused();
+}
+
+/* /update: what runs. With no word built in (wifi.cmake's UPDATE_KEY) a code
+   is put on the screen too, good for one update. */
+static err_t __attribute__((noinline)) answer_update(void) {
+    char text[240];
+    update_words(text, sizeof text - 90u);
+    const char *why = update_busy();
+    if (UPDATE_KEY[0] == '\0' && !why && screen_on) {
+        ask_show(ASK_UPDATE, "UPDATE? code");
+        strcat(text, ". Send one within 60 s: curl.exe -T speedtest.bin .../update/CODE (on the screen)");
+    } else if (why) {
+        size_t n = strlen(text);
+        snprintf(text + n, sizeof text - n, ". No update now: %.60s", why);
+    }
+    return answer_text("200 OK", text);
+}
+
+/* At the start, for the log: what runs. */
+static void __attribute__((noinline)) say_update(void) {
+    char words[160];
+    update_words(words, sizeof words);
+    printf("update: %s\n", words);
+}
+
+/* Whether the word after "PUT /update/" is the one built in, or the code
+   shown. */
+static bool update_word(const char *p) {
+    size_t n = strcspn(p, " ?\r\n");
+    if (UPDATE_KEY[0] == '\0')
+        return ask_same(ASK_UPDATE, p);
+    return n == strlen(UPDATE_KEY) && memcmp(p, UPDATE_KEY, n) == 0;
+}
+
+/* The number after a header's name in the request; -1: not there. */
+static long header_number(const char *name) {
+    size_t n = strlen(name);
+    for (const char *l = strstr(conn.req, "\r\n"); l; l = strstr(l + 2, "\r\n")) {
+        size_t i = 0;
+        while (i < n && (l[2 + i] | 0x20) == name[i])
+            i++;
+        if (i == n)
+            return strtol(l + 2 + n, NULL, 10);
+    }
+    return -1;
+}
+
+/* PUT /update/KEY: whether the image may come. The bytes are update_take's. */
+static err_t __attribute__((noinline)) start_update(void) {
+    const char *why = update_busy();
+    if (why)
+        return answer_text("409 Conflict", why);
+    if (update_wrong >= UPDATE_TRIES)
+        return answer_text("403 Forbidden", "too many wrong words - not before a restart");
+    if (!update_word(conn.req + 12)) {   /* after "PUT /update/" */
+        update_wrong++;
+        printf("update: refused - the word or code was wrong\n");
+        return answer_text("403 Forbidden", UPDATE_KEY[0] ? "wrong - it is UPDATE_KEY in wifi.cmake"
+                                                          : "wrong or old code - ask /update for one");
+    }
+    long len = header_number("content-length:");
+    if (len <= 0)
+        return answer_text("400 Bad Request", "send the file: curl.exe -T speedtest.bin .../update/KEY");
+    if ((unsigned long)len > UPDATE_MAX)
+        return answer_text("413 Too Large", "too long for a speedtest.bin - the .uf2, perhaps? Send the .bin beside it");
+    printf("update: %ld bytes coming\n", len);
+    conn.source = SRC_UPDATE;
+    conn.started = true;
+    conn.total = (uint64_t)len;
+    conn.queued = 0;
+    update_room();                       /* what was there is none any more */
+    show_status("receiving an update");
+    if (strstr(conn.req, "100-continue")) {   /* curl asks first; without it, it waits a second */
+        static const char go[] = "HTTP/1.1 100 Continue\r\n\r\n";
+        if (tcp_write(conn.pcb, go, sizeof go - 1, TCP_WRITE_FLAG_COPY) == ERR_OK)
+            tcp_output(conn.pcb);
+    }
+    return ERR_OK;
+}
+
+/* The image is here: looked at, and answered. */
+static err_t __attribute__((noinline)) update_here(void) {
+    int build = 0;
+    char text[160];
+    const char *why = update_check((uint32_t)conn.total, &build);
+    if (!why)
+        why = update_busy();             /* a reader may have begun a book meanwhile */
+    if (why) {
+        printf("update: not taken - %s\n", why);
+        show_status("update not taken - /log");
+        return answer_text("409 Conflict", why);
+    }
+    printf("update: build %d is here and whole - written now\n", build);
+    update_due = true;
+    snprintf(text, sizeof text, "build %d is here and whole. The screen goes dark while it is written, then the panel "
+             "restarts; ask /update in a minute", build);
+    return answer_text("200 OK", text);
+}
+
+/* Bytes of the image from p, skip of them not (the request's). */
+static err_t __attribute__((noinline)) update_take(const struct pbuf *p, uint16_t skip) {
+    uint64_t left = conn.total - conn.queued;
+    uint32_t n = (uint32_t)p->tot_len - skip;
+    if (n > left)
+        n = (uint32_t)left;
+    if (n)
+        pbuf_copy_partial(p, update_room() + conn.queued, (u16_t)n, skip);
+    conn.queued += n;
+    return conn.queued == conn.total ? update_here() : ERR_OK;
+}
+
+/* Broken off (above): nothing was written. */
+static void __attribute__((noinline)) update_broken(void) {
+    if (conn.source != SRC_UPDATE || !conn.started || conn.refused)
+        return;
+    printf("update: broken off after %llu of %llu bytes - nothing was written\n", (unsigned long long)conn.queued,
+           (unsigned long long)conn.total);
+    show_status("update broken off");
+}
+
+/* Writes it, from the main loop: as the factory reset, the readers told first
+   and the screen dark. Back only when it could not. */
+static void __attribute__((noinline)) do_update(void) {
+    static const char lines[][SCREEN_LINE_LEN] = {"", "          UPDATING", "", "The screen goes dark for",
+                                                  "half a minute.", "", "Do not pull the plug."};
+    update_due = false;
+    update_going = true;
+    touchtest_stop();
+    bool was_down = link_is_down();
+    link_set_down(true);
+    link_poll();
+    screen_set_graph(NULL, NULL, 0, NULL, NULL);
+    screen_show(SCREEN_STILL, lines, (int)(sizeof lines / sizeof lines[0]));
+    absolute_time_t until = make_timeout_time_ms(UPDATE_WAIT_MS);
+    while (!time_reached(until))
+        factory_tick();
+    screen_show(SCREEN_OFF, NULL, 0);    /* dark: the flash is written (store.h) */
+    usb_leave();
+    const char *why = update_write(pattern, factory_tick);   /* the pattern's 8 KB lent */
+    for (uint32_t i = 0; i < CHUNK; i++)
+        pattern[i] = (uint8_t)(i & 0xFF);
+    usb_back();
+    printf("update: NOT DONE - %s; this firmware goes on\n", why);
+    link_set_down(was_down);
+    update_going = false;
+    if (screen_mode == SCREEN_OFF)
+        screen_mode = SCREEN_STILL;
+    show_status("update NOT done - /log");
+}
+
+/* The main loop's, while on trial: it stays once it has been on the network
+   for TRIAL_MS, nothing being sent just then. */
+static void __attribute__((noinline)) trial_step(uint32_t now) {
+    if (now - joined_ms < TRIAL_MS || now - trial_tried_ms < 1000u || conn.pcb || card_stream_busy())
+        return;
+    trial_tried_ms = now;
+    screen_show(SCREEN_OFF, NULL, 0);    /* dark for a blink: the flash is written (store.h) */
+    bool good = update_confirm();
+    if (good) {
+        watchdog_hw->scratch[0] = 0;
+        watchdog_hw->scratch[1] = 0;
+    }
+    printf("update: build %d %s\n", PICOPANEL_BUILD, good ? "works - it stays" : "could not be confirmed - again in 1 s");
+    show_status(good ? "updated" : "waiting");
+}
+
+/* While no network is joined yet: a trial that finds none is over. */
+static void trial_no_net(void) {
+    if (!update_trial() || joined_ms || to_ms_since_boot(get_absolute_time()) < TRIAL_JOIN_MS)
+        return;
+    printf("update: no network joined - back to the firmware before\n");
+    usb_leave();
+    watchdog_hw->scratch[0] = WHY_NO_NET;
+    watchdog_reboot(0, 0, 0);
+    for (;;)
+        tight_loop_contents();
 }
 
 /* The same from the setup's page (setup.h): the link may not run yet, and the
@@ -2044,6 +2347,8 @@ static err_t start_answer(void) {
 #if SCREEN
     if (strncmp(conn.req, "GET /touch", 10) == 0 && strchr(" /?\r\n", conn.req[10]))
         return answer_touch();
+    if (strncmp(conn.req, "GET /brightness", 15) == 0 && strchr(" /?\r\n", conn.req[15]))
+        return answer_brightness();
     if (strncmp(conn.req, "GET /setup", 10) == 0 && strchr(" ?\r\n", conn.req[10]))
         return answer_setup();
 #endif
@@ -2064,6 +2369,10 @@ static err_t start_answer(void) {
 #if SCREEN
     if (strncmp(conn.req, "GET /factory-reset", 18) == 0 && strchr(" /?\r\n", conn.req[18]))
         return answer_factory();
+    if (strncmp(conn.req, "GET /update", 11) == 0 && strchr(" ?\r\n", conn.req[11]))
+        return answer_update();
+    if (strncmp(conn.req, "PUT /update/", 12) == 0)
+        return start_update();
 #endif
     if (strncmp(conn.req, "GET /fill", 9) == 0 && strchr(" /?\r\n", conn.req[9]))
         return answer_fill();
@@ -2221,6 +2530,10 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
 #endif
     if (conn.refused)
         return conn.acked >= conn.header_len ? end_conn() : ERR_OK;
+    if (conn.source == SRC_UPDATE) {     /* "100 Continue" is there: the answer counts from here */
+        conn.acked = 0;
+        return ERR_OK;
+    }
     if (conn.acked >= (uint64_t)conn.header_len + conn.total) {
         err_t e = end_conn();            /* closed first: the reader is done */
         if (conn.source == SRC_GRAB)
@@ -2249,20 +2562,33 @@ static err_t on_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) 
         return ERR_OK;
     }
     conn.moved_ms = to_ms_since_boot(get_absolute_time());
+    uint16_t skip = 0;                   /* the request's own bytes in this packet */
     if (!conn.started) {
+        size_t had = conn.req_len;
         size_t room = sizeof conn.req - 1 - conn.req_len;
         size_t take = p->tot_len < room ? p->tot_len : room;
         pbuf_copy_partial(p, conn.req + conn.req_len, (u16_t)take, 0);
         conn.req_len += take;
         conn.req[conn.req_len] = '\0';
+        const char *end = strstr(conn.req, "\r\n\r\n");
+        if (end)
+            skip = (uint16_t)((size_t)(end + 4 - conn.req) - had);
     }
     tcp_recved(pcb, p->tot_len);
-    pbuf_free(p);
+    err_t result = ERR_OK;
     if (!conn.started &&
         (strstr(conn.req, "\r\n\r\n") || strstr(conn.req, "\n\n") ||
          conn.req_len == sizeof conn.req - 1))
-        return start_answer();
-    return ERR_OK;
+        result = start_answer();
+#if SCREEN && CARD
+    /* new firmware (delivery 85): all after the request's empty line */
+    if (result == ERR_OK && conn.pcb && conn.source == SRC_UPDATE && !conn.refused)
+        result = update_take(p, skip);
+#else
+    (void)skip;
+#endif
+    pbuf_free(p);
+    return result;
 }
 
 /* lwIP: the connection is gone (reset, timed out); its pcb is freed. */
@@ -2273,6 +2599,7 @@ static void on_err(void *arg, err_t err) {
         card_stream_stop();
     conn.stream_mine = false;
 #endif
+    update_broken();
     printf("dropped (lwIP error %d) after %llu bytes\n", err,
            (unsigned long long)conn.acked);
     conn.pcb = NULL;
@@ -2285,7 +2612,7 @@ static bool busy(void) {
     if (reading.active)
         return true;
 #if SCREEN
-    if (factory_going)
+    if (factory_going || update_due || update_going)
         return true;
 #endif
 #endif
@@ -2384,6 +2711,9 @@ static void splash_status(const char *fmt, ...) {
 /* The watchdog fed while a join or the setup goes on (setup.h). */
 void setup_tick(void) {
     core0_at = CORE0_AT_WIFI;
+#if CARD
+    trial_no_net();
+#endif
     watch_feed();
 }
 
@@ -2446,7 +2776,10 @@ int main(void) {
     stack_guard();                       /* core 0's stack overflowing is a crash (delivery 51) */
     stdio_init_all();
     stdio_set_driver_enabled(&log_driver, true);   /* every line kept for /log too */
-    if (log_kept) {
+    /* the old firmware after a new one's trial: the ring may be elsewhere */
+    bool after_trial = watchdog_caused_reboot() &&
+                       (watchdog_hw->scratch[0] == WHY_TRIAL || watchdog_hw->scratch[0] == WHY_NO_NET);
+    if (log_kept || after_trial) {
         static char why[200];            /* static: core 0's stack is 4 KB */
         restart_why(why, sizeof why);
         printf("\n---- %s - the lines above kept ----\n", why);
@@ -2459,12 +2792,26 @@ int main(void) {
     for (uint32_t i = 0; i < CHUNK; i++)
         pattern[i] = (uint8_t)(i & 0xFF);
 
+#if SCREEN && CARD
+    update_start();                      /* which copy runs; a trial's time begins (delivery 85) */
+    if (update_trial()) {
+        watchdog_hw->scratch[0] = WHY_TRIAL;
+        watchdog_hw->scratch[1] = PICOPANEL_BUILD;
+    }
+    const int terminal = update_trial() ? 0 : 50;   /* its time is not spent waiting */
+#else
+    const int terminal = 50;
+#endif
     /* Up to 5 s for a terminal on USB serial, so the first lines are seen. */
-    for (int i = 0; i < 50 && !stdio_usb_connected(); i++)
+    for (int i = 0; i < terminal && !stdio_usb_connected(); i++)
         sleep_ms(100);
     printf("\nspeedtest (PicoPanel %d.%d.%d) on %s, %lu MHz\n", PICOPANEL_MAJOR,
            PICOPANEL_MINOR, PICOPANEL_BUILD, BOARD_NAME,
            (unsigned long)(clock_get_hz(clk_sys) / 1000000u));
+
+#if SCREEN && CARD
+    say_update();
+#endif
 
 #if LWIP_IN_PSRAM
     /* lwIP's buffers are in PSRAM here (lwipopts.h): without it, stop. */
@@ -2479,6 +2826,7 @@ int main(void) {
            store_emptied() ? " - emptied: the setup comes first" : "");
     setup_wanted = setup_wanted || store_emptied();
     setup_zone_changed();                /* FAT's dates are local (delivery 51) */
+    screen_set_brightness(store_bright());   /* the splash too (delivery 87) */
 #endif
 #if CARD
     card_bus_init();                     /* the ResTouch's LCD shares the card's SPI (delivery 47) */
@@ -2565,6 +2913,9 @@ int main(void) {
 #if CARD
     uint32_t panel_checked_ms = 0;       /* the panel's line, looked at 4 times a second */
 #endif
+#endif
+#if SCREEN && CARD
+    joined_ms = link_ok_ms ? link_ok_ms : 1u;
 #endif
     while (true) {
         watch_feed();
@@ -2657,8 +3008,17 @@ int main(void) {
             }
         }
 #endif
+#if SCREEN
+        if (bright_due && !touchtest_on() && (reset_due || time_reached(bright_at)) && conn.pcb == NULL
+#if CARD
+            && !card_stream_busy() && !reading.active && !code_on_screen()
+#endif
+        )
+            bright_save();
+#endif
         if (reset_due && time_reached(reset_at)) {   /* /reset: between card writes */
             printf("restarting\n");
+            usb_leave();
             watchdog_hw->scratch[0] = reset_to_setup ? WHY_SETUP : WHY_RESET;   /* said at the next start */
             watchdog_reboot(0, 0, 0);
             for (;;)
@@ -2702,6 +3062,11 @@ int main(void) {
             core0_at = CORE0_AT_CARD;
             do_factory();
         }
+        /* new firmware (delivery 85): once the answer has gone out */
+        if (update_due && conn.pcb == NULL)
+            do_update();
+        if (update_trial())
+            trial_step(now);
 #endif
         /* the fill: a chunk each time round, the screen told each 2 s */
         if (card_filling()) {
@@ -2759,7 +3124,7 @@ int main(void) {
            acknowledgement that could not come - asked again here. With
            bytes in flight on_sent goes on, as before. */
         core0_at = CORE0_AT_PUMP;
-        if (conn.pcb && conn.started && !conn.refused && conn.queued < conn.total &&
+        if (conn.pcb && conn.started && !conn.refused && conn.queued < conn.total && conn.source != SRC_UPDATE &&
             (conn.stream_mine || tcp_sndqueuelen(conn.pcb) == 0))
             pump();
     }

@@ -57,7 +57,8 @@ bool store_forget(const char *ssid);
 
 /* Something was kept once and no network is now: the board after a factory
    reset (delivery 77), or with its last network forgotten - the setup comes
-   first. Never true of a board nothing but a calibration was ever kept in. */
+   first. Never true of a board nothing but a calibration or the brightness was
+   ever kept in. */
 bool store_emptied(void);
 
 /* Takes every network and the zone out, in memory (the factory reset). */
@@ -72,6 +73,12 @@ bool store_touch(int32_t map[STORE_TOUCH]);
 void store_set_touch(const int32_t map[STORE_TOUCH]);
 /* Takes it out, in memory: one that was not proved. */
 void store_no_touch(void);
+
+/* How bright the screen is, 1 to 100; 100 when nothing is kept (delivery 87).
+   A factory reset forgets it. */
+int store_bright(void);
+/* Sets it, in memory. */
+void store_set_bright(int percent);
 
 /* The time zone's rule ("" : none set). */
 const char *store_zone(void);

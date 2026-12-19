@@ -69,6 +69,19 @@ if (WIFI_SSID STREQUAL "your-ssid" OR WIFI_PASSWORD STREQUAL "your-password")
                         "put the network's name and password in it")
 endif()
 
+# The word an update over the WiFi is sent with (delivery 85, update.h): set by
+# UPDATE_KEY in wifi.cmake, empty without - the panel then shows a code. It
+# goes into an address, so only letters, digits, - and _.
+if (NOT DEFINED UPDATE_KEY)
+    set(UPDATE_KEY "")
+endif()
+if (NOT UPDATE_KEY STREQUAL "" AND NOT UPDATE_KEY MATCHES "^[A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-]+$")
+    message(FATAL_ERROR "UPDATE_KEY in wifi.cmake: 8 or more of A-Z a-z 0-9 - _")
+endif()
+if (UPDATE_KEY STREQUAL "your-update-key")
+    message(FATAL_ERROR "wifi.cmake still has the example's your-update-key: put a word of your own in it")
+endif()
+
 # The SD card, the Presto's (delivery 12) and the ResTouch's (delivery
 # 47): Carl Kugler's driver and ChaN's FatFs, vendored in lib/
 # (VENDORED.txt says what and why); ffconf.h here, found first, keeps
@@ -113,7 +126,7 @@ option(PICOPANEL_ROTATE_180 "Turn the ResTouch's picture 180 degrees" OFF)
 # setup.h), for the boards with a screen; Nayuki's QR codes (lib/qrcodegen,
 # VENDORED.txt); and what stands for the SD driver's SDIO half (no_sdio/).
 set(QRCODEGEN ${CMAKE_CURRENT_LIST_DIR}/../../lib/qrcodegen)
-set(SETUP_SOURCES setup.c portal.c store.c factory.c canvas.c keys.c touch.c aim.c touchtest.c wifiui.c no_sdio/no_sdio.c ${QRCODEGEN}/qrcodegen.c)
+set(SETUP_SOURCES setup.c portal.c store.c factory.c update.c canvas.c keys.c touch.c aim.c touchtest.c wifiui.c no_sdio/no_sdio.c ${QRCODEGEN}/qrcodegen.c)
 
 function(speedtest_firmware name)
     add_executable(${name} main.c clock.c)
@@ -126,7 +139,12 @@ function(speedtest_firmware name)
         WIFI_PASSWORD=\"${WIFI_PASSWORD}\"
         BOARD_NAME=\"${PICO_BOARD}\"
         CYW43_HOST_NAME=\"speedtest\"
+        UPDATE_KEY=\"${UPDATE_KEY}\"
     )
+
+    # The header the boot ROM reads has a version in it: update.c counts it up
+    # with each update, so that the newer of the two copies is started.
+    target_compile_definitions(${name} PRIVATE PICO_CRT0_VERSION_MAJOR=1 PICO_CRT0_VERSION_MINOR=0)
 
     # Each core's stack 4 KB, the whole of its scratch bank (the SDK's
     # own 2 KB until delivery 51; core 1's follows this unless
@@ -192,6 +210,7 @@ function(speedtest_firmware name)
             pico_multicore
             hardware_dma
             hardware_spi
+            hardware_pwm
             no-OS-FatFS-SD-SDIO-SPI-RPi-Pico
             pico_rand
             pico_flash
@@ -223,5 +242,5 @@ speedtest_firmware(speedtest)
 
 # Our own files with all of gcc's usual warnings (the SDK's are built as
 # the SDK builds them): a build with a warning is not delivered.
-set_source_files_properties(main.c clock.c presto_screen.c restouch_screen.c card.c link.c sha256.c catalog.c sqlport.c setup.c portal.c store.c factory.c canvas.c keys.c touch.c aim.c touchtest.c wifiui.c no_sdio/no_sdio.c PROPERTIES
+set_source_files_properties(main.c clock.c presto_screen.c restouch_screen.c card.c link.c sha256.c catalog.c sqlport.c setup.c portal.c store.c factory.c update.c canvas.c keys.c touch.c aim.c touchtest.c wifiui.c no_sdio/no_sdio.c PROPERTIES
     COMPILE_OPTIONS "-Wall;-Wextra")

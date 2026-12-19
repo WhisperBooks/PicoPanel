@@ -9,6 +9,6 @@
 /* Changes only when the owner says. */
 #define PICOPANEL_MINOR 0
 /* The delivery that last changed the repository. */
-#define PICOPANEL_BUILD 82
+#define PICOPANEL_BUILD 87
 
 #endif

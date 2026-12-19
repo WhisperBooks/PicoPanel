@@ -469,9 +469,27 @@ static void lcd_bank(uint8_t bank) {
     lcd_command(0xFF, sizeof data, data);
 }
 
-/* Turns the backlight full on or off. */
+/* The backlight's PWM level when lit (screen_set_brightness). */
+static volatile uint16_t light = BACKLIGHT_TOP;
+/* It is lit. */
+static volatile bool lit;
+
+/* Turns the backlight on, as bright as set, or off. */
 static void backlight(bool on) {
-    pwm_set_gpio_level(PIN_BACKLIGHT, on ? BACKLIGHT_TOP : 0u);
+    lit = on;
+    pwm_set_gpio_level(PIN_BACKLIGHT, on ? light : 0u);
+}
+
+/* How bright (screen.h). Pimoroni's curve (their set_backlight): this
+   backlight shows nothing much under 181 of its 6200, and has most of its
+   range below 950. */
+void screen_set_brightness(int percent) {
+    uint32_t p = (uint32_t)percent;
+    light = percent >= 100 ? BACKLIGHT_TOP : (uint16_t)(181u + p * p * 765u / 10000u);
+    if (lit)
+        pwm_set_gpio_level(PIN_BACKLIGHT, light);
+    if (!lit)                            /* core 1 made it dark meanwhile */
+        pwm_set_gpio_level(PIN_BACKLIGHT, 0u);
 }
 
 /* Sets the panel up by its SPI, as Pimoroni's common_init and

@@ -3,3 +3,8 @@
 # .uf2: never pass a .uf2 on.
 set(WIFI_SSID "your-ssid")
 set(WIFI_PASSWORD "your-password")
+# The word new firmware is sent to the panel with, over the WiFi (since delivery
+# 85): 8 or more of A-Z a-z 0-9 - _, a word of its own, NOT one used elsewhere -
+# it goes over the network as it is. Without this line the panel shows a code
+# for each update instead.
+set(UPDATE_KEY "your-update-key")

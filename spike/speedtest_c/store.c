@@ -53,6 +53,22 @@ typedef struct {
 /* The first word of a calibration. */
 #define TOUCH_MAGIC 0x48435554u
 
+/* The screen's brightness, behind the calibration (delivery 87): firmware from
+   before does not read it, and this reads what that wrote (zeros: none). */
+typedef struct {
+    /* BRIGHT_MAGIC. */
+    uint32_t magic;
+    /* 1 to 100. */
+    uint32_t percent;
+    /* 1: nothing of the owner's networks or zone was ever kept (store_emptied). */
+    uint32_t alone;
+    /* All before it added up. */
+    uint32_t sum;
+} bright_kept_t;
+
+/* The first word of a brightness. */
+#define BRIGHT_MAGIC 0x54475242u
+
 /* An image as it is written: whole flash pages. */
 typedef union {
     /* What is in them. */
@@ -61,12 +77,14 @@ typedef union {
         image_t image;
         /* The calibration. */
         touch_kept_t touch;
+        /* The brightness. */
+        bright_kept_t bright;
     };
     /* Its bytes, with the rest of the last page. */
     uint8_t bytes[IMAGE_BYTES];
 } pages_t;
 
-_Static_assert(offsetof(pages_t, touch) + sizeof(touch_kept_t) <= IMAGE_BYTES, "more than what is written");
+_Static_assert(offsetof(pages_t, bright) + sizeof(bright_kept_t) <= IMAGE_BYTES, "more than what is written");
 
 /* What is in memory. */
 static pages_t kept;
@@ -95,9 +113,10 @@ bool flash_put(int sector, const uint8_t *data);
 /* The program's end in flash (the linker's). */
 extern char __flash_binary_end;
 
-/* A sector's bytes, as the chip maps them. */
+/* A sector's bytes, read from the flash itself: at XIP_BASE is the running
+   firmware's copy and no more, once there are two (update.h, delivery 85). */
 static const uint8_t *flash_at(int sector) {
-    return (const uint8_t *)(XIP_BASE + STORE_OFFSET + (uint32_t)sector * SECTOR_BYTES);
+    return (const uint8_t *)(XIP_NOCACHE_NOALLOC_NOTRANSLATE_BASE + STORE_OFFSET + (uint32_t)sector * SECTOR_BYTES);
 }
 
 /* What write_sector is to do. */
@@ -203,12 +222,33 @@ static bool touch_good(void) {
     return kept.touch.magic == TOUCH_MAGIC && kept.touch.sum == touch_sum();
 }
 
+/* A brightness's sum. */
+static uint32_t bright_sum(void) {
+    return BRIGHT_MAGIC + kept.bright.percent + kept.bright.alone;
+}
+
+/* A brightness is kept. */
+static bool bright_good(void) {
+    return kept.bright.magic == BRIGHT_MAGIC && kept.bright.sum == bright_sum() && kept.bright.percent >= 1 &&
+           kept.bright.percent <= 100;
+}
+
+/* Nothing but a calibration or a brightness was ever kept in this board. */
+static bool alone(void) {
+    return store_count() == 0 && (sector_now < 0 || (touch_good() && kept.touch.alone) ||
+                                  (bright_good() && kept.bright.alone));
+}
+
 /* Something of the owner's is kept, or was and is taken out: the board is no
-   longer one with a calibration alone. */
-static void touch_not_alone(void) {
+   longer one with a calibration or a brightness alone. */
+static void not_alone(void) {
     if (touch_good() && kept.touch.alone) {
         kept.touch.alone = 0;
         kept.touch.sum = touch_sum();
+    }
+    if (bright_good() && kept.bright.alone) {
+        kept.bright.alone = 0;
+        kept.bright.sum = bright_sum();
     }
 }
 
@@ -222,16 +262,32 @@ bool store_touch(int32_t map[STORE_TOUCH]) {
 
 /* Sets it (store.h). */
 void store_set_touch(const int32_t map[STORE_TOUCH]) {
-    bool alone = sector_now < 0 || (touch_good() && kept.touch.alone);
+    bool was = alone();
     memcpy(kept.touch.map, map, sizeof kept.touch.map);
     kept.touch.magic = TOUCH_MAGIC;
-    kept.touch.alone = alone && store_count() == 0;
+    kept.touch.alone = was;
     kept.touch.sum = touch_sum();
 }
 
 /* Takes it out (store.h). */
 void store_no_touch(void) {
     memset(&kept.touch, 0, sizeof kept.touch);
+}
+
+/* ---- the brightness ------------------------------------------------------- */
+
+/* How bright (store.h). */
+int store_bright(void) {
+    return bright_good() ? (int)kept.bright.percent : 100;
+}
+
+/* Sets it (store.h). */
+void store_set_bright(int percent) {
+    bool was = alone();
+    kept.bright.magic = BRIGHT_MAGIC;
+    kept.bright.percent = (uint32_t)percent;
+    kept.bright.alone = was;
+    kept.bright.sum = bright_sum();
 }
 
 /* ---- the networks and the zone -------------------------------------------- */
@@ -246,13 +302,14 @@ int store_count(void) {
 
 /* Emptied (store.h): an image is there, and no network in it. */
 bool store_emptied(void) {
-    return sector_now >= 0 && store_count() == 0 && !(touch_good() && kept.touch.alone);
+    return sector_now >= 0 && store_count() == 0 && !alone();
 }
 
 /* Everything out, in memory (store.h); the count of saves goes on, so that
    the sector written next is the newer. */
 void store_clear(void) {
-    touch_not_alone();
+    not_alone();
+    memset(&kept.bright, 0, sizeof kept.bright);
     memset(kept.image.nets, 0, sizeof kept.image.nets);
     memset(kept.image.zone, 0, sizeof kept.image.zone);
 }
@@ -285,7 +342,7 @@ void store_add(const char *ssid, const char *pass, bool typed) {
     net.typed = typed ? 1 : 0;
     if (!net.ssid[0])
         return;
-    touch_not_alone();
+    not_alone();
     store_forget(net.ssid);
     memmove(&kept.image.nets[1], &kept.image.nets[0], (STORE_NETS - 1) * sizeof net);
     kept.image.nets[0] = net;

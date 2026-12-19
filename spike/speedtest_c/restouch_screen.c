@@ -33,6 +33,8 @@
 #include "pico/multicore.h"
 #include "pico/flash.h"
 #include "hardware/dma.h"
+#include "hardware/clocks.h"
+#include "hardware/pwm.h"
 #include "hardware/spi.h"
 #include "hardware/sync.h"
 
@@ -78,8 +80,12 @@
 #define PIN_CLK 10
 /* The SPI data out. */
 #define PIN_MOSI 11
-/* The backlight (high: on). */
+/* The backlight (high: on), by PWM since delivery 87. */
 #define PIN_BL 13
+/* The backlight PWM's top value: full brightness. */
+#define BACKLIGHT_TOP 10000u
+/* Its frequency, in Hz: as Waveshare's MicroPython demo for this screen. */
+#define BACKLIGHT_HZ 1000u
 /* The panel's reset (low: in reset). */
 #define PIN_RST 15
 /* The touch controller's chip select, held high. */
@@ -248,6 +254,38 @@ static void lcd_command_data(uint8_t cmd, size_t len, const uint8_t *data) {
     lcd_data(len, data);
 }
 
+/* The backlight's PWM level when lit (screen_set_brightness). */
+static volatile uint16_t light = BACKLIGHT_TOP;
+/* It is lit. */
+static volatile bool lit;
+
+/* Turns the backlight on, as bright as set, or off. */
+static void backlight(bool on) {
+    lit = on;
+    pwm_set_gpio_level(PIN_BL, on ? light : 0u);
+}
+
+/* Gives the backlight's pin to the PWM, dark. */
+static void backlight_start(void) {
+    pwm_config cfg = pwm_get_default_config();
+    pwm_config_set_wrap(&cfg, BACKLIGHT_TOP - 1u);   /* so that the top is on all the time */
+    pwm_config_set_clkdiv(&cfg, (float)clock_get_hz(clk_sys) / (float)(BACKLIGHT_HZ * BACKLIGHT_TOP));
+    pwm_init(pwm_gpio_to_slice_num(PIN_BL), &cfg, true);
+    backlight(false);
+    gpio_set_function(PIN_BL, GPIO_FUNC_PWM);
+}
+
+/* How bright (screen.h): the percent squared, as the eye takes light, from a
+   hundredth of the time up. */
+void screen_set_brightness(int percent) {
+    uint32_t p = (uint32_t)percent;
+    light = percent >= 100 ? BACKLIGHT_TOP : (uint16_t)(100u + p * p * (BACKLIGHT_TOP - 100u) / 10000u);
+    if (lit)
+        pwm_set_gpio_level(PIN_BL, light);
+    if (!lit)                            /* core 1 made it dark meanwhile */
+        pwm_set_gpio_level(PIN_BL, 0u);
+}
+
 /* Takes the pins, the SPI and a DMA channel, resets the panel and sets
    it up as Waveshare's demo does for the 3.5 (their LCD_InitReg), then
    landscape, 480 x 320 (their U2D_R2L). The backlight is left off.
@@ -269,6 +307,7 @@ static bool screen_setup(void) {
     gpio_put(PIN_TP_CS, 1);
     gpio_put(PIN_SD_CS, 1);
     gpio_put(PIN_BL, 0);
+    backlight_start();
     gpio_put(PIN_DC, 1);
 
 #if CARD
@@ -610,10 +649,10 @@ static void do_ask(uint32_t *n) {
         mode = mode == SCREEN_OFF ? SCREEN_OFF : SCREEN_STILL;   /* no HALF here */
 
     if (mode == SCREEN_OFF) {
-        gpio_put(PIN_BL, 0);
+        backlight(false);
     } else {
         send_picture(mode == SCREEN_DRAW, (*n)++);
-        gpio_put(PIN_BL, 1);
+        backlight(true);
     }
     mode_now = mode;
     __dmb();
