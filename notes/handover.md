@@ -1,6 +1,6 @@
 # Handover - the older part (written at 65; put right 2026-12-19, delivery 83)
 
-START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 92,
+START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 95,
 what is waiting, what comes next. THIS FILE keeps what is older and still holds:
 the deliveries from 59, the checks on a board not done yet, what the review left,
 how the owner works, what is settled, what is open. Where they differ, CLAUDE.md's
@@ -82,6 +82,9 @@ is right.
 | 90 restouch-proof | touch.c, touch.h, aim.c, touchtest.c: the calibration's proof by the middle of its readings; the last readings of a touch held back (49). |
 | 91 notes | notes only: handoff-epubunum.md 15 (the SHIELD's pairing, 2026-12-20), the ResTouch's touch seen. |
 | 92 sound-first | link.c: blocks beside a waiting sound two segments, not four; a second ask to pair logged; 15 put right, 16 new (50). |
+| 93 sound-pieces | card.c, card.h: a sound's bytes read from the card 8 KB at a time, whole sectors (51). |
+| 94 sound-ahead | card.c, card.h, link.c: a sound's next pieces read while the last are on the way; "its card:" in /log after a sound (52). |
+| 95 notes | notes only: handoff-epubunum.md 17, the panel's word on epubunum's open questions. |
 
 68, 70, 77, 80, 81, 82, 85 and 87 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 

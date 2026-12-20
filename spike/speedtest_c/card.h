@@ -202,15 +202,26 @@ card_part_t *card_part_open(const char *path);
 
 /* Reads up to want bytes (at most CARD_PART_MAX) from offset on; data
    points to them, good until the next call of this, card_read or the
-   fill. Returns how many, 0 at the file's end, -1 when the read failed
+   fill. Returns how many - FEWER THAN WANTED where the piece read from the
+   card ends (delivery 93: 8 KB at a time, whole sectors, given out until used
+   up; ask again for the rest) -, 0 at the file's end, -1 when the read failed
    (the card taken out too - the part is then only to be closed). Core
    0. */
 int card_part_read(card_part_t *part, uint64_t offset, size_t want, const uint8_t **data);
 
+/* READS AHEAD for a part that is being sent (delivery 94): sees to it that the
+   piece with the byte at offset, and then up to more pieces after it, are read
+   from the card - ONE read of 8 KB at the most each call, some 4 ms, so that it
+   can be called each time round while there is nothing to send. True when it
+   read. card_part_read gives out of what is there. Nothing is read but by this
+   call, for this part, so far and no further: who calls it stops it. Core 0. */
+bool card_part_ahead(card_part_t *part, uint64_t offset, unsigned more);
+
 /* Closes it (NULL: nothing). */
 void card_part_close(card_part_t *part);
 
-/* The most card_part_read reads at once: some 5 ms of the card. */
+/* The most card_part_read gives at once. What it reads from the card at once
+   is 8 KB: some 4 ms. */
 #define CARD_PART_MAX 12288u
 
 /* Reads the text file at path (up to cap - 1 bytes) into buf, closed

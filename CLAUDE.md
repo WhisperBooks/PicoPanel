@@ -5,11 +5,11 @@ up to date with every change. The rules follow fpcBookManager's and
 epubunum's CLAUDE.md (same owner, same conventions); where this file is
 silent, those apply.
 
-## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 - 92 added 2026-12-20, 92 at 14:50)
+## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 - 95 added 2026-12-20, 95 at 15:20)
 
 For a session starting cold: this first, then Rules and Deliveries below, then
 the parts of notes/spike.md it names. It replaces what an older note says where
-they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 - 92.
+they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 - 95.
 
 WHERE IT STANDS
 - BOTH PANELS TAKE UPDATES OVER THE WIFI (the owner 23:21: "OK, both update"; 23:25:
@@ -48,7 +48,27 @@ WHERE IT STANDS
   STREAMINGFIRST - it should at least stream fairly well". 78 s to the sound: 39 the
   reader's before it asked (handoff-epubunum.md 16), 38 for a 16 MB index at 0.28 -
   0.63 MB/s beside blocks. Blocks beside a waiting sound have two segments now,
-  not four (spike.md 50). THE SOUND ALONE IS STILL HALF A BLOCK'S SPEED - NEXT, 1.
+  not four (spike.md 50).
+- 93: THE SOUND ALONE WAS HALF A BOOK'S SPEED (0.43 - 0.64 MB/s; the whole book 1.4
+  the same minute: the log of 14:38). Its bytes were read from the card two or
+  three segments at a time, 739 card commands a MB; in whole 8 KB pieces now, 160
+  (spike.md 51). HE 14:40: "yes but if reader goes to library stop - this was an
+  issue before" - nothing is read before it is asked for. Counted on the PC with
+  the real FatFs; NOT SEEN ON A PANEL, and what it gives there is reckoned only.
+  SEEN 15:03, THE PRESTO: IT GAVE NOTHING - the sound alone 0.63 - 0.67 MB/s, as
+  before. The reckoning was wrong. It stops with the return to the library.
+- 94: THE SECOND GUESS, AND MEASURED THIS TIME: core 0 reads a sound's card between
+  the sendings (a book's is read by core 1 meanwhile) - half a second a MB. Now
+  the next pieces are read while the last are on the way (spike.md 52), which may
+  give little; A LINE AFTER A SOUND'S "over" ("its card: ...") SAYS WHERE ITS TIME
+  WENT - ASK FOR IT. The reader's zip 823 works (four blocks, no other book while
+  a sound is waited for): from the key to the sound 24.5 s, 16.8 the index.
+- 95, NOTES ONLY (he 15:15: "now"): handoff-epubunum.md 17 - the panel's word on what
+  epubunum's notes/picopanel.md (3a614d0, read at his word 15:12) leave open: the
+  sound's index kept on the device by its (b), the reader for the index and the
+  panel's /slice for the sound, not (a); the sound asked early: nothing against;
+  `&nick=`: not needed. HIS TO CHOOSE STILL. EPUBUNUM'S REPOSITORY IS PUBLIC AND
+  CAN BE READ FROM A SESSION: github.com/WhisperBooks/Epubunum.
 - A panel today: an SD card of books (.epub, .m4b, .m4a, .mp3) served to
   epubunum's readers over WiFi, streamed and copied; its WiFi set from a phone,
   or on its own screen; /factory-reset. Still the spike's program
@@ -67,10 +87,11 @@ WHERE IT STANDS
 | Touch and the keyboard on the Presto, by finger: 52 of 53 right | 89 | 49 |
 | The ResTouch calibrated, its keys 52 of 52; the update's trial in a log | 90 | 49 |
 | A reader pairs itself (6a) from the SHIELD; a sound's index at 0.63, not near 1 | 90 | 50 |
+| A sound alone, nothing beside it: 0.63 - 0.67 MB/s; it stops with the library | 93 | 51, 52 |
 
 | MADE, ON BOTH PANELS, NOTHING HEARD OF IT YET | Build | spike.md |
 |---|---|---|
-| A sound's index beside blocks: "still takes all ... after 5 s / 15 s / 30 s" | 92 | 50 |
+| A sound alone above 0.67 MB/s? AND THE LINE "its card: ..." after its "over" | 94 | 52 |
 | An Android phone told "Sign in to network", not given the second code | 78 | 41 |
 | The ResTouch touched while a book is sent; a pen on the Presto | 80 | 42 |
 | The WiFi chosen and typed on the panel: /setup, the code touched | 82 | 44 |
@@ -105,15 +126,20 @@ THE UPDATE, IN SHORT (update.c, update.h; spike.md 45)
 
 NEXT. THE OWNER 2026-12-20 14:22: "PicoPanel is StreamingFirst - it should at least
 stream fairly well" - SO THE SOUND COMES BEFORE THE SCREENS:
-1. THE SOUND ALONE AT A BLOCK'S SPEED (spike.md 50, 2): 0.65 MB/s where a block has
-   1.0 - 1.6. Likely its bytes read from the card inside the sending; a read-ahead
-   would mend that. PUT TO HIM 14:50, NOT ANSWERED: the link's bench written again
-   first (lwIP in made-up time, 33's), then the change - not by reading alone.
-   And what 92 did on the panel: ask for the /log of a book of sound opened.
-THEN, as put to him 2026-12-19 18:22 ("continue"; the numbers are ten up since)
-1. 93, A HOME SCREEN: its name, books, WiFi, what is being sent; a menu. Put to
+1. THE SOUND ALONE AT A BOOK'S SPEED (spike.md 50 - 52): 0.67 MB/s against 1.4.
+   93 (whole pieces) gave nothing; 94 reads ahead on core 0 and MEASURES. ASK FOR
+   94's "its card:" LINE. If the card's seconds are a third and more of the
+   sound's, and the sound is still near 0.67: A SOUND'S CARD READ BY CORE 1, as
+   the stream's is - two cores on card.c's pieces, to be tried on the PC with
+   threads and the race checker before it goes to a panel. If the line shows
+   something else short (segments on the way well under 14, the heap, the
+   window): that first.
+   The reader's part of a slow start (58 and 39 s before it asks for the sound) is
+   its session's: handoff-epubunum.md 16.
+THEN, as put to him 2026-12-19 18:22 ("continue"; the numbers are thirteen up since)
+1. 96, A HOME SCREEN: its name, books, WiFi, what is being sent; a menu. Put to
    him, not answered: covers on it, or plain facts only?
-2. 94, PAIRING ON THE PANEL (his 18:22: "picopanel has a UI to do yet and that
+2. 97, PAIRING ON THE PANEL (his 18:22: "picopanel has a UI to do yet and that
    will have pairing"), both ways round: a reader's 6a code shown large, with
    Refuse; and the readers heard, one touched, the code IT shows typed on digits.
    What /readers, /pair/N and /code/NNNNNN do from a PC now. Who is paired, and
@@ -2364,4 +2390,54 @@ notes/handover.md, CLAUDE.md (the handover too), version.h (92). No CMakeLists.t
 - SEEN HERE: both firmwares built, -Wall -Wextra, no warnings. NOT RUN: no bench
   of the link here; one number changed. NOT SEEN: a board.
 
-Last number used: 92
+Delivery 93 (on top of 92): A SOUND'S BYTES READ IN WHOLE PIECES. Files:
+spike/speedtest_c/ card.c, card.h; notes/spike.md (51 new),
+notes/handoff-epubunum.md (16), notes/handover.md, CLAUDE.md (the handover too),
+version.h (93). No CMakeLists.txt.
+- WHY: the owner 2026-12-20 14:40 "yes" to the sound's speed being looked into,
+  "but if reader goes to library stop - this was an issue before"; the ResTouch's
+  log of 14:38: a sound at 0.43 - 0.64 MB/s with next to nothing beside it, the
+  whole book at 1.0 - 1.64 through the stream right after.
+- FOUND: card_part_read read just what was asked, two or three segments ending in
+  a sector's middle: 739 card commands a MB, half of them for one sector.
+- NOW: 8 KB at a time, whole sectors, into four pieces of chunk[] (no new memory),
+  given out until used up: 160 commands a MB. Nothing read before it is asked
+  for. link.c as it was.
+- SEEN HERE: card.c's part functions over the real FatFs on a FAT32 card in
+  memory - every byte right through 400000 readings of all kinds, 92's and 93's
+  commands counted; the stack (+32 bytes where there is room); both firmwares
+  built, no warnings. NOT RUN: link.c over it. NOT SEEN: a board - what it gives
+  there is reckoned (0.8 MB/s where 0.55 was), not measured.
+- NEXT: the /log of a book of sound opened with 93; then 94, a home screen; 95,
+  pairing.
+- SEEN SINCE, the Presto 15:03: NOTHING GAINED - 0.63 - 0.67 MB/s alone, as before.
+
+Delivery 94 (on top of 93): A SOUND'S CARD READ AHEAD; WHAT HOLDS IT, MEASURED.
+Files: spike/speedtest_c/ card.c, card.h, link.c; notes/spike.md (51's end, 52
+new), notes/handoff-epubunum.md (16's ends), notes/handover.md, CLAUDE.md (the
+handover too), version.h (94). No CMakeLists.txt.
+- WHY: the two logs of 15:03 - 93 gave the sound nothing; 24.5 s from the key to
+  the sound, 16.8 of them a 10.3 MB index at 0.66 MB/s.
+- FOUND, a guess again: core 0 reads a sound's card between its sendings, half a
+  second a MB at the card's 2 MB/s; a book's is read by core 1.
+- NOW: card_part_ahead (card.c) and sound_ahead (link.c) - the next two pieces of
+  the one sound whose player takes, read while the last are on the way; a line
+  after a sound's "over" with the card's seconds, ahead and at the asking, the
+  segments on the way, and what else held it.
+- SEEN HERE: card.c's part functions over the real FatFs under the address
+  checker, every byte right, no card command left to the taking, not one read
+  after the player stops; both firmwares built, no warnings. NOT RUN: link.c with
+  it. NOT SEEN: a board; what it gives is not known and may be little - the line
+  says what to build next.
+
+Delivery 95 (on top of 94): NOTES ONLY. Files: notes/handoff-epubunum.md (17 new;
+the reader's four answers and zip 823 seen, under 16), notes/handover.md,
+CLAUDE.md (the handover), version.h (95). No code: nothing to build or send to a
+panel for it.
+- WHY: the owner 2026-12-20 15:12 "See ... Epubunum notes/picopanel.md", and of
+  the panel's answer to it, 15:15: "now".
+- IN IT: 17 - (b) for the index kept on the device, and why; the sound asked
+  early; `&nick=`.
+- NEXT: 94's "its card:" line from a panel.
+
+Last number used: 95

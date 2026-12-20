@@ -115,6 +115,9 @@ static char best_path[PATH_LEN];
 static uint64_t best_size;
 /* The card's buffer for card_read (core 0's): each read lands here. */
 static uint8_t chunk[CARD_CHUNK] __attribute__((aligned(4)));
+/* Forgets what chunk[] holds of a part's bytes (below, with card_part_read):
+   called by whatever takes chunk[] whole. */
+static void part_windows_drop(const card_part_t *part);
 
 /* The stream's ring: core 1 fills, core 0 empties. */
 static uint8_t slots[CARD_SLOTS][CARD_SLOT_BYTES] __attribute__((aligned(4)));
@@ -569,6 +572,7 @@ bool card_format(void) {
         format_written = format_run = format_slowest_us = 0;
         format_t0 = time_us_64();
         printf("card: format try %d\n", attempt);
+        part_windows_drop(NULL);         /* chunk[] whole */
         r = f_mkfs("0:", &opt, chunk, sizeof chunk);   /* chunk: core 0's, free */
         if (r == FR_OK)
             card.sync(&card);            /* the last run closed */
@@ -630,6 +634,7 @@ int card_read(const uint8_t **data) {
     UINT got = 0;
     if (!file_open)
         return -1;
+    part_windows_drop(NULL);             /* chunk[] whole */
     FRESULT r = f_read(&file, chunk, sizeof chunk, &got);
     if (r != FR_OK) {
         printf("card: read failed (FatFs %d)\n", r);
@@ -650,7 +655,113 @@ void card_close(void) {
 struct card_part {
     /* Its file. */
     FIL file;
+    /* Its bytes: nothing is read from there on. */
+    uint64_t size;
 };
+
+/* WHAT chunk[] HOLDS OF THE PARTS (delivery 93). Until then card_part_read read
+   from the card just what was asked - and a sound is asked as its player
+   acknowledges, two or three segments at a time, 2920 bytes that end in the
+   middle of a sector: a card command or three for each.
+   NOW A PART IS READ PART_WINDOW BYTES AT A TIME, whole sectors, into one of the
+   pieces of chunk[], and given out of it until it is used up. No new memory:
+   chunk[] is core 0's and was there.
+   THAT ALONE CHANGED NOTHING (the Presto 2026-12-20 15:03, build 93: a sound
+   alone at 0.63 - 0.67 MB/s, as before): it is not the commands, it is that
+   core 0 reads the card AND sends, one after the other - the card gives some 2
+   MB/s, so a MB of sound costs it half a second in which nothing is sent or
+   acknowledged; the stream's card is read by core 1 meanwhile. SO, SINCE
+   DELIVERY 94, card_part_ahead: who sends a sound has its next pieces read
+   while it waits for the reader's acknowledgements, and card_part_read finds
+   them there.
+   NOTHING GOES ON BY ITSELF (the owner 14:40: "if reader goes to library stop -
+   this was an issue before"): card_part_ahead reads one piece when it is
+   called, for the part it is called for, and no further than it is told; a
+   part closed is forgotten. A player that stops leaves three pieces, 24 KB,
+   read for nothing at the most. */
+#define PART_WINDOW 8192u
+/* How many pieces. */
+#define PART_WINDOWS (CARD_CHUNK / PART_WINDOW)
+
+/* One piece. */
+typedef struct {
+    /* Whose bytes; NULL: nobody's. */
+    const card_part_t *part;
+    /* Where in its file they begin: a whole sector. */
+    uint64_t at;
+    /* How many: PART_WINDOW but at the file's end. */
+    uint32_t len;
+    /* When it was last read or given out of: a count that grows. */
+    uint32_t used;
+} part_window_t;
+
+/* The pieces: piece i is chunk[i * PART_WINDOW] on. */
+static part_window_t part_windows[PART_WINDOWS];
+/* The count for "used". */
+static uint32_t part_used;
+
+/* Forgets what chunk[] holds of part - of all parts when NULL: chunk[] is
+   wanted whole (card_read, the fill, the format), or the part is closed and
+   its address may be the next one's. */
+static void part_windows_drop(const card_part_t *part) {
+    for (unsigned i = 0; i < PART_WINDOWS; i++)
+        if (!part || part_windows[i].part == part)
+            part_windows[i].part = NULL;
+}
+
+/* The piece that has the byte at offset of part; NULL: none. */
+static part_window_t *part_window_at(const card_part_t *part, uint64_t offset) {
+    for (unsigned i = 0; i < PART_WINDOWS; i++) {
+        part_window_t *x = &part_windows[i];
+        if (x->part == part && offset >= x->at && offset < x->at + x->len)
+            return x;
+    }
+    return NULL;
+}
+
+/* The piece to read more of part into: one that is nobody's, before one of
+   part's own with nothing of from .. to in it (behind where it is sent, or
+   left by a seek), before another part's used longest ago. Never one of
+   part's own that has some of from .. to: that is still to be sent. */
+static part_window_t *part_window_free(const card_part_t *part, uint64_t from, uint64_t to) {
+    part_window_t *best = NULL;
+    int best_rank = 3;
+    for (unsigned i = 0; i < PART_WINDOWS; i++) {
+        part_window_t *x = &part_windows[i];
+        int rank = !x->part ? 0 : x->part != part ? 2 : 1;
+        if (rank == 1 && x->at < to && x->at + x->len > from)
+            continue;
+        if (rank < best_rank || (rank == best_rank && (int32_t)(x->used - best->used) < 0)) {
+            best = x;
+            best_rank = rank;
+        }
+    }
+    return best;
+}
+
+/* Reads into piece w the PART_WINDOW bytes of part from at on - at a whole
+   sector: one card command, no half sector at either end. Returns how many
+   came (w is nobody's when none), -1 when the card could not be read. */
+static int part_window_read(part_window_t *w, card_part_t *part, uint64_t at) {
+    UINT got = 0;
+    w->part = NULL;
+    card_lock();                         /* core 1 may be streaming a book */
+    FRESULT r = FR_OK;
+    if (f_tell(&part->file) != (FSIZE_t)at)
+        r = f_lseek(&part->file, (FSIZE_t)at);
+    if (r == FR_OK)
+        r = f_read(&part->file, chunk + (size_t)(w - part_windows) * PART_WINDOW, PART_WINDOW, &got);
+    card_unlock();
+    if (r != FR_OK)
+        return -1;
+    if (got) {
+        w->part = part;
+        w->at = at;
+        w->len = got;
+        w->used = ++part_used;
+    }
+    return (int)got;
+}
 
 /* Opens a part (card.h). */
 card_part_t *card_part_open(const char *path) {
@@ -667,31 +778,57 @@ card_part_t *card_part_open(const char *path) {
         free(p);
         return NULL;
     }
+    p->size = (uint64_t)f_size(&p->file);
+    part_windows_drop(p);                /* nothing of one that had this address */
     return p;
 }
 
-/* Reads a part (card.h), into core 0's chunk[]. */
+/* Reads a part (card.h): out of the piece of core 0's chunk[] that has it, read
+   from the card when none has. */
 int card_part_read(card_part_t *part, uint64_t offset, size_t want, const uint8_t **data) {
-    UINT got = 0;
     if (want > CARD_PART_MAX)
         want = CARD_PART_MAX;
-    card_lock();
-    FRESULT r = FR_OK;
-    if (f_tell(&part->file) != (FSIZE_t)offset)
-        r = f_lseek(&part->file, (FSIZE_t)offset);
-    if (r == FR_OK)
-        r = f_read(&part->file, chunk, (UINT)want, &got);
-    card_unlock();
-    if (r != FR_OK)
-        return -1;
-    *data = chunk;
-    return (int)got;
+    if (offset >= part->size)
+        return 0;                        /* the file's end */
+    part_window_t *w = part_window_at(part, offset);
+    if (!w) {
+        uint64_t at = offset & ~(uint64_t)511u;
+        w = part_window_free(part, at, at + PART_WINDOW);
+        if (!w)
+            w = &part_windows[0];        /* cannot be: its own are not all of the 8 KB asked */
+        int got = part_window_read(w, part, at);
+        if (got < 0)
+            return -1;
+        if (at + (uint64_t)got <= offset)
+            return 0;
+    }
+    w->used = ++part_used;
+    uint64_t have = w->at + w->len - offset;
+    *data = chunk + (size_t)(w - part_windows) * PART_WINDOW + (size_t)(offset - w->at);
+    return (int)(want < have ? want : have);
+}
+
+/* Reads ahead (card.h). */
+bool card_part_ahead(card_part_t *part, uint64_t offset, unsigned more) {
+    uint64_t at = offset & ~(uint64_t)511u, from = at;
+    for (unsigned k = 0; k <= more && at < part->size; k++) {
+        part_window_t *w = part_window_at(part, at);
+        if (!w) {
+            w = part_window_free(part, from, at + PART_WINDOW);
+            return w && part_window_read(w, part, at) > 0;
+        }
+        if (k == 0)
+            from = w->at;
+        at = w->at + w->len;             /* the next one begins where this ends */
+    }
+    return false;
 }
 
 /* Closes a part (card.h). */
 void card_part_close(card_part_t *part) {
     if (!part)
         return;
+    part_windows_drop(part);
     card_lock();
     f_close(&part->file);                /* refused when its card is gone: nothing to do */
     card_unlock();
@@ -1182,6 +1319,7 @@ int card_fill_step(void) {
     uint64_t left = FILL_FILE_BYTES - fill_pos;
     UINT want = left < CARD_CHUNK ? (UINT)left : (UINT)CARD_CHUNK;
     uint64_t block = fill_total() / FILL_BLOCK;
+    part_windows_drop(NULL);             /* chunk[] whole */
     for (UINT i = 0; i < want; i += FILL_BLOCK)
         fill_block(chunk + i, fill_seed, block + i / FILL_BLOCK, fill_index);
     UINT put = 0;

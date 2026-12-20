@@ -106,6 +106,14 @@
 /* ... and so many at a file's beginning or near its end, where an .m4b has
    its index (some 12 MB for 29 hours): a player must have it whole. */
 #define SOUND_INDEX_BYTES (24u * 1024u * 1024u)
+/* A SOUND'S NEXT BYTES ARE READ FROM THE CARD WHILE ITS LAST ARE ON THE WAY
+   (delivery 94): so many pieces of 8 KB beyond the one being sent
+   (card_part_ahead), for ONE sound, whose player takes all that comes. Until
+   then core 0 read them when the reader had acknowledged - a book through the
+   stream went at 1.0 - 1.6 MB/s, a sound alone at 0.67 (the Presto, 15:03). A
+   player that stops, or a reader gone back to its library, ends it: nothing is
+   read for a sound nobody takes (the owner 14:40). */
+#define SOUND_AHEAD 2u
 /* A player, or a reader of a block, that acknowledged nothing for this
    long is not waited for: a book is not held back for one that went away
    without a word, in ms. */
@@ -317,6 +325,24 @@ typedef struct sound {
     bool filled;
     /* "still takes all" lines written so far. */
     unsigned told;
+    /* MEASURED FOR ITS LAST LINES (delivery 94) - what holds a sound to half a
+       book's speed was guessed twice. The card read ahead of the asking: how
+       many times, and how long in all, in us. */
+    uint32_t ahead_reads;
+    /* As said. */
+    uint64_t ahead_us;
+    /* The card read at the asking, the bytes not there yet: the same. */
+    uint32_t asked_reads;
+    /* As said. */
+    uint64_t asked_us;
+    /* Times more of it was given to lwIP, and the bytes then on the way, summed. */
+    uint32_t sendings;
+    /* As said. */
+    uint64_t flying_sum;
+    /* Times it had less on the way than its share, by what held it: the
+       player's window, lwIP's heap, the connection's buffer or queue, a write
+       refused. */
+    uint32_t by_window, by_heap, by_buffer, by_write;
 } sound_t;
 
 /* The Presto's id (a UUID, made once and kept on the card). */
@@ -1719,13 +1745,21 @@ static err_t pump_slice(lconn_t *c) {
        asks a shut window whether it is open): a player that stands paused, or
        was left open, holds no memory of lwIP's (delivery 75) */
     uint32_t takes = (uint32_t)c->pcb->snd_wnd + TCP_MSS;
-    if (share > takes)
+    if (share > takes) {
         share = takes;
+        if (c->sound)
+            c->sound->by_window++;
+    }
     while (c->part_left > 0) {
         uint64_t flying = (uint64_t)c->head_len + c->part_sent - c->acked;
         size_t room = tcp_sndbuf(c->pcb);
-        if (flying >= share || room == 0 || tcp_sndqueuelen(c->pcb) >= TCP_SND_QUEUELEN - 4)
+        if (flying >= share)
             break;
+        if (room == 0 || tcp_sndqueuelen(c->pcb) >= TCP_SND_QUEUELEN - 4) {
+            if (c->sound)
+                c->sound->by_buffer++;
+            break;
+        }
         size_t want = share - (size_t)flying;
         if (want < TCP_MSS && flying > 0 && c->part_left > want)
             break;                       /* whole segments: the rest when more is acknowledged */
@@ -1740,26 +1774,63 @@ static err_t pump_slice(lconn_t *c) {
         size_t used = lwip_stats.mem.used + HEAP_LEFT, space = used < MEM_SIZE ? MEM_SIZE - used : 0;
         space -= space / 12u;            /* each segment's headers */
         if (want > space) {
+            if (c->sound)
+                c->sound->by_heap++;
             if (space < TCP_MSS)
                 break;
             want = space / TCP_MSS * TCP_MSS;
         }
         const uint8_t *data;
-        uint32_t read_at = now_ms();
+        uint64_t read_at = time_us_64();
         int got = card_part_read(c->part, c->part_at, want, &data);
-        if (c->sound && now_ms() - read_at > c->sound->read_ms)
-            c->sound->read_ms = now_ms() - read_at;
+        uint32_t read_us = (uint32_t)(time_us_64() - read_at);
+        if (c->sound && read_us / 1000u > c->sound->read_ms)
+            c->sound->read_ms = read_us / 1000u;
+        if (c->sound && read_us >= 500u) {   /* the card was read: what is there comes in a few us */
+            c->sound->asked_reads++;
+            c->sound->asked_us += read_us;
+        }
         if (got <= 0) {
             printf("link: a %s ended early - the card could not be read\n", c->aside ? "block" : "sound");
             return end_conn(c, true);
         }
-        if (tcp_write(c->pcb, data, (u16_t)got, TCP_WRITE_FLAG_COPY) != ERR_OK)
+        if (tcp_write(c->pcb, data, (u16_t)got, TCP_WRITE_FLAG_COPY) != ERR_OK) {
+            if (c->sound)
+                c->sound->by_write++;
             break;                       /* lwIP short of memory: read again later */
+        }
         c->part_at += (uint64_t)got;
         c->part_sent += (uint64_t)got;
         c->part_left -= (uint64_t)got;
+        if (c->sound) {
+            c->sound->sendings++;
+            c->sound->flying_sum += (uint64_t)c->head_len + c->part_sent - c->acked;
+        }
     }
     return ERR_OK;
+}
+
+/* Reads ahead for the sound whose player takes all that comes (SOUND_AHEAD): one
+   piece each time round, while its last bytes are on the way. ONE SOUND ONLY -
+   two would take each other's pieces: the one that began to take last, which is
+   the connection a player asks its index on, or seeks to, and not the one it
+   left open before. Not a block beside the stream: a sound goes first. */
+static void sound_ahead(void) {
+    lconn_t *of = NULL;
+    for (int i = 0; i < CONNS_MAX; i++) {
+        lconn_t *c = &conns[i];
+        if (!c->pcb || !c->part || c->aside || c->part_left == 0 || !sound_wanted(c))
+            continue;
+        if (!of || (int32_t)(c->wanted_ms - of->wanted_ms) > 0)
+            of = c;
+    }
+    if (!of)
+        return;
+    uint64_t at = time_us_64();
+    if (card_part_ahead(of->part, of->part_at, SOUND_AHEAD) && of->sound) {
+        of->sound->ahead_reads++;
+        of->sound->ahead_us += time_us_64() - at;
+    }
 }
 
 /* A sound's last line, and its record free. How fast: its bytes over the
@@ -1774,6 +1845,15 @@ static __attribute__((noinline)) void sound_over(sound_t *s) {
            secs, secs > 0 ? (double)s->have / secs / 1e6 : 0.0, (unsigned long)s->asks, s->asks == 1 ? "" : "s",
            (unsigned long)s->gap_ms, (unsigned long)s->read_ms,
            s->filled || !s->told ? "" : " - its player took all that came to the end");
+    /* what it was held by (delivery 94) */
+    printf("link: its card: %lu pieces read ahead in %.1f s, %lu at the asking in %.1f s; on the way at a time %.1f "
+           "segments (of %u) over %lu sendings; short of that by the player's window %lu times, lwIP's heap %lu, "
+           "its buffer %lu, a write refused %lu\n",
+           (unsigned long)s->ahead_reads, (double)s->ahead_us / 1e6, (unsigned long)s->asked_reads,
+           (double)s->asked_us / 1e6,
+           s->sendings ? (double)s->flying_sum / (double)s->sendings / (double)TCP_MSS : 0.0,
+           (unsigned)(SLICE_IN_FLIGHT / TCP_MSS), (unsigned long)s->sendings, (unsigned long)s->by_window,
+           (unsigned long)s->by_heap, (unsigned long)s->by_buffer, (unsigned long)s->by_write);
     free(s->path);
     memset(s, 0, sizeof *s);
 }
@@ -2857,6 +2937,7 @@ void link_poll(void) {
                       (double)absolute_time_diff_us(c->t0, get_absolute_time()) / 1e6, false);
         }
     }
+    sound_ahead();
     sounds_look();
     if (save_due && !card_stream_busy())
         save_settings();

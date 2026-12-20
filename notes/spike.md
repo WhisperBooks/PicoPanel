@@ -3728,3 +3728,147 @@ WHAT IT SHOULD DO, reckoned and no more: with two blocks beside, the sound near
 NOT SEEN: a board. TO SEE: a book of sound opened from the SHIELD, then `/log`'s
 "the sound's player still takes all that comes after 5 s / 15 s / 30 s" lines and
 the blocks' lines between them; that pages still come (a block in seconds).
+
+## 51. A sound's bytes read from the card in whole pieces (delivery 93)
+
+PUT TO THE OWNER WITH 92: the sound alone is half a block's speed, likely for how
+its bytes are read. HE 2026-12-20 14:40: "yes but if reader goes to library stop -
+this was an issue before" (38: the Presto, 2026-12-19 14:53, "returned to library -
+it's still streaming"). AND A SECOND LOG, the ResTouch 14:38 - 14:40 (the build not
+said; 92 was on GitHub at 14:34, and the blocks beside the sound are as slow as
+92 makes them), /Harry_Potter_and_The_Order_of_the_Phoenix.epub, 836 MB, its
+sound's index 10.3 MB:
+
+| | The sound | Beside it |
+|---|---|---|
+| after 5 s | 2090 KB: 0.43 MB/s | one block through the stream, 512 KB in 10.2 s |
+| after 15 s | 6926 KB: 0.47 | blocks through the stream at 0.09 - 0.14 |
+| 20 s | the index in: asked from 0 again | |
+| after 30 s | 16499 KB: 0.56 | the same |
+| "has enough for now" | 31623 KB in 50.6 s: 0.64 | the whole book, held back |
+| then | - | THE WHOLE BOOK THROUGH THE STREAM: 1.0 - 1.64 MB/s, each second |
+
+THE SOUND AT 0.43 - 0.64 WITH NEXT TO NOTHING BESIDE IT, THE BOOK AT 1.4 A MINUTE
+LATER, the same reader, the same air. 50's 2 again, plainer.
+
+WHY, read in card.c and counted on the PC: card_part_read read from the card JUST
+WHAT WAS ASKED, and link.c's pump_slice asks what the reader has just
+acknowledged - two or three segments, 2920 bytes, ending in the middle of a
+sector. FatFs makes of each a half sector, the whole ones, a half sector: up to
+three card commands, each with its own wait for the card. The stream is read by
+core 1, 32 KB at a time.
+
+NOW (card.c; link.c is as it was): A PART IS READ 8 KB AT A TIME, WHOLE SECTORS
+(PART_WINDOW), into one of four pieces of chunk[] - core 0's 32 KB, which was
+there: no new memory -, and given out of it until it is used up. A piece each for
+up to four parts at a time (a sound, the connection its player left open, a block
+beside them); the one used longest ago gives way; card_read, the fill and the
+format, which take chunk[] whole, and a part closed, forget them.
+"IF READER GOES TO LIBRARY STOP": NOTHING IS READ BEFORE IT IS ASKED FOR and
+nothing goes on by itself - a player that stops leaves at most one piece, 8 KB,
+read for nothing. (What went on in 38 was the reader's copy of the whole book,
+the reader's to stop; it does: "stopped by the reader" in both of today's logs.)
+
+SEEN ON THE PC: card.c's part functions cut out by a script, over the real FatFs
+with our ffconf.h on a FAT32 card of 2.3 GB in memory, 32 KB clusters, every byte
+checked against what was written:
+
+| | 92: card commands (of one sector) | 93 |
+|---|---|---|
+| a sound alone, 8 MB asked 2920 bytes at a time | 5912 (2959): 739 a MB | 1282 (2): 160 a MB |
+| the same asked 12288 at a time | 1624 (770) | 1282 (258) |
+| three parts in turn (an index, the one left open, a block of another book) | 767 a MB sent | 156 a MB; 2 % read for nothing |
+| 400000 readings anywhere, any size, six parts opened and closed, the file's end, chunk[] taken between | every byte right | every byte right |
+
+WHAT IT SHOULD DO ON A PANEL IS RECKONED, NOT MEASURED: what a command's wait costs
+on this card over SPI was never timed. At a millisecond each, a MB of sound took
+the card 1.2 s and takes 0.6 now; core 0 sends it too. Some 0.8 MB/s where it was
+0.55, if so. NOT THE STREAM'S 1.4: for that a sound's bytes would have to be read
+by core 1, as the stream's are - the next step if this is not enough.
+
+THE STACK: card_part_read keeps 56 bytes where it kept 24, on core 0, under
+lwIP's callback. From -fstack-usage and the .elf's calls (the Plus 2 W): main 200,
+the driver's and lwIP's way down to tcp_input some 300, on_sent 64, pump 80 (with
+pump_slice in it), card_part_read 56, f_read 48, disk_read 16, sd_read_blocks 144
+- about 1 KB of the 4, 1.9 with the card's driver printing an error at the
+bottom. Room enough.
+
+Both firmwares built, -Wall -Wextra, no warnings. NOT RUN: link.c over it (no
+bench of the link here; it gets fewer bytes than it asked at a piece's end and
+asks again, as it did at a file's end).
+
+NOT SEEN: a board. TO SEE: a book of sound opened; `/log`'s "still takes all that
+comes after 5 s / 15 s / 30 s" lines - above 0.43 - 0.64?; "seen: ... nomem 0";
+"the card's longest read"; a block read beside a sound (pages still right); back
+to the library: "stopped by the reader", and the sound's "over" 10 s later.
+
+SEEN SINCE, THE PRESTO WITH 93 AND THE SHIELD'S 0.0.824, 2026-12-20 15:03 (both
+logs, the owner 15:05): 93 CHANGED NOTHING. The sound alone, no block beside it:
+"after 5 s - 3069 KB (0.63 MB/s)", "after 15 s - 9635 KB (0.66)", "after 30 s -
+19662 KB (0.67)", "over - 21366 KB taken in 32.6 s of sending (0.67 MB/s) ... the
+longest wait 249 ms, the card's longest read 108 ms"; "nomem 0". 75 had 0.68 on
+this panel. The reckoning above (0.8) was wrong: a card command's wait is small.
+Back to the library: "stopped by the reader after 109984 of 796928492 bytes, 4 s",
+the sound "over" 10 s on - it stops.
+
+## 52. The sound's next bytes read while the last are on the way; measured (delivery 94)
+
+THE TWO LOGS OF 15:03 SIDE BY SIDE (the panel's clock some 2.6 s before the
+SHIELD's): Order of the Phoenix, opened before, its sound's index 10.3 MB.
+
+| The SHIELD (0.0.824) | The Presto (93) |
+|---|---|
+| 15:03:30.98 OK; :31.33 "open:" | 15:03:34 - :36 three blocks (the tail, 2.0, 5.5 MB), :39 one (2.5 MB) |
+| :35.76 "open: from its index" | |
+| :37.36 "clip 116: opening its audio"; "prep: a streamed sound is waited for" | 15:03:40 "the sound ... asked", from 0; :41 from 820.2 of 830.5 MB |
+| | :45 3069 KB (0.63 MB/s); :55 9635 KB (0.66) |
+| :54.20 "sound: ready after 16775 ms" | 15:03:56 "the sound asked from 0.0" again |
+| :55.48 "sound: heard" | |
+| 15:04:05.9 the copy begun; :09.9 the book closed | 15:04:08 the whole book asked; :12 "stopped by the reader" |
+
+24.5 s FROM THE KEY TO THE SOUND, 16.8 OF THEM THE INDEX at 0.66 MB/s. The reader's
+zip 823 does what it says: four blocks asked (its lines: 0 + 3 + 1), nothing of
+another book while the sound was waited for.
+
+WHY A SOUND HAS HALF A BOOK'S SPEED - THE SECOND GUESS, and why 94 measures it. A
+whole book goes at 1.0 - 1.64 MB/s: its card is read by core 1 while core 0 sends.
+A sound's card is read by core 0, between the sendings: the card gives some 2
+MB/s (1.92, the Presto's stream), so a MB of sound costs core 0 half a second in
+which nothing is sent and no acknowledgement is taken. 0.7 s a MB for the sending
+(a book's 1.4 MB/s) and 0.5 for the card are 0.83 MB/s; 0.67 is seen. 93 made the
+reads fewer, not shorter: the bytes are the same.
+
+NOW (card.c's card_part_ahead; link.c's sound_ahead, called each time round the
+main loop): for THE ONE SOUND WHOSE PLAYER TAKES ALL THAT COMES - the connection
+that began to take last, so the one a player asks its index on and not the one it
+left open - the next two pieces of 8 KB are read WHILE ITS LAST BYTES ARE ON THE
+WAY, one piece a round; card_part_read then gives out of what lies there. Core 0
+still reads the card, but in the time it waited for acknowledgements.
+"IF READER GOES TO LIBRARY STOP" (the owner 14:40): nothing is read but for a
+connection that is open and whose player's window is open; closed, or shut, it is
+not read for - three pieces, 24 KB, at the most lie read for nothing.
+
+WHAT IT GIVES IS NOT KNOWN, AND MAY BE LITTLE: if core 0 is busy all the time at a
+book's speed (the radio's SPI is its work too), the card's half second a MB has
+no waiting time to go into, and only core 1 reading a sound's card will do - as
+it reads the stream's. SO IT IS MEASURED: after a sound's "over" line,
+
+    link: its card: N pieces read ahead in X s, M at the asking in Y s; on the way
+    at a time S segments (of 14) over K sendings; short of that by the player's
+    window W times, lwIP's heap H, its buffer B, a write refused R
+
+X + Y against the sound's seconds of sending is the card's part; S against 14, and
+W, H, B, R, say whether something else holds it.
+
+SEEN ON THE PC, card.c's part functions cut out, the real FatFs on a FAT32 card
+in memory, under the address and undefined-behaviour checks: a sound read ahead
+- 1026 pieces ahead, NO card command left to the taking; the player stops - not
+one more; the file's end - to it, not past it; 600000 readings and readings
+ahead anywhere, six parts opened and closed, chunk[] taken between - every byte
+right. Both firmwares built, -Wall -Wextra, no warnings; card_part_ahead keeps
+120 bytes of stack, called from the main loop, not under lwIP.
+NOT RUN: link.c with it (no bench of the link here).
+
+NOT SEEN: a board. TO SEE: a book of sound played from the SHIELD, back to the
+library; `/log`'s "after 5 s / 15 s / 30 s" lines against 0.63 - 0.67, and THE
+"its card:" LINE - that decides what is built next.
