@@ -10,8 +10,9 @@
    website at some point"; 20:55: "The About page should also have a 7 tap hidden
    "Enable Developer Mode" function"). NOT product code.
 
-   PAGES OF ROWS: "Settings" - "Library..." (library.c), "Pairings..."
-   (pairui.c), the brightness (minus, its figure, plus, set where it stands),
+   PAGES OF ROWS: "Settings" - "Library..." (library.c), "Paired Readers..."
+   (pairui.c; "Pairings..." until delivery 107 - the owner 21:49: "I guess the
+   Settings menu should read "Paired Readers""), the brightness (minus, its figure, plus, set where it stands),
    "Details" (the spike's own screen), "System..."; "System" - "About" (a page
    of facts), "Factory Reset" (a page that says what goes, with "Cancel" and
    "Reset"), and TO COME, shown and not to be touched: "Licenses" (20:58:
@@ -53,7 +54,7 @@ typedef enum {
     MENU_BACK,
     /* "Library...". */
     MENU_LIBRARY,
-    /* "Pairings...". */
+    /* "Paired Readers...". */
     MENU_PAIRINGS,
     /* The brightness a step down ... */
     MENU_DIMMER,

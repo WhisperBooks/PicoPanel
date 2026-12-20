@@ -186,6 +186,21 @@ Ethernet if it can be, so its own WiFi is not in the timing.
   `pico2_w-...uf2`); `pimoroni-pico-rp2350` is archived.
 
 
+## Unpacking a delivery: not with the zip's times (2026-12-20)
+
+A zip keeps each file's time, and Windows gives it back on unpacking. Ninja
+builds a file again only when it is NEWER than what was built from it: a
+delivery whose files were written before the last build of a folder is not
+compiled there, and the old .uf2 stands (the owner 2026-12-20 22:06: "My last
+build for ResTouch didn't compile 107 but left me 106" - 107's files are of
+21:48 to 21:50, the ResTouch's 106 was built after that; the Presto's, built
+before, took 107). UNPACK WITH THE TIME OF UNPACKING, at the repository's top:
+
+    tar -xmf C:\path\PicoPanel-NNN-topic.zip
+
+(Windows' own tar reads a zip; m: the files get the time they are unpacked at.)
+When it has happened: `& $cm --build build-plus2w --clean-first`, once.
+
 ## Building from the command line (the owner 2026-12-16 20:16 asked)
 
 The extension's own CMake and Ninja, a folder for each board or trial

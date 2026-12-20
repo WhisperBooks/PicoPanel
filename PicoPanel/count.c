@@ -33,6 +33,8 @@ typedef struct {
     char title[24];
     /* What happens then. */
     char words[120];
+    /* count_say's word, in place of the seconds; "" while they are counted. */
+    char word[16];
     /* The seconds left. */
     int left;
     /* The panel can be touched: "Cancel" is there. */
@@ -74,6 +76,11 @@ static void paint(const screen_canvas_t *to) {
     screen_box(to, m, big ? 42 : 30, w - 2 * m, big ? 2 : 1, C_ROW);
     /* the seconds, large, in the middle; "in ... seconds" at their sides is left out: the figure says it */
     snprintf(text, sizeof text, "%d", shown.left);
+    if (shown.word[0]) {                 /* count_say: it is being done */
+        screen_label_mid(to, w / 2, big ? 96 : 74, FONT_24, shown.word, C_TITLE);
+        screen_label_words(to, m, big ? 164 : 126, w - 2 * m, pitch, small, shown.words, C_TEXT, 3);
+        return;
+    }
     screen_label_mid(to, w / 2, big ? 88 : 66, FONT_36, text, C_TITLE);
     screen_label_mid(to, w / 2, big ? 124 : 96, small, shown.left == 1 ? "second" : "seconds", C_DIM);
     screen_label_words(to, m, big ? 164 : 126, w - 2 * m, pitch, small, shown.words, C_TEXT, 3);
@@ -138,6 +145,20 @@ bool count_run(const char *title, const char *words, int seconds, void (*tick)(v
         now.left = left;
         now.hit = hit;
         drawn = show(drawn) || drawn;    /* (a second's figure not drawn yet does not undo the first picture) */
+        tick();
+    }
+}
+
+/* Says it (count.h). */
+void count_say(const char *title, const char *word, const char *words, uint32_t ms, void (*tick)(void)) {
+    uint32_t start = to_ms_since_boot(get_absolute_time());
+    bool drawn = false;
+    memset(&now, 0, sizeof now);
+    snprintf(now.title, sizeof now.title, "%s", title);
+    snprintf(now.word, sizeof now.word, "%s", word);
+    snprintf(now.words, sizeof now.words, "%s", words);
+    while (to_ms_since_boot(get_absolute_time()) - start < ms) {
+        drawn = show(drawn) || drawn;    /* (when the picture before is drawn) */
         tick();
     }
 }

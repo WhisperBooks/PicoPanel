@@ -25,13 +25,6 @@ const char *factory_refused(void) {
     return NULL;
 }
 
-/* Runs the least of the main loop for ms milliseconds. */
-static void wait_for(uint32_t ms) {
-    absolute_time_t until = make_timeout_time_ms(ms);
-    while (!time_reached(until))
-        factory_tick();
-}
-
 /* Does it (factory.h). THE CARD FIRST: it can be gone, or refuse - then
    nothing of the flash is touched, and a panel stopped half way is one that
    still joins its WiFi. */
@@ -63,11 +56,9 @@ const char *factory_reset(void) {
     if (store_save(true)) {
         printf("factory reset: the networks and the time zone are out of the flash - restarting\n");
     } else {
-        static const char lines[][SCREEN_LINE_LEN] = {"", "The WiFi networks could", "NOT be erased.", "",
-                                                      "Try it again."};
         printf("factory reset: THE FLASH COULD NOT BE WRITTEN - the networks may be there still; restarting\n");
-        screen_show(SCREEN_STILL, lines, (int)(sizeof lines / sizeof lines[0]));
-        wait_for(SAID_MS);
+        count_say("Factory Reset", "Not all done",   /* the count's page (108; the timings' lines before) */
+                  "The WiFi networks could NOT be erased. Try it again.", SAID_MS, factory_tick);
     }
     factory_restart();
 }

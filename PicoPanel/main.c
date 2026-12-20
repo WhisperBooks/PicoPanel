@@ -2300,8 +2300,6 @@ static void __attribute__((noinline)) update_broken(void) {
 /* Writes it, from the main loop: as the factory reset, the readers told first
    and the screen dark. Back only when it could not. */
 static void __attribute__((noinline)) do_update(void) {
-    static const char lines[][SCREEN_LINE_LEN] = {"", "          UPDATING", "", "The screen goes dark for",
-                                                  "half a minute.", "", "Do not pull the plug."};
     update_due = false;
     update_going = true;
     touchtest_stop();
@@ -2313,7 +2311,7 @@ static void __attribute__((noinline)) do_update(void) {
        21:10) - the image stays where it is and is not written; this firmware goes
        on, and another may be sent */
     if (!count_run("Update",
-                   "New firmware is written. The screen goes dark for half a minute then: do not pull the plug.",
+                   "New firmware is written. The screen goes dark for half a minute then: DO NOT PULL THE PLUG.",
                    COUNT_SECONDS, factory_tick)) {
         printf("update: CANCELLED at the panel - not written; this firmware goes on\n");
         link_set_down(was_down);
@@ -2321,10 +2319,10 @@ static void __attribute__((noinline)) do_update(void) {
         show_status("update cancelled at the panel");
         return;
     }
-    screen_show(SCREEN_STILL, lines, (int)(sizeof lines / sizeof lines[0]));
-    absolute_time_t until = make_timeout_time_ms(UPDATE_WAIT_MS);
-    while (!time_reached(until))
-        factory_tick();
+    /* what the count's page says when its seconds are over (delivery 108; "UPDATING"
+       in the timings' own lines until then - the owner 21:59) */
+    count_say("Update", "Updating", "The screen goes dark for half a minute. DO NOT PULL THE PLUG.", UPDATE_WAIT_MS,
+              factory_tick);
     screen_show(SCREEN_OFF, NULL, 0);    /* dark: the flash is written (store.h) */
     usb_leave();
     const char *why = update_write(pattern, factory_tick);   /* the pattern's 8 KB lent */

@@ -21,7 +21,7 @@ deliveries say so still). The timings are still in it.
 | `lib/` | Third-party code, vendored with its licence: `no-OS-FatFS-SD-SDIO-SPI-RPi-Pico` (Carl Kugler's SD driver, without its SDIO half, and ChaN's FatFs - `VENDORED.txt`); `qrcodegen` (Nayuki's QR codes, MIT); `sqlite` (SQLite 3.55.0, public domain - the card's book catalogue, `VENDORED.txt`). |
 | `licenses/` | The licenses of everything in the firmware from elsewhere, for the panel to show one day (since delivery 67): `index.txt` the list, `README.md` how it was made and what is open. NO .uf2 FROM BEFORE DELIVERY 68 IS TO BE GIVEN TO ANYONE: GPL 3 code was in them. |
 | `tools/` | `make_splash.py` (the splash's picture); `make_page.py` (the WiFi setup's page, from its .html); `verify_fill.c` - checks a card filled by the Presto's `/fill` on Windows (notes/spike.md 18; built as `verify_fill.exe`). |
-| `notes/` | `spike.md` - the boards, the questions, the order, the results; `toolchain.md` - VS Code's Pico extension, Thonny and the Debug Probe, on Windows; `code-review.md` - the review of build 50 and what delivery 51 fixed; `wifi-network.md` - which WiFi networks, names and passwords the panel takes, and which not. |
+| `notes/` | `spike.md` - the boards, the questions, the order, the results; `toolchain.md` - VS Code's Pico extension, Thonny and the Debug Probe, on Windows; `code-review.md` - the review of build 50 and what delivery 51 fixed; `wifi-network.md` - which WiFi networks, names and passwords the panel takes, and which not. `customer-support.md` - what a panel can be brought back from, and with what: questions and what is known, nothing built (since 2026-12-20). |
 | `version.h` | The build number: the delivery that last changed the repository. |
 | `wifi.cmake.example` | The WiFi for C builds: copied to `wifi.cmake`, which git ignores. |
 
@@ -69,7 +69,8 @@ the build,
 
 (the `.bin`, not the `.uf2`). It is looked at first - whole, and this board's -;
 the panel then counts ten seconds down with "Cancel" on its screen (since
-delivery 105: cancelled, nothing is written and the firmware that runs goes on);
+delivery 105: cancelled, nothing is written and the firmware that runs goes on;
+"Updating" stands there for two seconds after, and nothing stops it then);
 then it is written beside the one that runs, the screen dark meanwhile, and started on
 trial: it stays once it has been on the network for 15 seconds; until then any
 restart is the old one's again. `/update` says what runs; built without
@@ -136,7 +137,7 @@ and why - its lines begin "screen:" (since delivery 99, notes/spike.md 56).
 **"Settings"** (since delivery 103, notes/spike.md 59) is the panel's menu:
 "Library..." lists the card's books by name - drag the list or use its arrows,
 touch a book for its page (what it is, its size, its date, its folder);
-"Pairings..." is pairing, below; minus and plus set the brightness; "Details" is
+"Paired Readers..." is pairing, below; minus and plus set the brightness; "Details" is
 the timings' own screen, lines and graph, and a touch there goes back to the home
 screen; "System..." has "About" (version, name, address, books, time up),
 "Factory Reset" (it says what goes, and asks: "Cancel" or "Reset" - no code, the
@@ -149,12 +150,13 @@ no more than 3 s apart; from the third touch a line counts them down, then
 "Back"
 at each foot.
 
-**Pairing on the panel** (since delivery 100, notes/spike.md 57): "Pairings..." in
-"Settings" lists the readers the panel hears (a reader's link panel open); touch
-one, and type the code IT shows on the panel's digits. "Paired" lists who is
-paired, each with the time its reader last asked for something ("unused": not
-since the panel started - since delivery 101, to tell two of one name apart);
-touch one and "End it" - that reader gets no books until it is paired again. A reader that asks for a code itself (an LG TV's) has it on the home
+**Pairing on the panel** (since delivery 100, notes/spike.md 57; one list since
+107, 62): "Paired Readers..." in "Settings" lists who is paired, each with the
+time its reader last asked for something ("unused": not since the panel started -
+to tell two of one name apart); touch one and "End it" - that reader gets no
+books until it is paired again. A READER TO BE PAIRED IS LISTED THERE TOO, FIRST,
+with "Pair" at its row's end, while its link panel is open ("Get books from
+BookManager"): touch it, and type the code IT shows on the panel's digits. A reader that asks for a code itself (an LG TV's) has it on the home
 screen as before, now with "Refuse". From a PC, `/readers`, `/pair/N` and
 `/code/NNNNNN` work as they did. THE PRESTO IS THE MAIN PANEL, the ResTouch the
 backup (the owner 2026-12-20): the screens are drawn for the Presto first.

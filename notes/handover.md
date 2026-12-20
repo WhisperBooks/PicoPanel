@@ -1,6 +1,6 @@
 # Handover - the older part (written at 65; put right 2026-12-19, delivery 83)
 
-START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 106,
+START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 110,
 what is waiting, what comes next. THIS FILE keeps what is older and still holds:
 the deliveries from 59, the checks on a board not done yet, what the review left,
 how the owner works, what is settled, what is open. Where they differ, CLAUDE.md's
@@ -99,6 +99,10 @@ is right.
 | 104 rename | spike/speedtest_c is PicoPanel/ (`git mv` first), speedtest.uf2 / .bin are PicoPanel.uf2 / .bin; CMakeLists.txt, main.c, tools/, VENDORED.txt for it. No behaviour changed, but a book in no folder says "root" (60). |
 | 105 count | count.c, count.h new; factory.c, factory.h, main.c, menu.c, CMakeLists.txt: ten seconds counted down with "Cancel" before the factory reset erases and before new firmware is written (61). |
 | 106 about-taps | menu.c, menu.h: developer mode's seven touches count anywhere on "About" (its first line alone before), a line counts them down, the log says each (61's end). |
+| 107 paired-readers | pairui.c, pairui.h, menu.c, menu.h: one list, "Paired Readers" - the readers heard and not paired first ("Pair"), then the pairings; the two lists and their "Paired" / "Nearby" button are gone (62). |
+| 108 updating | count.c, count.h, main.c, factory.c: after the count, "Updating" on the count's own page for the 2 s before the dark (the timings' text lines before); the reset's one message after its count too (61's end). |
+| 109 caps | main.c: "DO NOT PULL THE PLUG." in capitals on the update's two pages; toolchain.md: a delivery unpacked with `tar -xmf` is always compiled. |
+| 110 handover | No code: CLAUDE.md's handover written anew at the session's end; notes/customer-support.md new; the portrait question (63). |
 
 68, 70, 77, 80, 81, 82, 85, 87, 98, 100, 103, 104 and 105 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 

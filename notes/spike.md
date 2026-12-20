@@ -4596,3 +4596,106 @@ AND 21:31, "Refresh git (105) and check": GitHub's main (45512bd, "After refacto
 (OK)") IS DELIVERY 105 FILE FOR FILE, the 62 files of PicoPanel/ as renames - but
 spike/speedtest.py is deleted (619a2f7), the spike folder with it. Asked whether
 that was meant; not put back; README and toolchain.md say where git has it.
+
+## 62. One list: "Paired Readers" (delivery 107)
+
+THE OWNER 2026-12-20 21:46, two pictures of the Presto (106): "Pair a reader - No
+reader is heard. On the reader, open "Get books from BookManager". A reader that
+asks for a code instead gets it on this screen. [Back] [Paired]", and "Paired
+readers - Google Pixel 10a 20:24 [Back] [Nearby]": "the first screen says no
+reader is heard (untrue) / the second screen lists readers by tapping the Paired
+button / These screens can be combined as the pair screen just waits for a
+pairing request anyway so everything is cleaner". 21:49: "I guess the Settings
+menu should read "Paired Readers"".
+
+WHY IT LOOKED UNTRUE. "Heard" is the link's word for a reader that announces
+itself - its link panel open, the last time within 10 s (READER_GONE_MS). A
+paired reader that reads a book announces nothing: the Pixel, used at 20:24, was
+not "heard". True by the code, and of no use to who reads the screen.
+
+NOW (pairui.c). ONE LIST, titled "Paired Readers"; "Settings"' row has the same
+words ("Pairings..." before). First the readers heard THAT ARE NOT PAIRED, four
+at most, each row a button's colour with "Pair" at its end: touched, it is asked,
+its code typed on the digits, as before. Then EVERY PAIRING, with when it was
+last used ("unused": not since the panel started): touched, "End the pairing with
+...?", as before. A reader heard that is paired has its pairing's row and no
+other. "Paired" / "Nearby" at the foot are gone - "Back", and "More" past five
+rows. With three rows or fewer a line under them says how a reader comes to be
+listed ("To pair one: open "Get books from BookManager" on the reader. It is
+listed here while that is open."); none at all: "No reader is paired." above it.
+The list is read twice a second: a reader whose panel is opened appears while
+one looks. A reader that asks for a code itself (6a) still has it on the home
+screen, which takes over, with "Refuse". link.c and what it calls are as they
+were.
+
+SEEN ON THE PC: the bench's pairing checks made anew - the order; a pairing's
+row asks nobody; the foot's right and middle do nothing with five rows or fewer;
+seven pairings over "More"; seven readers to pair, four listed; three to pair and
+five pairings; none; a reader that comes while the list is on; and all that was
+checked of asking, typing, wrong codes, ending, Keep, the dark. What is typed is
+wiped as before. The pictures, both sizes, looked at. Both firmwares built, no
+warnings. NOT SEEN: a board.
+
+61, GONE ON (delivery 108). THE OWNER 21:59, an update sent to a panel with 105 or
+later: "The OTA update still shows the old text message after the countdown" -
+SO THE COUNT BEFORE AN UPDATE IS SEEN ON A PANEL, and the update went on after it.
+What he saw after it: do_update's "UPDATING / The screen goes dark for half a
+minute. / Do not pull the plug.", the timings' 8 x 8 lines, for the 2 s
+(UPDATE_WAIT_MS) before the dark - left as it was in 105. NOW count_say (count.c):
+the count's page with a word where the seconds were and nothing to touch -
+"Update", "Updating", the same two sentences. The factory reset's one message
+after its count, when the flash could not be written, is said the same way.
+AND 22:00: "Will pressing cancel stop the update?" YES, BY THE CODE: count_run
+answers false, do_update prints "update: CANCELLED at the panel - not written;
+this firmware goes on", gives the link back and returns before update_write -
+the flash is not touched, the image stays in PSRAM unused, update_due and
+update_going are false again so another can be sent. Once "Updating" stands
+there is nothing to touch: it is written. NOT TRIED ON A BOARD.
+
+SEEN ON THE RESTOUCH, 22:09 (the owner's /log, build 107, 108 sent to it):
+"update: build 108 is here and whole - written now / link: DOWN ... / count:
+Update in 10 s - "Cancel" is on the screen / count: Update CANCELLED at the panel
+with 8 s left / update: CANCELLED at the panel - not written; this firmware goes
+on / link: up (/up) - announced to the readers again". "That worked well. I then
+updated twice and the second time it was a very clean process." (The first of
+the two still had 107's old lines after the count; the second, 108's page.)
+ITS CARD: "marked DIRTY (FAT[1] 0x7fffffff, boot sector flags 0x01) - not ejected
+cleanly from a computer?" - "I notice the Dirty - we should have an Eject option
+in the menu if Disty is set"; and "Possibly checking?". The markers are read and
+never changed (17, delivery 44); FatFs has no check of a volume. ASKED: what
+"Eject" is to do with the mark - a read-only check first and clean only when
+nothing is wrong, clean without a check, or the card let go with its mark.
+HE CHOSE, 22:17: CHECK FIRST - a read-only check, the mark made clean only when
+nothing is wrong - and THE ROW ONLY WHEN THE CARD IS DIRTY. To be made (111;
+CLAUDE.md's handover has what was thought out).
+AND 22:17: "The update do not disconnect should be in CAPS" - DELIVERY 109: "DO
+NOT PULL THE PLUG." in capitals, in the count's words and on "Updating".
+
+## 63. The ResTouch in portrait: asked, not made (2026-12-20)
+
+THE OWNER 22:55: "Can the ResTouch screen be rotated 90 degrees? This would make
+it the same width (presto at 240x240) allowing for more space vertically to make
+the buttons taller etc". IT CAN: the ILI9488 turns its picture by one register
+(MADCTL - 0x28 now, 0xE8 turned 180; without its MV bit the picture is 320 wide
+and 480 high). NOT BUILT, NOT TRIED; from the code:
+- NOT THE PRESTO'S WIDTH. The Presto's picture is 240 pixels over some 72 mm, the
+  ResTouch's in portrait 320 over some 49 mm. What fits is the ResTouch's letters
+  and rows as they are (FONT_16, FONT_24, rows 38 high) on a narrower, higher
+  picture: nine rows where five are, or higher buttons; a name cut at some 32
+  letters, not 50.
+- A THIRD LAYOUT FOR EVERY SCREEN. Nine files choose by the width (240 square, or
+  480 x 320: home.c, menu.c, library.c, pairui.c, count.c, wifiui.c, keys.c,
+  aim.c, touchtest.c), and the rows are five in each.
+- THE KEYBOARD: ten keys over 320 pixels, 4.9 mm each on a resistive panel (the
+  Presto's are some 7).
+- THE DETAILS' LINES (the timings' own screen): up to 29 letters of 16 pixels -
+  480. Smaller, or broken anew.
+- restouch_screen.c takes 480 x 320 for granted throughout (its strips, its
+  lines, the graph); the splash is a landscape picture; the touch is calibrated
+  anew after any turn (touch.c keeps which way the picture was).
+TOLD: a piece of work over most screens, behind the card's check, the licenses
+and themes unless portrait matters more; or the backup stays as it is, its lists
+with "More". NOT ANSWERED.
+
+THE DAY'S END, 23:17: "Write session handover" - CLAUDE.md's, at its head, written
+anew; delivery 110, no code.

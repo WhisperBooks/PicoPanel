@@ -82,7 +82,7 @@ static const struct {
     int does;
 } items[] = {
     {P_SETTINGS, "Library...", K_GO, MENU_LIBRARY},
-    {P_SETTINGS, "Pairings...", K_GO, MENU_PAIRINGS},
+    {P_SETTINGS, "Paired Readers...", K_GO, MENU_PAIRINGS},   /* "Pairings..." until 107: the owner 21:49 */
     {P_SETTINGS, "Brightness", K_BRIGHT, 0},
     {P_SETTINGS, "Details", K_GO, MENU_DETAILS},
     {P_SETTINGS, "System...", K_PAGE, P_SYSTEM},

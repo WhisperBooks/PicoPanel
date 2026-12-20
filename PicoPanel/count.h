@@ -12,6 +12,7 @@
 #define COUNT_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 /* The seconds both count. */
 #define COUNT_SECONDS 10
@@ -29,5 +30,12 @@
    Its picture stays on the screen: the caller draws what is next. Core 0; it
    draws by screen_paint, which lights a dark screen. */
 bool count_run(const char *title, const char *words, int seconds, void (*tick)(void));
+
+/* THE SAME PAGE WITH A WORD IN PLACE OF THE SECONDS, AND NOTHING TO TOUCH, for
+   ms milliseconds (delivery 108): what is said when the seconds are over and it
+   is being done - "Updating" before the screen goes dark. The update had its
+   old lines there, in the timings' letters (the owner 2026-12-20 21:59: "The
+   OTA update still shows the old text message after the countdown"). */
+void count_say(const char *title, const char *word, const char *words, uint32_t ms, void (*tick)(void));
 
 #endif

@@ -5,27 +5,135 @@ up to date with every change. The rules follow fpcBookManager's and
 epubunum's CLAUDE.md (same owner, same conventions); where this file is
 silent, those apply.
 
-## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 - 106 added 2026-12-20, 106 at 21:45)
+## SESSION HANDOVER (written 2026-12-20 23:25 with delivery 110, which is this text and no code)
 
 For a session starting cold: this first, then Rules and Deliveries below, then
 the parts of notes/spike.md it names. It replaces what an older note says where
-they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 - 106.
-GITHUB HAS 105 (45512bd, 21:31, "After refactor (OK)" - the owner's word that it
-builds): looked at, file for file what was delivered, but spike/speedtest.py is
-gone with the spike folder (619a2f7). Asked whether that was meant; not put back.
+they differ. The session of 2026-12-19 made 67 - 87; the one of 2026-12-20 made
+88 - 110 and wrote this at its end (the owner 23:17: "Write session handover").
 
-THE FIRMWARE IS IN PicoPanel/ SINCE DELIVERY 104, AND IS PicoPanel.uf2 /
-PicoPanel.bin (the owner 2026-12-20 21:06: "The app is in a folder called spike
-and the code is speedtest_c - it should be PicoPanel"). Everything written
-before - this file's log of deliveries, notes/spike.md - says spike/speedtest_c
-and speedtest.uf2 / speedtest.bin: THE SAME FILES. Nothing else was changed by
-the move (spike.md 60).
+THE LAST DAY IN ONE PAGE (2026-12-20, deliveries 98 - 110)
 
-WHERE IT STANDS
+WHERE THE CODE IS. The firmware is in PicoPanel/ since 104 and is PicoPanel.uf2 /
+PicoPanel.bin (the owner 21:06: "The app is in a folder called spike and the code
+is speedtest_c - it should be PicoPanel"). Everything written before - this
+file's log, notes/spike.md - says spike/speedtest_c and speedtest.uf2 / .bin: THE
+SAME FILES (spike.md 60). spike/speedtest.py is gone from GitHub with the spike
+folder (his commit 619a2f7; asked whether that was meant, NOT ANSWERED; README
+and toolchain.md say where git has it). "NOT product code" still stands at each
+file's head: whether it comes off was asked, NOT ANSWERED.
+GITHUB'S main WAS 106 (e3d6a59 "About") WHEN LAST FETCHED, 23:20. Delivered and
+not yet there: 107, 108, 109, 110 - each zip has all that GitHub lacks, so 110's
+goes onto 106, 107, 108 or 109. `git fetch` FIRST, ALWAYS: the zip is what
+differs from origin/main.
+
+WHAT THE PANEL SHOWS NOW (the Presto first; all of it drawn for both sizes)
+- THE HOME SCREEN (home.c, 98): name, time, books, address and signal, readers,
+  who is sent what; ONE BUTTON, "Settings" (103). Dark while a reader is sent
+  anything, back 3 s after; dark after 2 min untouched; a touch lights it.
+- "SETTINGS" (menu.c, 103): "Library...", "Paired Readers...", the brightness
+  (minus, figure, plus), "Details" (the timings' own screen), "System...". A row
+  is a line in menu.c's `items`; five are shown, "More" turns the rest.
+- "LIBRARY" (library.c, 103): the card's books by the name shown (catalog_sorted
+  - two SQL questions, every book looked at for each row scrolled), five rows,
+  dragged or by two arrows; a book's page (kind, size, date, folder - "root").
+- "PAIRED READERS" (pairui.c, 100; ONE LIST since 107): the readers heard that
+  are not paired first ("Pair": touched, asked, the code typed on digits), then
+  the pairings with when last used (touched: "End it").
+- "SYSTEM": "About" (facts; SEVEN TOUCHES ANYWHERE ON IT turn developer mode on,
+  seven more off, a line counts from the third - 106; NOTHING IS BEHIND IT YET),
+  "Factory Reset" (asked, "Cancel" / "Reset"), and FOUR ROWS THAT ARE ONLY DRAWN,
+  "to come": "Licenses", "Account", "Update", "Send Log".
+- THE COUNT (count.c, 105, 108): ten seconds with "Cancel" before the factory
+  reset erases and before new firmware is written, however asked for; then
+  "Updating ... DO NOT PULL THE PLUG." (109) for two seconds, and the dark.
+
+SEEN ON HIS PANELS: 98's home screen and the dark (both, 99); 100's list and
+digits (Presto); 103 - 105 built and run ("After refactor (OK)"); the count
+before an update, its "Cancel" (nothing written, the link up again) and two
+updates after it, across speedtest.bin -> PicoPanel.bin (THE RESTOUCH, 22:09,
+"That worked well ... a very clean process"). SAID TO WORK BY NOBODY YET: the
+library on a board (how long a row takes; whether the Plus 2 W's SQLite has the
+memory - the Presto's has 4 MB), "Factory Reset" from the panel, developer
+mode's touches with 106, the one list of 107, 108's and 109's pages on the
+Presto, "More", a book's page.
+
+WHAT IS TO BE MADE NEXT, IN THIS ORDER UNLESS HE SAYS OTHERWISE
+1. THE CARD'S CHECK AND "EJECT CARD" (the next delivery with code, 111). HE CHOSE
+   (22:17, asked with two questions): CHECK FIRST - a read-only check of the FAT
+   (each file's and folder's chain, cross-links, lost clusters, the two FATs
+   alike), THE DIRTY MARK MADE CLEAN ONLY WHEN NOTHING IS WRONG - and THE ROW ONLY
+   WHILE THE MOUNTED CARD IS MARKED DIRTY (in "System"). Then the card is let go:
+   not mounted again until it has been out. NOTHING OF IT IS WRITTEN. What was
+   thought out: card.c reads the two markers at each mount and never changes them
+   (delivery 44; FAT[1] bits 27 and 26, the boot sector's byte 0x41 bit 0); FatFs
+   has no check; the walk needs a bit for each cluster (488 KB for his 128 GB
+   card, in PSRAM - update.c's 2 MB room could be lent; a 1 TB card may be more
+   than there is: REFUSED THEN, not guessed); the whole FAT read twice is some
+   20 - 30 s there, so a page like the count's with progress and "Cancel", the
+   link down meanwhile, the catalogue closed; the mark written AFTER f_unmount
+   (FatFs's own window must not write an old FAT sector over it), to each copy
+   of the FAT and the boot sector; card_watch must leave an ejected card alone
+   while it is still in the slot. TO BE TRIED ON A CARD IMAGE ON THE PC, with
+   faults put in, before a board - AND FIRST ON A CARD HE CAN FILL AGAIN: it is
+   the first raw write the panel makes outside FatFs. Told him so.
+2. THE LICENSES ON THE PANEL (20:58: "this will allow license complicance"): the
+   row is there. licenses/ has the texts and index.txt since 67 - 104 KB, 78 of
+   them newlib's; its README: the screen is made from index.txt, not from a list
+   in code. So: the list made at build time, each text to scroll through; 21:01:
+   "Most of this can live in static, long-term, data along with fonts etc" -
+   const data in the flash. Nothing written.
+3. THEMES (21:00: "We could also have Themes (table driven) as this works well
+   in Readers"): the colours are #defines at the head of each screen's file
+   (home.c, menu.c, library.c, pairui.c, count.c, wifiui.c, keys.c - the same
+   values seven times); one const table, a row a theme. Nothing written.
+4. "ACCOUNT", "UPDATE" (new firmware from the website, one day - 20:45), "SEND
+   LOG": what each is to do is HIS TO SAY. "Update" will wait in the count.
+5. WHICH OF PORT 8000'S ENDPOINTS GET A ROW (20:39; spike.md 59's end lists
+   them): the WiFi's setup, the name, the touch's calibration, /format, a
+   restart are offered; the timings and /grab behind developer mode. HIS TO SAY,
+   with what developer mode shows or hides.
+
+ASKED AND ANSWERED, NOT TO BE BUILT UNLESS HE SAYS: a pulled plug during an update
+(recoverable) and a Free Pascal tool that puts firmware back - both in
+notes/customer-support.md (new, 22:31: "I'm just looking into things and asking a
+question. Make a note"); the ResTouch turned to portrait (22:55 - it can be, 320 x
+480, a third layout for nine screens, the details' lines do not fit, the
+keyboard's keys 4.9 mm: spike.md 63). WHEN HE IS "JUST ASKING", A NOTE IS WHAT HE
+WANTS, NOT A DELIVERY.
+
+HOW HE WORKED TODAY, AND WHAT IT ASKS OF A SESSION
+- A line every minute or two, each a change: taken one at a time, each its own
+  small delivery, a picture of the Presto's screen with it. He flashes at once
+  and says what he sees; "Refresh git (105) and check" - he pushes, the session
+  fetches and compares.
+- A DELIVERY IS UNPACKED WITH `tar -xmf the.zip` AT THE REPOSITORY'S TOP
+  (notes/toolchain.md): a zip gives each file its old time, and ninja does not
+  compile what is older than its last build - the ResTouch kept 106 with 107
+  unpacked (22:06). `--clean-first` once when it has happened. Told; whether he
+  does it now is not known.
+- A ZIP CANNOT MOVE OR DELETE: `git mv` on his PC first (104), VS Code closed
+  ("Permission denied" was Windows, the folder open).
+- HIS UPDATE SCRIPT IS OUTSIDE THE REPOSITORY: it sends PicoPanel.bin now; it
+  builds the ResTouch with -DPICOPANEL_ROTATE_180=ON into build-plus2w (never
+  built so here - the option touches restouch_screen.c and touch.c alone).
+- THE RESTOUCH FIRST FOR WHAT COULD GO WRONG ("I'll try it on ResTouch first"):
+  it is the backup; the Presto is the main panel and the one drawn for.
+- THE PRESTO'S C HEAP IS 11.7 KB (the Plus 2 W 34.8), from 14.5 at 102: each
+  screen's `now` and `shown` cost; the library's rows went to PSRAM for it.
+- THIS CLONE: `git reset origin/main` (mixed) after a fetch keeps the work and
+  makes the zip's list `git diff --name-only origin/main` plus the untracked;
+  every changed file is touched before it is zipped. NEVER A COMMIT OR A PUSH.
+
+HOW IT CAME TO STAND SO, 85 - 103, EACH LINE AS IT WAS WRITTEN THEN (the page above
+is what holds now: "Pair" on the home screen, "Pairings...", two lists of readers
+are 100's and 103's words for what 103 and 107 changed; 104 - 110 are in this
+file's log and notes/spike.md 60 - 63)
 - BOTH PANELS TAKE UPDATES OVER THE WIFI (the owner 23:21: "OK, both update"; 23:25:
   86, the number alone new, "gives me a way to verify update with no code changes
   (it did)" - ONE WITH NO CODE IN IT IS WORTH SENDING FOR THAT). They go onto power
-  supplies (23:28), off the PC's USB: what they print is had by /log. FROM NOW ON A DELIVERY NEEDS NO USB CABLE: he builds and runs his script.
+  supplies (23:28), off the PC's USB: what they print is had by /log. FROM NOW ON A
+  DELIVERY NEEDS NO USB CABLE: he builds and runs his script.
 - GITHUB'S HEAD (a45043b "Brightness fixed", 2026-12-20 00:44) IS DELIVERY 89, file
   for file (looked 12:46): 90 was made on it.
 - 83, 84 and 86 are notes only; 84 the Pico 2 W given up; 85 the update; 87 (this)
@@ -195,6 +303,7 @@ WHERE IT STANDS
 | The WiFi chosen and typed on the panel: /setup, the code touched | 82 | 44 |
 | /brightness/1 a dim picture on both; 30 alike on both; a flicker, a hum (Presto) | 89 | 48 |
 | Windows still knowing a panel on its USB after many restarts | 87 | 46 |
+| The ResTouch: an update's ten seconds, "Cancel" - not written; then two updates | 107, 108 | 61 |
 
 TOUCH AND THE KEYBOARD ARE SEEN ON BOTH PANELS (49): the home screen (98) is, and the
 pairing can be, built on them. Not seen: the WiFi's own screens (82, /setup), the ResTouch
@@ -223,51 +332,30 @@ THE UPDATE, IN SHORT (update.c, update.h; spike.md 45)
 - HE ASKED (22:27) whether it wears the device: the flash is good for some 100,000
   erasures a block by its kind's data sheets, an update is one - told so.
 
-NEXT. THE SOUND IS AT A BOOK'S SPEED (97, seen on both), THE HOME SCREEN AND THE
-SCREEN'S OFF AND ON ARE SEEN (98, 99). THE PRESTO IS THE MAIN PANEL.
-00000. 106: "About doesn't set dev mode" (the owner 21:29, with 103 - 105) - THE
-   PLACE WAS TOO SMALL (the first line, 6 mm on the Presto) AND SAID NOTHING: now
-   anywhere on the page, "N more" from the third touch, each touch in /log. If it
-   still does not come on: his /log's "settings: About touched" lines, or none.
-0000. 105, TEN SECONDS WITH "CANCEL" (count.c) before the factory reset erases and
-   before new firmware is written, however asked for: NOT SEEN ON A PANEL. To see:
-   "Settings" > "System" > "Factory Reset" > "Reset", the count, "Cancel" - and
-   "System" stands again; an /update sent, the count, cancelled (the log: "update:
-   CANCELLED"), and one let run. HIS UPDATE SCRIPT WAITS 8 S LONGER FOR THE
-   RESTART, and sends PicoPanel.bin now (104).
-000. 104 MOVED THE FOLDER AND CHANGED NO BEHAVIOUR (but "root" on a book's page): on his PC `git mv
-   spike/speedtest_c PicoPanel` BEFORE the zip, the old build folder deleted,
-   the project imported from PicoPanel\ - and that it built and ran is to be
-   heard (21:16: "fatal: renaming 'spike/speedtest_c' failed: Permission denied"
-   - Windows, the folder open in VS Code or a terminal: closed, and again; told).
-   Its first line is "PicoPanel 0.1.104 on ..." (it was "speedtest
-   (PicoPanel ...)"), the WiFi's host name PicoPanel.
-00. 103 ON THE PRESTO: "Settings" and each row; the library with his books - how
-   long a row takes to scroll (each asks SQLite, which looks at every book), the
-   names as they sort; "Factory Reset" as far as "Cancel"; About's seven touches.
-   HE IS TO SAY: what "Account", "Update" (new firmware from the website) and
-   "Send Log" do; what developer mode hides or shows; which endpoints get a row
-   (spike.md 59's end). The C heap is 12.2 KB on the Presto (14.5 before).
-   THEN 104 THE LICENSES, 105 THEMES.
-0. 101: of the SHIELD's two rows one has a time, one "unused" - that one ended, the
-   SHIELD goes on. Why a reader has two ids: its session's (handoff 19).
-1. 100 ON THE PRESTO - ITS /log AND WHAT HE SAW: "Settings", "Pairings..." (it was
-   "Pair" on the home screen until 103), the SHIELD in the list
-   (its link panel open: "Get books from BookManager"), touched, its code typed,
-   "Paired with ..."; "Paired", one ended - and what the reader does then (401
-   "not paired": handoff-epubunum.md 18); an LG TV's code with "Refuse". link.c's
-   four new calls have run nowhere: the first log is their test. "We'll see how
-   it looks" (16:30) - nothing said of the looks yet, the home screen's or
-   these.
-2. STILL NOT TRIED: "Details" on the ResTouch, a touch on a dark panel (99 - its
-   "screen:" lines say what happened); the backup now.
-3. TWO READERS, TWO BOOKS, BEGUN TOGETHER (his 16:33): never run. Both logs'
+TO BE HEARD FROM HIS PANELS (what to make is "THE LAST DAY IN ONE PAGE", above).
+THE SOUND IS AT A BOOK'S SPEED (97), THE HOME SCREEN AND THE DARK ARE SEEN (98,
+99), THE COUNT AND THE UPDATE ACROSS THE NAMES ARE SEEN (the ResTouch, 22:09).
+1. 109, 108 ON THE PRESTO: the count before an update, "Updating", the capitals.
+2. 107, "Paired Readers": his Pixel's row with its time; a reader not paired,
+   its link panel opened - its row within half a second, touched, the code
+   typed, "Paired with ..."; one ended, and what the reader does then (401 "not
+   paired": handoff-epubunum.md 18); an LG TV's code with "Refuse". link.c's
+   calls of 100 have a log only from the Presto's list and digits.
+3. 106: About touched seven times - "N more", then "Developer mode is on"; if
+   not, his /log's "settings: About touched" lines, or their absence.
+4. 105: "Settings" > "System" > "Factory Reset" > "Reset" > the count > "Cancel":
+   "System" stands again. One let run, on the ResTouch.
+5. 103: the library with his books - how long a row takes to scroll, the order
+   of the names, a book's page; on the ResTouch whether it lists at all (SQLite's
+   memory there). "More" in "System".
+6. 101: of two pairings of one name one has a time, one "unused" - that one
+   ended, the reader goes on. Why a reader has two ids: its session's (handoff
+   19).
+7. STILL NOT TRIED: "Details" on the ResTouch, a touch on a dark panel (99 - its
+   "screen:" lines say what happened).
+8. TWO READERS, TWO BOOKS, BEGUN TOGETHER (his 16:33): never run. Both logs'
    "after ..." lines; if the shared start is too slow, core 1's reading ahead is
    for one sound only (sound_ahead) - that is where to look.
-4. THEN, settings on the panel: the nick, the time zone, /format, /factory-reset,
-   the licenses; the brightness is on the home screen. The home screen's row is
-   full on the Presto (minus, plus, Pair, Details): a fifth thing wants a
-   "Menu" in place of one. Covers were never answered - "plain facts" it is.
 The three times are home.h's #defines (two minutes, 20 s, 3 s).
 
 TWO BOARDS: THE PRESTO AND THE PLUS 2 W. The owner 22:02: "OK, scrap pico2w" -
@@ -276,8 +364,9 @@ else, and 6.2 KB of C heap were left in 82. It is not built, not tested and not
 reckoned with any more. Its code is still there, unbuilt (SQL_PSRAM 0, CARD_SLOTS
 3, CONNS_MAX 4, the small found bitmap): out when a file is worked on anyway, not
 for its own sake. Notes older than this that weigh its memory no longer bind.
-THE C HEAP THAT IS LEFT (__HeapLimit less end, from the .elf), 100: the Presto 14.5
-KB, the Plus 2 W 37.6 (85: 17.4 and 40.6; 97: the Presto 17.0 - the home screen's
+THE C HEAP THAT IS LEFT (__HeapLimit less end, from the .elf), 110: THE PRESTO 11.7
+KB, the Plus 2 W 34.8 (103: 12.2 and 35.3 - the menu, the library; 107: the one
+list's four more rows). 100: the Presto 14.5 KB, the Plus 2 W 37.6 (85: 17.4 and 40.6; 97: the Presto 17.0 - the home screen's
 facts, kept twice, are 1.3, the pairing page's 1.1; A NEW SCREEN'S `now` AND
 `shown` ARE WHAT COSTS - the Presto is the main panel and the one with less); the setup's hotspot takes 4.1 (portal_t), each sound or
 block beside the stream 0.6. The Presto is the one to watch now; what is large and
@@ -350,16 +439,25 @@ THE READER (epubunum; another session works on it - MAKE NO ZIP FOR IT)
 - The SHIELD forgot everything at 17:30 (reader 0.0.820); then paired with the
   pi5 (18:18). With the Presto: not heard.
 
-THE PANELS, as last known
-- The Presto: reset 16:25, so a new id; PicoPanel-6ca5, nick "presto", 9 books.
-- The ResTouch: build 90 (its log, 14:19; paired with the SHIELD). The Presto: 89 at
-  13:01; whether it has 90 was not said. GITHUB'S HEAD 35a8fa3 "Pair again" (13:53)
-  IS 90: 91 was not on it at 14:25, and 92's zip has all of 91's files. THE RESTOUCH'S CARD WAS
-  "marked DIRTY" at its start (13:05): taken out of a PC without ejecting - told so.
-- The ResTouch: PicoPanel-08ea, nick "ResTouch", 8 books, 2 pairings (as at 15:08).
-  Its card is often marked DIRTY: not ejected in Windows, harmless.
+THE PANELS, as last known (2026-12-20)
+- The Presto, http://192.168.1.120:8000 ($p): the main panel. Builds 103 - 106
+  run on it at least (his pictures, 21:46, are 106's); a Google Pixel 10a paired,
+  used 20:24; the SHIELD's two pairings of 19:39 may be there still. 9 books.
+- The ResTouch (the Plus 2 W under the Waveshare 3.5), http://192.168.1.66:8000
+  ($r): the backup, built with the picture turned 180. Its log of 22:14: build
+  107 from copy B, the other copy 106; PicoPanel-08ea, nick "ResTouch", 8 books,
+  3 pairings, the touch calibrated, the time zone GMT0BST; then updated twice
+  (108, 109 - which is on it now was not said). ITS CARD IS MARKED DIRTY (FAT[1]
+  0x7fffffff, boot sector flags 0x01): 122 GB, FAT32 - the card the check and
+  "Eject Card" are asked for.
+- Both take updates over the WiFi and are off the PC's USB: /log is how they are
+  read.
 
 OPEN, HIS TO SAY
+- 2026-12-20: was spike/speedtest.py meant to go; does "NOT product code" come off
+  the files' heads; what developer mode hides or shows; which endpoints get a
+  row; what "Account" and "Send Log" do; a softer word than "DO NOT PULL THE
+  PLUG." (the plug pulled loses the update, not the panel - offered).
 - The id, name and pairings: with the card, as now, or a second copy in the board's
   flash? Offered, not answered.
 - The PC's test programs (below) into tools/bench? Offered, not answered.
@@ -369,6 +467,17 @@ OPEN, HIS TO SAY
 - A panel to be given away wants a build without
   wifi.cmake's network (40).
 - WPA3 alone, 64-digit keys, names in other letters: notes/wifi-network.md.
+
+THE DAY'S BENCHES (2026-12-20; not in the repository, written again by whoever goes
+on): home.c, pairui.c, menu.c, library.c and canvas.c with a made-up screen,
+touch, clock, link and catalogue - a step each millisecond of made-up time, the
+screens written out as pictures and looked at; menu.c and count.c each alone
+(their statics looked at: developer mode's 19 cases, the count's 24); pairui.c
+alone (what is typed is wiped); catalog.c's two SQL questions cut out by a script
+and asked of the PC's SQLite against an independent sort. Faults were put into
+the new code one at a time to see the bench fail. The firmware: two build
+folders, -DWIFI_SSID=test -DWIFI_PASSWORD=testtest, every .c touched before the
+last build of a delivery, the output read for "warning".
 
 THE BENCHES ARE NOT IN THE REPOSITORY and go with the workspace. All run the
 firmware's own files on the PC over made-up hardware:
@@ -2799,4 +2908,71 @@ folder, the zip is small again and goes onto 105.
   board.
 - NEXT: the handover's 00000; the licenses, then themes.
 
-Last number used: 106
+Delivery 107 (on top of 106, which GitHub has): ONE LIST OF PAIRINGS, "PAIRED
+READERS". Files: PicoPanel/pairui.c, pairui.h, menu.c, menu.h; README.md,
+notes/spike.md (62), notes/handover.md, CLAUDE.md (the handover too), version.h
+(107).
+- WHY: the owner 21:46, two pictures of the Presto - "Pair a reader / No reader is
+  heard." and "Paired readers / Google Pixel 10a 20:24": "the first screen says
+  no reader is heard (untrue) / the second screen lists readers by tapping the
+  Paired button / These screens can be combined as the pair screen just waits
+  for a pairing request anyway so everything is cleaner"; 21:49, "I guess the
+  Settings menu should read "Paired Readers"".
+- NOW: one list. The readers heard that are not paired (four at most), "Pair"
+  at each row's end, a button's colour: touched, asked as before. Then every
+  pairing with when it was last used: touched, "End the pairing with ...?" as
+  before. "Paired" / "Nearby" at the foot are gone; "More" past five rows. With
+  three rows or fewer, a line under them says how a reader comes to be listed.
+  The title and "Settings"' row are "Paired Readers" ("Pairings..." before).
+  link.c is as it was: "heard" still means a reader whose link panel is open -
+  a paired reader that only reads is not "heard", which is what "No reader is
+  heard" said and looked untrue.
+- SEEN HERE: the bench's pairing checks made anew for one list (the order, a
+  pairing's row never asks, the foot's right does nothing, More, four to pair at
+  most, mixed, empty, a reader that comes while it is on); what is typed is
+  wiped as before; the pictures; both firmwares built, no warnings. The C heap:
+  Presto 11.8 KB (12.2), Plus 2 W 34.9 - the list's four more rows. NOT SEEN: a
+  board.
+- NEXT: the handover's 000000; the licenses, then themes.
+
+Delivery 108 (on top of 107): "UPDATING" ON THE COUNT'S OWN PAGE. Files:
+PicoPanel/count.c, count.h, main.c, factory.c; README.md, notes/spike.md (61's
+end), notes/handover.md, CLAUDE.md (the handover too), version.h (108).
+- WHY: the owner 21:59, "The OTA update still shows the old text message after
+  the countdown" - "UPDATING / The screen goes dark for half a minute. / Do not
+  pull the plug." in the timings' 8 x 8 letters, for the 2 s before the dark.
+- NOW: count_say - the count's page with a word where the seconds were and
+  nothing to touch: "Update / Updating / The screen goes dark for half a minute.
+  Do not pull the plug." for those 2 s. The factory reset's one message after its
+  count (the flash could not be written) is on the same page. factory.c's
+  wait_for is gone with its last use.
+- SEEN HERE: count_say on the PC (2 s, one picture, the screen busy, a count
+  after it), its pictures; both firmwares built, no warnings. NOT SEEN: a board.
+- NEXT: the handover's 0000000; the licenses, then themes.
+
+Delivery 109 (on top of 108): "DO NOT PULL THE PLUG." IN CAPITALS. Files:
+PicoPanel/main.c; notes/spike.md (61's end), notes/toolchain.md (unpacking a
+delivery: `tar -xmf`), notes/handover.md, CLAUDE.md (the handover too), version.h
+(109).
+- WHY: the owner 22:17, "The update do not disconnect should be in CAPS" - the
+  count's words before an update and the "Updating" page after it.
+- ALSO IN IT, notes only: what the ResTouch's log of 22:09 shows (the count, its
+  cancel, two updates: SEEN); why 107 was not compiled there and how a delivery
+  is unpacked so that it is (toolchain.md); the Eject request and his choice.
+- SEEN HERE: both firmwares built, no warnings. NOT SEEN: a board.
+- NEXT: the card's check and "Eject Card" (the handover's page).
+
+Delivery 110 (on top of 109): THE SESSION'S HANDOVER, no code. Files: CLAUDE.md
+(the handover written anew at its head, its list of what is to be heard, the
+panels, the heap, the benches), notes/customer-support.md (NEW: a plug pulled
+during an update; a tool that puts firmware back), notes/spike.md (63: the
+ResTouch in portrait, asked), notes/handover.md, README.md (the new note in its
+table), version.h (110). The zip has 107's - 109's files too: it goes onto 106
+to 109.
+- WHY: the owner 23:17, "Write session handover"; 22:31, "Make a note in
+  notes/customer-support.md"; 22:55, the portrait question.
+- SEEN HERE: both firmwares built with 110 in them, no warnings (no source but
+  version.h is other than 109's).
+- NEXT: 111, the card's check and "Eject Card"; then the licenses, then themes.
+
+Last number used: 110

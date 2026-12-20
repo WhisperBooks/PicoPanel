@@ -26,6 +26,9 @@
 
 /* Rows of a list on the screen at a time. */
 #define SHOWN 5
+/* The list's rows at most: the readers heard that are not paired, four of them
+   at most, then every pairing (LINK_ROWS). */
+#define ROWS_MAX (LINK_ROWS + 4)
 /* Digits of a code at most (link_pair_confirm's). */
 #define CODE_MAX 12
 /* The lists are read again this often, in ms. */
@@ -56,10 +59,13 @@ enum {
 
 /* What is shown. */
 typedef enum {
-    /* The readers heard. */
-    V_HEARD = 0,
-    /* The pairings. */
-    V_PAIRED,
+    /* THE ONE LIST (delivery 107; two before, "Pair a reader" and "Paired readers",
+       with "Paired" / "Nearby" to change between - the owner 2026-12-20 21:46:
+       "the first screen says no reader is heard (untrue) ... These screens can be
+       combined as the pair screen just waits for a pairing request anyway so
+       everything is cleaner"): the readers heard that are not paired - touched,
+       they are asked to pair -, then the pairings - touched, one may be ended. */
+    V_LIST = 0,
     /* A reader was asked to pair: its answer is waited for. */
     V_ASKING,
     /* It shows a code: typed here. */
@@ -76,8 +82,9 @@ typedef enum {
 typedef struct {
     /* What is shown, and what "OK" of V_SAID leads to. */
     view_t view, after;
-    /* The list's rows, how many, and the first one on the screen. */
-    link_row_t rows[LINK_ROWS];
+    /* The list's rows (a pairing's has `paired`), how many, and the first one on
+       the screen. */
+    link_row_t rows[ROWS_MAX];
     /* As said. */
     int n, first;
     /* The reader asked, or whose pairing is to end; its row's slot. */
@@ -182,10 +189,8 @@ static box_t place_of(const lay_t *l, int what) {
 /* The word on a foot button in a view; NULL when it is not there. */
 static const char *foot_word(const pair_t *p, int what) {
     switch (p->view) {
-    case V_HEARD:
-        return what == T_LEFT ? "Back" : what == T_RIGHT ? "Paired" : p->n > SHOWN ? "More" : NULL;
-    case V_PAIRED:
-        return what == T_LEFT ? "Back" : what == T_RIGHT ? "Nearby" : p->n > SHOWN ? "More" : NULL;
+    case V_LIST:
+        return what == T_LEFT ? "Back" : what == T_MID && p->n > SHOWN ? "More" : NULL;
     case V_ASKING:
     case V_SENDING:
         return what == T_LEFT ? "Back" : NULL;
@@ -202,7 +207,7 @@ static const char *foot_word(const pair_t *p, int what) {
 /* A thing is there to be touched, as p is. */
 static bool there(const pair_t *p, int what) {
     if (what >= T_ROW && what < T_ROW + SHOWN)
-        return (p->view == V_HEARD || p->view == V_PAIRED) && p->first + (what - T_ROW) < p->n;
+        return p->view == V_LIST && p->first + (what - T_ROW) < p->n;
     if (what >= T_LEFT && what <= T_RIGHT)
         return foot_word(p, what) != NULL;
     if (what >= T_DIGIT && what <= T_RUB)
@@ -300,34 +305,35 @@ static void paint(const screen_canvas_t *to) {
         }
         return;
     }
-    screen_label(to, l.m, l.head, large,
-                 p->view == V_PAIRED || p->view == V_ENDING ? "Paired readers" : "Pair a reader", C_TITLE);
+    screen_label(to, l.m, l.head, large, "Paired Readers", C_TITLE);
     screen_box(to, l.m, l.rule, text_w, l.big ? 2 : 1, C_ROW);
     int y = l.row + pitch;
     switch (p->view) {
-    case V_HEARD:
-    case V_PAIRED:
-        for (int i = 0; i < SHOWN && p->first + i < p->n; i++) {
+    case V_LIST: {
+        int rows = p->n - p->first < SHOWN ? p->n - p->first : SHOWN;
+        for (int i = 0; i < rows; i++) {
             const link_row_t *r = &p->rows[p->first + i];
             box_t b = place_of(&l, T_ROW + i);
-            /* at the row's right end: "paired" for a reader heard that is; for a
-               pairing when it was last used - two of one name are told apart by it */
-            const char *word = p->view == V_HEARD ? (r->paired ? "paired" : "") : r->when[0] ? r->when : "unused";
-            int mark = word[0] ? screen_label_width(small, word) + l.m : 0;
-            screen_round(to, b.x, b.y, b.w, b.h, l.big ? 6 : 4, p->hit == T_ROW + i ? C_TOUCHED : C_ROW);
+            /* at the row's right end: for a pairing when it was last used - two of
+               one name are told apart by it; for a reader heard and not paired,
+               "Pair": touched, it is asked - a button's colour for it */
+            const char *word = !r->paired ? "Pair" : r->when[0] ? r->when : "unused";
+            int mark = screen_label_width(small, word) + l.m;
+            screen_round(to, b.x, b.y, b.w, b.h, l.big ? 6 : 4,
+                         p->hit == T_ROW + i ? C_TOUCHED : r->paired ? C_ROW : C_BUTTON);
             label_cut(to, b.x + l.m, b.y + b.h / 2 + (l.big ? 6 : 4), b.w - 2 * l.m - mark, small, r->name, C_TEXT);
-            if (mark)
-                screen_label(to, b.x + b.w - mark, b.y + b.h / 2 + (l.big ? 6 : 4), small, word, C_DIM);
+            screen_label(to, b.x + b.w - mark, b.y + b.h / 2 + (l.big ? 6 : 4), small, word,
+                         r->paired ? C_DIM : C_TITLE);
         }
-        if (p->n == 0 && p->view == V_HEARD) {
-            screen_label(to, l.m, y, small, "No reader is heard.", C_TEXT);
-            paint_words(to, l.m, y + 2 * pitch, text_w, pitch, small,
-                        "On the reader, open \"Get books from BookManager\". A reader that asks for a code "
-                        "instead gets it on this screen.", C_DIM, 5);
-        } else if (p->n == 0) {
-            screen_label(to, l.m, y, small, "None yet.", C_TEXT);
-        }
+        /* under the rows, where there is room for it: how another comes to be here */
+        if (p->n == 0)
+            screen_label(to, l.m, y, small, "No reader is paired.", C_TEXT);
+        if (rows <= 3)
+            paint_words(to, l.m, p->n == 0 ? y + 2 * pitch : l.row + rows * l.row_pitch + pitch, text_w, pitch, small,
+                        "To pair one: open \"Get books from BookManager\" on the reader. It is listed here "
+                        "while that is open.", C_DIM, 3);
         break;
+    }
     case V_ASKING:
         snprintf(text, sizeof text, "Asking %.25s ...", p->who);
         paint_words(to, l.m, y, text_w, pitch, small, text, C_TEXT, 3);
@@ -410,10 +416,16 @@ static void say(const char *text, bool good, view_t after) {
     now.view = V_SAID;
 }
 
-/* The list read again: the readers heard, or the pairings. */
+/* The list read again: the readers heard that are not paired - four at most -,
+   then the pairings. */
 static void rows_read(void) {
     memset(now.rows, 0, sizeof now.rows);
-    now.n = now.view == V_PAIRED ? link_pairs_rows(now.rows, LINK_ROWS) : link_readers_rows(now.rows, LINK_ROWS);
+    int heard = link_readers_rows(now.rows, LINK_ROWS), n = 0;
+    for (int i = 0; i < heard && n < ROWS_MAX - LINK_ROWS; i++)
+        if (!now.rows[i].paired)
+            now.rows[n++] = now.rows[i];
+    memset(&now.rows[n], 0, (size_t)(ROWS_MAX - n) * sizeof now.rows[0]);
+    now.n = n + link_pairs_rows(&now.rows[n], LINK_ROWS);
     if (now.first >= now.n)
         now.first = 0;
     rows_ms = to_ms_since_boot(get_absolute_time());
@@ -435,7 +447,7 @@ static bool touched(int what) {
         now.slot = r->slot;
         memcpy(now.when, r->when, sizeof now.when);
         memcpy(now.id8, r->id8, sizeof now.id8);
-        if (now.view == V_PAIRED) {
+        if (r->paired) {                 /* a pairing: "End the pairing with ...?" */
             now.view = V_ENDING;
         } else if (link_pair_ask_at(r->slot, r->name, link_said)) {
             answered = false;
@@ -444,7 +456,7 @@ static bool touched(int what) {
         } else {
             snprintf(text, sizeof text, "%s cannot be asked now: it is heard no more, or another is being asked.",
                      now.who);
-            say(text, false, V_HEARD);
+            say(text, false, V_LIST);
         }
         return true;
     }
@@ -467,15 +479,11 @@ static bool touched(int what) {
         return true;
     }
     switch (now.view) {
-    case V_HEARD:
-    case V_PAIRED:
-        if (what == T_LEFT)
-            return false;
-        list(now.view == V_HEARD ? V_PAIRED : V_HEARD);
-        break;
+    case V_LIST:
+        return what != T_LEFT;           /* "Back": it is left */
     case V_ASKING:
     case V_SENDING:
-        list(V_HEARD);                   /* "Back": the answer, when it comes, is for nobody */
+        list(V_LIST);                    /* "Back": the answer, when it comes, is for nobody */
         break;
     case V_CODE:
         if (what == T_RIGHT && now.code[0]) {
@@ -487,11 +495,11 @@ static bool touched(int what) {
                 now.view = V_SENDING;
             } else {
                 say("The code could not be sent: it is too old, or another is being asked. Ask the reader again.",
-                    false, V_HEARD);
+                    false, V_LIST);
             }
         } else if (what == T_LEFT) {
             memset(now.code, 0, sizeof now.code);
-            list(V_HEARD);
+            list(V_LIST);
         }
         break;
     case V_SAID:
@@ -508,9 +516,9 @@ static bool touched(int what) {
                            : "The pairing with %s is NOT ended: the card could not be written, or the list has "
                              "changed.",
                      now.who);
-            say(text, ended, V_PAIRED);
+            say(text, ended, V_LIST);
         } else {
-            list(V_PAIRED);
+            list(V_LIST);
         }
         break;
     }
@@ -525,7 +533,7 @@ void pairui_open(void) {
     answered = false;
     was_down = false;
     redraw = true;
-    list(V_HEARD);
+    list(V_LIST);
 }
 
 /* Drawn whole again (pairui.h). */
@@ -549,7 +557,7 @@ bool pairui_step(bool down, int x, int y) {
     uint32_t ms = to_ms_since_boot(get_absolute_time());
     char text[120];
     /* the lists as they are now, twice a second */
-    if ((now.view == V_HEARD || now.view == V_PAIRED) && ms - rows_ms >= ROWS_MS)
+    if (now.view == V_LIST && ms - rows_ms >= ROWS_MS)
         rows_read();
     /* a reader's answer, or none */
     if (now.view == V_ASKING || now.view == V_SENDING) {
@@ -558,18 +566,18 @@ bool pairui_step(bool down, int x, int y) {
                 memset(now.code, 0, sizeof now.code);
                 now.view = V_CODE;
             } else {
-                say(answer_text, false, V_HEARD);
+                say(answer_text, false, V_LIST);
             }
         } else if (answered) {
             if (answer_ok) {
                 snprintf(text, sizeof text, "Paired with %s.", now.who);
-                say(text, true, V_PAIRED);
+                say(text, true, V_LIST);
             } else {
                 say(answer_text, false, V_CODE);   /* a wrong code: typed again */
             }
         } else if (ms - asked_ms >= ANSWER_MS) {
             snprintf(text, sizeof text, "%s did not answer.", now.who);
-            say(text, false, V_HEARD);
+            say(text, false, V_LIST);
         }
         answered = false;
     }
