@@ -19,6 +19,7 @@
 
 #include "card.h"
 #include "catalog.h"
+#include "clock.h"
 #include "sha256.h"
 #include "sqlport.h"
 #include "link.h"
@@ -65,8 +66,13 @@
 #define SLICES_MAX 3
 /* Bytes of all the sounds together given to lwIP and not yet
    acknowledged, shared among them (each at most SLICE_EACH): their copies
-   are in lwIP's 48 KB heap beside a book's 23 KB. */
-#define SLICE_IN_FLIGHT (14u * TCP_MSS)
+   are in lwIP's 48 KB heap beside a book's 23 KB. SIXTEEN SEGMENTS SINCE
+   DELIVERY 97, all a connection's buffer takes (TCP_SND_BUF), as a book has;
+   fourteen from 71 on. With a sound's card read by core 1 (96) a sound had
+   13.5 of its 14 on the way each time more was given, and lwIP's heap was
+   short not once in 11242 sendings (the Presto, 2026-12-20 16:02): what is on
+   the way is what holds it now. */
+#define SLICE_IN_FLIGHT (16u * TCP_MSS)
 /* The most of one sound: all of it - 8 until delivery 71, which held a sound
    at 0.48 MB/s where a book went at 0.99 (the Presto, 2026-12-19 12:20). */
 #define SLICE_EACH SLICE_IN_FLIGHT
@@ -107,13 +113,13 @@
    its index (some 12 MB for 29 hours): a player must have it whole. */
 #define SOUND_INDEX_BYTES (24u * 1024u * 1024u)
 /* A SOUND'S NEXT BYTES ARE READ FROM THE CARD WHILE ITS LAST ARE ON THE WAY
-   (delivery 94): so many pieces of 8 KB beyond the one being sent
-   (card_part_ahead), for ONE sound, whose player takes all that comes. Until
-   then core 0 read them when the reader had acknowledged - a book through the
-   stream went at 1.0 - 1.6 MB/s, a sound alone at 0.67 (the Presto, 15:03). A
-   player that stops, or a reader gone back to its library, ends it: nothing is
-   read for a sound nobody takes (the owner 14:40). */
-#define SOUND_AHEAD 2u
+   (delivery 94), BY CORE 1 (96): so many pieces of 8 KB beyond the one being
+   sent (card_part_ahead), for ONE sound, whose player takes all that comes.
+   Until then core 0 read them when the reader had acknowledged - a book through
+   the stream went at 1.0 - 1.6 MB/s, a sound alone at 0.67 (the Presto, 15:03).
+   A player that stops, or a reader gone back to its library, ends it: nothing
+   is read for a sound nobody takes (the owner 14:40). */
+#define SOUND_AHEAD 3u
 /* A player, or a reader of a block, that acknowledged nothing for this
    long is not waited for: a book is not held back for one that went away
    without a word, in ms. */
@@ -170,6 +176,10 @@ typedef struct {
     char token[TOKEN_LEN];
     /* The reader's name, as it was heard. */
     char name[NAME_LEN];
+    /* When a call signed with it was last good, as the board counts
+       (time_us_64); 0: not since the panel started. Not kept on the card. For
+       the panel's list of pairings (delivery 101). */
+    uint64_t used_us;
 } pairing_t;
 
 /* A session given by /info (12b). */
@@ -269,7 +279,8 @@ typedef struct {
     uint64_t part_left;
     /* Its bytes given to lwIP. */
     uint64_t part_sent;
-    /* The caller's id. */
+    /* The caller's id - of a book's too since delivery 98 (the home screen
+       names who has it). */
     char part_id[ID_LEN];
     /* The sound it is a part of (sounds[]), for /log; NULL when none. */
     struct sound *sound;
@@ -326,8 +337,8 @@ typedef struct sound {
     /* "still takes all" lines written so far. */
     unsigned told;
     /* MEASURED FOR ITS LAST LINES (delivery 94) - what holds a sound to half a
-       book's speed was guessed twice. The card read ahead of the asking: how
-       many times, and how long in all, in us. */
+       book's speed was guessed twice. The card read ahead of the asking, by
+       core 1: card.c's counts when the sound began (its own are the rest). */
     uint32_t ahead_reads;
     /* As said. */
     uint64_t ahead_us;
@@ -394,6 +405,16 @@ static struct {
     /* How long it took, in s. */
     double secs;
 } ended;
+/* WHAT WAS LAST SENT, FOR THE HOME SCREEN (delivery 98): written when a book's,
+   a block's or a sound's connection ends (free_conn). */
+static struct {
+    /* The book ("" : nothing since the start). */
+    char what[LINK_HOME_WHAT];
+    /* The reader. */
+    char who[LINK_HOME_WHO];
+    /* When, as the board counts (time_us_64). */
+    uint64_t us;
+} last_sent;
 /* When the sounds were last looked at, in ms (sounds_look). */
 static uint32_t sounds_ms;
 /* The UDP pcb: announcements out, readers' in. */
@@ -754,6 +775,15 @@ static const char *token_of(const char *id) {
     return NULL;
 }
 
+/* A call of the caller id was good: its pairing was used now. */
+static void pair_used(const char *id) {
+    for (int i = pair_count - 1; i >= 0; i--)
+        if (strcmp(pairs[i].id, id) == 0) {
+            pairs[i].used_us = time_us_64();
+            return;
+        }
+}
+
 /* True when some pairing's token is token (link 1's X-Link-Token). */
 static bool token_known(const char *token) {
     bool hit = false;
@@ -898,6 +928,7 @@ static void take_settings(char *text) {
             lower(p->id);
             snprintf(p->token, sizeof p->token, "%s", token);
             snprintf(p->name, sizeof p->name, "%s", name ? name : "");
+            p->used_us = 0;
             pair_count++;
         }
     }
@@ -940,6 +971,7 @@ static bool keep_pairing(const char *id, const char *token, const char *name) {
     snprintf(pairs[at].id, sizeof pairs[at].id, "%s", id);
     snprintf(pairs[at].token, sizeof pairs[at].token, "%s", token);
     snprintf(pairs[at].name, sizeof pairs[at].name, "%s", name);
+    pairs[at].used_us = time_us_64();    /* made now */
     for (char *c = pairs[at].name; *c; c++)   /* the file's line stays one line */
         if (*c == '\n' || *c == '\r')
             *c = ' ';
@@ -1039,6 +1071,7 @@ static __attribute__((noinline)) const char *check_slice(const char *query) {
         return "not paired";
     }
     ses->last_ms = now_ms();
+    pair_used(id);
     return NULL;
 }
 
@@ -1117,13 +1150,82 @@ static __attribute__((noinline)) const char *check_call(const char *req, const c
     snprintf(ses->nonces[ses->next], NONCE_LEN, "%s", nonce);
     ses->next = (ses->next + 1) % SESSION_NONCES;
     ses->last_ms = now_ms();
+    pair_used(id);
     return NULL;
+}
+
+/* ---- names for the home screen (delivery 98) -------------------------------- */
+
+/* Text as the screen's font can write it, into out (cap bytes): the plain
+   characters, "?" for each other one. */
+static void plain_words(const char *from, const char *end, char *out, size_t cap) {
+    size_t n = 0;
+    for (const char *p = from; *p && p != end && n + 1 < cap; p++) {
+        unsigned char ch = (unsigned char)*p;
+        if (ch >= ' ' && ch < 127)
+            out[n++] = (char)ch;
+        else if ((ch & 0xC0) != 0x80)    /* the first byte of a character: its others are passed over */
+            out[n++] = '?';
+    }
+    out[n] = '\0';
+}
+
+/* A book's name from its path: its file's name without what follows its
+   last stop, a "_" a space - "/potter/The_Goblet_of_Fire.epub" is "The Goblet
+   of Fire". */
+static void book_words(const char *path, char *out, size_t cap) {
+    const char *name = strrchr(path, '/');
+    name = name ? name + 1 : path;
+    const char *end = strrchr(name, '.');
+    plain_words(name, end && end != name ? end : NULL, out, cap);
+    for (char *p = out; *p; p++)
+        if (*p == '_')
+            *p = ' ';
+}
+
+/* A reader's name for the screen. A NAME WITH "+" AND NO BLANK IS ONE KEPT AS IT
+   CAME IN A FORM, before 92 took that apart ("NVIDIA+SHIELD+Android+TV", the
+   owner's ResTouch 2026-12-20): its "+" are blanks here. The pairing's own text
+   is left as it is. */
+static void name_words(const char *name, char *out, size_t cap) {
+    plain_words(name, NULL, out, cap);
+    if (strchr(out, '+') && !strchr(out, ' '))
+        for (char *p = out; *p; p++)
+            if (*p == '+')
+                *p = ' ';
+}
+
+/* Who a call is from: the name the reader of that id paired under, else the
+   name of a reader heard at addr (NULL: not known), else the address. */
+static void reader_words(const char *id, const ip_addr_t *addr, char *out, size_t cap) {
+    const char *name = NULL;
+    for (int i = 0; id[0] && i < pair_count; i++)
+        if (strcmp(pairs[i].id, id) == 0)
+            name = pairs[i].name;
+    for (int i = 0; !(name && name[0]) && addr && i < READERS_MAX; i++)
+        if (readers[i].id[0] && ip_addr_cmp(&readers[i].addr, addr))
+            name = readers[i].name;
+    if (!(name && name[0]))
+        name = addr ? ipaddr_ntoa(addr) : "a reader";
+    name_words(name, out, cap);
+}
+
+/* A reader heard, by the name it says now - its address when it says none. */
+static void heard_words(const reader_t *r, char *out, size_t cap) {
+    name_words(r->name[0] ? r->name : ipaddr_ntoa(&r->addr), out, cap);
 }
 
 /* ---- the server ------------------------------------------------------------ */
 
 /* Frees a connection's slot (its pcb already let go of). */
 static void free_conn(lconn_t *c) {
+    /* what it sent is the last sent, for the home screen (delivery 98) */
+    const char *sent = c->book || c->aside ? c->book_path : c->part && c->sound ? c->sound->path : NULL;
+    if (sent && sent[0]) {
+        book_words(sent, last_sent.what, sizeof last_sent.what);
+        reader_words(c->part_id, NULL, last_sent.who, sizeof last_sent.who);
+        last_sent.us = time_us_64();
+    }
     if (c->book)
         card_stream_stop();
     free(c->out);
@@ -1560,6 +1662,8 @@ static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
         return answer_error(c, 404, "Not Found", "no such book");
     if (card_filling())
         return answer_error(c, 503, "Service Unavailable", "the card is being filled for a test - try again after");
+    header_value(c->req, "X-Link-Id", c->part_id, sizeof c->part_id);   /* who has it (delivery 98) */
+    lower(c->part_id);
     query_value(query, "length", num, sizeof num);
     bool block = num[0] != '\0';
     bool in_use = card_stream_busy() || ended.due;
@@ -1826,11 +1930,7 @@ static void sound_ahead(void) {
     }
     if (!of)
         return;
-    uint64_t at = time_us_64();
-    if (card_part_ahead(of->part, of->part_at, SOUND_AHEAD) && of->sound) {
-        of->sound->ahead_reads++;
-        of->sound->ahead_us += time_us_64() - at;
-    }
+    (void)card_part_ahead(of->part, of->part_at, SOUND_AHEAD);
 }
 
 /* A sound's last line, and its record free. How fast: its bytes over the
@@ -1845,12 +1945,16 @@ static __attribute__((noinline)) void sound_over(sound_t *s) {
            secs, secs > 0 ? (double)s->have / secs / 1e6 : 0.0, (unsigned long)s->asks, s->asks == 1 ? "" : "s",
            (unsigned long)s->gap_ms, (unsigned long)s->read_ms,
            s->filled || !s->told ? "" : " - its player took all that came to the end");
-    /* what it was held by (delivery 94) */
-    printf("link: its card: %lu pieces read ahead in %.1f s, %lu at the asking in %.1f s; on the way at a time %.1f "
-           "segments (of %u) over %lu sendings; short of that by the player's window %lu times, lwIP's heap %lu, "
-           "its buffer %lu, a write refused %lu\n",
-           (unsigned long)s->ahead_reads, (double)s->ahead_us / 1e6, (unsigned long)s->asked_reads,
-           (double)s->asked_us / 1e6,
+    /* what it was held by (delivery 94; the pieces ahead are core 1's since 96,
+       counted for all sounds together since this one began) */
+    uint32_t ahead_reads;
+    uint64_t ahead_us;
+    card_part_ahead_stats(&ahead_reads, &ahead_us);
+    printf("link: its card: %lu pieces read ahead by core 1 in %.1f s, %lu by core 0 at the asking in %.1f s; on the "
+           "way at a time %.1f segments (of %u) over %lu sendings; short of that by the player's window %lu times, "
+           "lwIP's heap %lu, its buffer %lu, a write refused %lu\n",
+           (unsigned long)(ahead_reads - s->ahead_reads), (double)(ahead_us - s->ahead_us) / 1e6,
+           (unsigned long)s->asked_reads, (double)s->asked_us / 1e6,
            s->sendings ? (double)s->flying_sum / (double)s->sendings / (double)TCP_MSS : 0.0,
            (unsigned)(SLICE_IN_FLIGHT / TCP_MSS), (unsigned long)s->sendings, (unsigned long)s->by_window,
            (unsigned long)s->by_heap, (unsigned long)s->by_buffer, (unsigned long)s->by_write);
@@ -1884,6 +1988,7 @@ static __attribute__((noinline)) sound_t *sound_for(const char *path, const char
     at->from = from;
     at->total = total;
     at->begun_ms = now_ms();
+    card_part_ahead_stats(&at->ahead_reads, &at->ahead_us);
     printf("link: the sound of %s asked by %s, %llu bytes\n", path, ipaddr_ntoa(who), (unsigned long long)total);
     return at;
 }
@@ -2633,6 +2738,91 @@ bool link_pair_ask(int n, link_done_fn done) {
     return false;
 }
 
+/* The readers heard, for the panel's own screen (link.h). */
+int link_readers_rows(link_row_t *rows, int cap) {
+    int n = 0;
+    for (int i = 0; i < READERS_MAX && n < cap; i++) {
+        if (!running || !readers[i].id[0] || now_ms() - readers[i].heard_ms > READER_GONE_MS)
+            continue;
+        memset(&rows[n], 0, sizeof rows[n]);
+        heard_words(&readers[i], rows[n].name, sizeof rows[n].name);
+        rows[n].slot = i;
+        rows[n].paired = token_of(readers[i].id) != NULL;
+        n++;
+    }
+    return n;
+}
+
+/* The pairings (link.h). */
+int link_pairs_rows(link_row_t *rows, int cap) {
+    int n = 0;
+    for (int i = 0; running && i < pair_count && n < cap; i++) {
+        memset(&rows[n], 0, sizeof rows[n]);
+        name_words(pairs[i].name[0] ? pairs[i].name : "a reader", rows[n].name, sizeof rows[n].name);
+        rows[n].slot = i;
+        rows[n].paired = true;
+        snprintf(rows[n].id8, sizeof rows[n].id8, "%.8s", pairs[i].id);
+        if (pairs[i].used_us) {
+            char hhmm[24];
+            clock_format(pairs[i].used_us, false, hhmm, sizeof hhmm);   /* "18:58:07"; "" while the time is not known */
+            snprintf(rows[n].when, sizeof rows[n].when, "%.5s", hhmm[0] ? hhmm : "used");
+        }
+        n++;
+    }
+    return n;
+}
+
+/* Asks a row's reader (link.h). */
+bool link_pair_ask_at(int slot, const char *name, link_done_fn done) {
+    char is[LINK_HOME_WHO];
+    if (!running || down || step.busy || slot < 0 || slot >= READERS_MAX || !readers[slot].id[0] ||
+        now_ms() - readers[slot].heard_ms > READER_GONE_MS)
+        return false;
+    heard_words(&readers[slot], is, sizeof is);
+    if (strcmp(is, name) != 0)           /* another reader's slot by now */
+        return false;
+    step.asked = readers[slot];
+    char path[200];
+    snprintf(path, sizeof path, "/pair?client=%s&id=%s", my_name, my_id);
+    return step_start(path, false, done);
+}
+
+/* Ends a row's pairing (link.h). */
+bool link_pair_end(int slot, const char *name) {
+    char is[LINK_HOME_WHO];
+    if (!running || slot < 0 || slot >= pair_count)
+        return false;
+    name_words(pairs[slot].name[0] ? pairs[slot].name : "a reader", is, sizeof is);
+    if (strcmp(is, name) != 0)           /* the list has changed since the row was drawn */
+        return false;
+    pairing_t was = pairs[slot];
+    memmove(&pairs[slot], &pairs[slot + 1], sizeof pairs[0] * (size_t)(pair_count - 1 - slot));
+    pair_count--;
+    memset(&pairs[pair_count], 0, sizeof pairs[0]);
+    if (!save_settings()) {              /* not written: as it was, the token good still */
+        memmove(&pairs[slot + 1], &pairs[slot], sizeof pairs[0] * (size_t)(pair_count - slot));
+        pairs[slot] = was;
+        pair_count++;
+        memset(&was, 0, sizeof was);
+        printf("link: the pairing with %s NOT ended - the card could not be written\n", is);
+        return false;
+    }
+    for (int i = 0; i < SESSIONS_MAX; i++)   /* what it has open is over at its next call */
+        if (sessions[i].used && strcmp(sessions[i].id, was.id) == 0)
+            memset(&sessions[i], 0, sizeof sessions[i]);
+    memset(&was, 0, sizeof was);         /* its token: not left on the stack */
+    printf("link: the pairing with %s ended at the panel - %d left, kept on the card\n", is, pair_count);
+    return true;
+}
+
+/* "Refuse" on the panel (link.h). */
+void link_pair_refuse(void) {
+    if (!offer.code[0])
+        return;
+    printf("link: the code %s asked for was refused at the panel\n", offer.name);
+    memset(offer.code, 0, sizeof offer.code);
+}
+
 /* Sends the code (link.h). */
 bool link_pair_confirm(const char *code, link_done_fn done) {
     if (!running || down || step.busy || !step.asked_ms ||
@@ -2860,6 +3050,97 @@ void link_panel_line(char *out, size_t cap) {
     char books[16];
     int n = snprintf(books, sizeof books, "  %d book%s", catalog_count(), catalog_count() == 1 ? "" : "s");
     snprintf(out, cap, "%.*s%s", 29 - n, who, books);
+}
+
+/* Something is being sent (link.h). */
+bool link_serving(void) {
+    for (int i = 0; i < CONNS_MAX; i++)
+        if (conns[i].pcb && (conns[i].book || conns[i].part || conns[i].held_query))
+            return true;
+    return false;
+}
+
+/* Adds who is sent the book at path, and how, to the home screen's entries -
+   once for a reader and a book: what is said first of the two stays. whos keeps
+   each entry's reader for that ("SHIELD" is not "SHIELD 2"). */
+static void home_add(link_home_t *out, char whos[LINK_HOME_TO][LINK_HOME_WHO], const char *path, const char *id,
+                     const ip_addr_t *addr, const char *how) {
+    char what[LINK_HOME_WHAT], who[LINK_HOME_WHO];
+    book_words(path, what, sizeof what);
+    reader_words(id, addr, who, sizeof who);
+    for (int i = 0; i < out->n; i++)
+        if (strcmp(out->to[i].what, what) == 0 && strcmp(whos[i], who) == 0)
+            return;
+    if (out->n >= LINK_HOME_TO) {
+        out->more++;
+        return;
+    }
+    memcpy(whos[out->n], who, sizeof who);
+    snprintf(out->to[out->n].what, sizeof out->to[out->n].what, "%s", what);
+    snprintf(out->to[out->n].how, sizeof out->to[out->n].how, "%s %s", who, how);
+    out->n++;
+}
+
+/* For the home screen (link.h). */
+void link_home(link_home_t *out) {
+    memset(out, 0, sizeof *out);
+    out->paired = pair_count;
+    out->books = -1;
+    if (down) {
+        snprintf(out->state, sizeof out->state, "Readers are ignored (/down)");
+    } else if (!running || !card_mounted()) {
+        char state[sizeof out->state];
+        snprintf(state, sizeof state, "%s", card_mounted() ? "the link is not started" : card_state());
+        plain_words(state, NULL, out->state, sizeof out->state);
+    } else {
+        out->books = catalog_count();
+    }
+    if (!running)
+        return;
+    /* the nick when the screen's font has all of it, else the name */
+    const char *name = my_nick[0] ? my_nick : my_name;
+    for (const char *p = name; *p; p++)
+        if ((unsigned char)*p >= 0x80)
+            name = my_name;
+    snprintf(out->name, sizeof out->name, "%s", name);
+    if (offer_good()) {
+        snprintf(out->code, sizeof out->code, "%s", offer.code);
+        plain_words(offer.name, NULL, out->code_for, sizeof out->code_for);
+    }
+    /* who listens, then who copies a book, then who reads one */
+    char whos[LINK_HOME_TO][LINK_HOME_WHO];
+    for (int i = 0; i < SLICES_MAX; i++) {
+        const sound_t *s = &sounds[i];
+        if (!s->path || s->conns == 0)
+            continue;
+        const ip_addr_t *addr = NULL;
+        for (int j = 0; j < CONNS_MAX; j++)
+            if (conns[j].pcb && conns[j].sound == s)
+                addr = &conns[j].pcb->remote_ip;
+        home_add(out, whos, s->path, s->id, addr, "is listening");
+    }
+    for (int i = 0; i < CONNS_MAX; i++) {
+        const lconn_t *c = &conns[i];
+        if (!c->pcb || !c->book || !c->whole)
+            continue;
+        char how[LINK_HOME_HOW];
+        uint64_t have = c->acked > c->head_len ? c->acked - c->head_len : 0;
+        snprintf(how, sizeof how, "copies it: %lu of %lu MB", (unsigned long)(have >> 20),
+                 (unsigned long)(c->body_total >> 20));
+        home_add(out, whos, c->book_path, c->part_id, &c->pcb->remote_ip, how);
+    }
+    for (int i = 0; i < CONNS_MAX; i++) {
+        const lconn_t *c = &conns[i];
+        if (c->pcb && ((c->book && !c->whole) || c->aside))
+            home_add(out, whos, c->book_path, c->part_id, &c->pcb->remote_ip, "is reading");
+    }
+    if (last_sent.what[0]) {
+        char hhmm[24];
+        clock_format(last_sent.us, false, hhmm, sizeof hhmm);   /* "16:19:20"; "" before the time is known */
+        hhmm[5] = '\0';
+        snprintf(out->last_what, sizeof out->last_what, "%s", last_sent.what);
+        snprintf(out->last_how, sizeof out->last_how, "to %.25s%s%.5s", last_sent.who, hhmm[0] ? ", " : "", hhmm);
+    }
 }
 
 /* Each time round the main loop (link.h). */

@@ -1,0 +1,131 @@
+/* home.h - the panel's home screen (delivery 98; notes/spike.md 55): what the
+   panel is and does, in plain words - its name, the time, its books, its WiFi,
+   its readers, who is sent what and what was sent last -, and one long button,
+   "Settings" (menu.c, since delivery 103): pairing (pairui.c, 100), the
+   brightness and the spike's own screen ("Details" - the timings' lines and
+   the speed graph, main.c's show_status) are in there. NOT product code.
+
+   IT IS ALSO WHAT TURNS THE SCREEN OFF AND ON (the owner 2026-12-20 16:09 and
+   16:30: "when listening it's fine to turn off the screen ... The screen can
+   blank when CPU needed. When reader stops requesting bring it back for now -
+   although we'll also time-out to no screen as well. The only thing that really
+   needs watching is touch (which will put screen back on)"):
+   - DARK WHILE A READER IS SENT ANYTHING - a book, a page of one, a sound; a
+     player that stands paused too. The Presto's panel is then not fed at all
+     (SCREEN_OFF: no PIO, no DMA beside the WiFi's), the ResTouch's keeps its
+     picture unlit and nothing goes over the SPI its card is on;
+   - BACK when no reader has been sent anything for HOME_LINGER_MS;
+   - DARK AGAIN after HOME_IDLE_MS with nothing touched and nothing sent;
+   - A TOUCH LIGHTS IT, always, and does nothing else: for HOME_IDLE_MS, or
+     while a reader is sent something for HOME_SERVED_MS (a touch from before
+     the reader came does not count: dark at once, since 99);
+   - LIT, whatever else, while a code is to be read off it, and through a
+     timing of port 8000's (whose screen mode is what it measures).
+   Dark, the panel is read for a touch and nothing more: no picture is drawn,
+   the radio is not asked for its signal.
+
+   The pattern is wifiui.c's: what is to be shown (`now`), a copy core 1 draws
+   from (`shown`), changed only while screen_ready(). Core 0, the main loop. */
+
+#ifndef HOME_H
+#define HOME_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "link.h"
+#include "screen.h"
+
+/* Nothing touched and nothing sent for this long: dark, in ms. */
+#define HOME_IDLE_MS 120000u
+/* How long a touch lights it while a reader is sent something, in ms. */
+#define HOME_SERVED_MS 20000u
+/* No reader sent anything for this long: lit again, in ms - a reader that
+   turns pages asks block after block, and a player that seeks leaves one
+   connection for the next. */
+#define HOME_LINGER_MS 3000u
+
+/* What the home screen says. Filled by the main loop (home_facts), every byte
+   of it: it is compared whole. */
+typedef struct {
+    /* The link's part: the name, the books, the readers, who is sent what. */
+    link_home_t link;
+    /* The time, "16:17"; "" when it is not known. */
+    char clock[8];
+    /* The panel's address on the WiFi. */
+    char wifi[20];
+    /* How strong the WiFi is, 1 to 4 bars; 0: not known. */
+    int bars;
+    /* What the panel does beside sending ("listing books... 120"); "": nothing. */
+    char doing[SCREEN_LINE_LEN];
+    /* A code to be read off the screen ("" : none) - a reader's pairing, or
+       one of port 8000's. FOR THE SCREEN ONLY: never printed. */
+    char code[8];
+    /* What it is for ("Type this on SHIELD"). */
+    char code_what[40];
+    /* It is a reader's (6a): "Refuse" under it takes it away. */
+    bool code_refuse;
+    /* How bright the screen is, 1 to 100. */
+    int bright;
+    /* The touch panel wants a calibration and has none: nothing can be touched
+       but to light the screen. */
+    bool blind;
+} home_facts_t;
+
+/* What home_step wants of the main loop. */
+typedef enum {
+    /* Nothing. */
+    HOME_NOTHING = 0,
+    /* The brightness a step down ... */
+    HOME_DIMMER,
+    /* ... or up. */
+    HOME_BRIGHTER,
+    /* The spike's own screen is to be drawn now (show_status): "Details" was
+       touched, or the screen is lit again with it on. */
+    HOME_DETAILS,
+    /* "Refuse" was touched: the reader's code is to go (link_pair_refuse). */
+    HOME_REFUSE,
+    /* "Reset" under "Settings", "System", "Factory Reset" was touched (menu.c,
+       delivery 103): the factory reset is to be done (factory.h). */
+    HOME_FACTORY
+} home_want_t;
+
+/* Starts it: the touch chip looked for, the home screen lit. Once, when the
+   screen runs and the WiFi is joined. */
+void home_start(void);
+
+/* Where the main loop writes what is to be said: emptied (memset), then filled. */
+home_facts_t *home_facts(void);
+
+/* Each time round the main loop, unless another has the screen (the touch
+   test): the panel read, the screen turned off and on, the picture kept up.
+   served: a reader is sent something now (link_serving). hold: lit whatever
+   else - a code is on it, or a timing runs. */
+home_want_t home_step(bool served, bool hold);
+
+/* The screen is dark, by this. */
+bool home_dark(void);
+
+/* It is dark by the time alone: no reader is sent anything, none was in the
+   last HOME_LINGER_MS - so it is not about to be lit again. When the brightness
+   is written to flash (delivery 99). */
+bool home_resting(void);
+
+/* The home screen is what is lit, or would be: its facts are wanted. */
+bool home_front(void);
+
+/* The spike's own screen is on and lit: show_status and post_status draw. */
+bool home_details(void);
+
+/* The spike's own screen, lit: a timing begins. */
+void home_to_details(void);
+
+/* Another had the screen (a splash, the touch test, the flash written with it
+   dark): the picture is drawn again - or the screen made dark again. */
+void home_redraw(void);
+
+/* Something is to be seen: lit as after HOME_LINGER_MS, for HOME_IDLE_MS -
+   not while a reader is sent something. touched: as a touch does, then too. */
+void home_wake(bool touched);
+
+#endif

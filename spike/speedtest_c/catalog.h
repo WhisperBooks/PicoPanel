@@ -74,6 +74,17 @@ int catalog_list_next(void *it, card_book_t *out);
 /* Ends a walk. */
 void catalog_list_close(void *it);
 
+/* BOOKS IN THE ORDER OF THEIR NAMES as the panel shows them - their files'
+   without the end that says what they are, a '_' as a blank; any case; two of
+   one name by their paths - the panel's "Library" (library.c, delivery 103): up to n of them
+   into out, those AFTER the book at path `from` (forward; "" : from the first)
+   or BEFORE it (not forward; "" : from the last). Forward, out[0] is the
+   nearest; backward they are written from out's end, out[n - 1] the nearest -
+   in their order either way when n came. How many came; -1 when the catalogue
+   could not be asked (said in the log; the catalogue is kept as it is for the
+   readers). Every book is looked at each time: no index of names is kept. */
+int catalog_sorted(const char *from, bool forward, card_book_t *out, int n);
+
 /* The biggest file the last scan saw, any kind (/N/card's timing): false
    when none. */
 bool catalog_largest(char *path, size_t cap, uint64_t *size);

@@ -1,0 +1,443 @@
+/* menu.c - the panel's "Settings" (menu.h). NOT product code. */
+
+#include <stdio.h>
+#include <string.h>
+
+#include "pico/stdlib.h"
+
+#include "menu.h"
+#include "screen.h"
+
+/* Colours: wifiui.c's. */
+#define C_BACK 0x101D38
+/* A row that is set where it stands. */
+#define C_ROW 0x1D2C50
+/* What is touched. */
+#define C_TOUCHED 0x3B5290
+/* A button, a row that leads on. */
+#define C_BUTTON 0x2B3D6B
+/* The text. */
+#define C_TEXT 0xF7EFDD
+/* Text that matters less. */
+#define C_DIM 0x9FB0D0
+/* The title. */
+#define C_TITLE 0xFFBE28
+
+/* "Reset": what erases. */
+#define C_DANGER 0x9C2F2F
+
+/* Its pages. */
+typedef enum {
+    /* "Settings": where it opens. */
+    P_SETTINGS = 0,
+    /* "System". */
+    P_SYSTEM,
+    /* "About": the panel's facts. */
+    P_ABOUT,
+    /* "Factory Reset": what goes, "Cancel", "Reset". */
+    P_RESET
+} page_t;
+
+/* What a row is. */
+typedef enum {
+    /* It leads on, home.c does it: all of it is a button. */
+    K_GO = 0,
+    /* It leads to another page here: a button too. */
+    K_PAGE,
+    /* The brightness: its word, minus, its figure, plus. */
+    K_BRIGHT,
+    /* To come: its word, not to be touched. */
+    K_LATER
+} kind_t;
+
+/* A page's rows at most. */
+#define ROWS 5
+/* DEVELOPER MODE (the owner 2026-12-20 20:55: "The About page should also have
+   a 7 tap hidden "Enable Developer Mode" function"): "About"'s first line - the
+   version - touched this many times ... */
+#define SECRET_TAPS 7
+/* ... each within this of the one before, in ms, and nothing else touched
+   between. Nothing shows it until it is on - then a line there says so, and
+   as many touches again turn it off (20:56: "The about menu should also say if
+   Dev mode is enabled (only if it is) with another 7 taps to disable it"). It
+   is off when the panel starts (kept nowhere). */
+#define SECRET_MS 2000u
+
+/* THE THINGS, page by page in their order - a new one is a line here. ROWS of
+   them are shown; a page with more has "More" beside "Back", which shows the
+   next ROWS, and the first again after the last. */
+static const struct {
+    /* The page it is on. */
+    page_t on;
+    /* Its word. */
+    const char *word;
+    /* What it is. */
+    kind_t kind;
+    /* What a touch of it gives back (K_GO: a menu_want_t), or leads to (K_PAGE:
+       a page_t). */
+    int does;
+} items[] = {
+    {P_SETTINGS, "Library...", K_GO, MENU_LIBRARY},
+    {P_SETTINGS, "Pairings...", K_GO, MENU_PAIRINGS},
+    {P_SETTINGS, "Brightness", K_BRIGHT, 0},
+    {P_SETTINGS, "Details", K_GO, MENU_DETAILS},
+    {P_SETTINGS, "System...", K_PAGE, P_SYSTEM},
+    {P_SYSTEM, "About", K_PAGE, P_ABOUT},
+    {P_SYSTEM, "Licenses", K_LATER, 0},  /* licenses/ shown (the owner 20:58): the next delivery */
+    {P_SYSTEM, "Factory Reset", K_PAGE, P_RESET},
+    {P_SYSTEM, "Account", K_LATER, 0},
+    {P_SYSTEM, "Update", K_LATER, 0},    /* new firmware from the website, one day (update.h takes one now) */
+    {P_SYSTEM, "Send Log", K_LATER, 0},
+};
+/* How many there are. */
+#define ITEMS ((int)(sizeof items / sizeof items[0]))
+
+/* A page's title, and the page "Back" leads to (P_SETTINGS's: out). */
+static const struct {
+    /* As said. */
+    const char *title;
+    /* As said. */
+    page_t back;
+} pages[] = {
+    [P_SETTINGS] = {"Settings", P_SETTINGS},
+    [P_SYSTEM] = {"System", P_SETTINGS},
+    [P_ABOUT] = {"About", P_SYSTEM},
+    [P_RESET] = {"Factory Reset", P_SYSTEM},
+};
+
+/* What may be touched. */
+enum {
+    /* Nothing. */
+    T_NONE = 0,
+    /* "Back" ("Cancel" before a reset). */
+    T_BACK,
+    /* "Reset", when it can be done. */
+    T_DO,
+    /* "More", on a page of more than ROWS things. */
+    T_MORE,
+    /* The brightness's minus and plus. */
+    T_MINUS,
+    /* As said. */
+    T_PLUS,
+    /* "About"'s first line: developer mode's hidden place. */
+    T_SECRET,
+    /* A row that leads on: T_ITEM + its row on the page. */
+    T_ITEM
+};
+
+/* What the picture is made from. */
+typedef struct {
+    /* The page (page_t), and the first of its things that is shown. */
+    int page, first;
+    /* What is touched (T_). */
+    int hit;
+    /* Developer mode is on. */
+    bool dev;
+    /* The panel's facts (menu.h). */
+    menu_facts_t f;
+} menu_t;
+
+/* What is to be shown, and what the picture shows: core 1 reads the second,
+   changed only while screen_ready(). */
+static menu_t now, shown;
+/* All of the picture is to be drawn. */
+static bool redraw;
+/* It was touched at the last look. */
+static bool was_down;
+/* The hidden place's touches so far, and when the last was, in ms. */
+static int taps;
+/* As said. */
+static uint32_t tap_ms;
+
+/* A box. */
+typedef struct {
+    /* Its left top corner, its size. */
+    int x, y, w, h;
+} box_t;
+
+/* Where things are, by the picture's size: the Presto's 240 x 240 (the main
+   panel), the ResTouch's 480 x 320. */
+typedef struct {
+    /* The picture is the wide one. */
+    bool big;
+    /* The picture's size, the margin at its sides. */
+    int w, h, m;
+    /* The line the title stands on, and the rule under it. */
+    int head, rule;
+    /* The first row's top, a row's height, how far the next is: ROWS of them. */
+    int row, row_h, row_pitch;
+    /* "Back": its top and height. */
+    int foot, foot_h;
+} lay_t;
+
+/* Works the places out. */
+static void layout(lay_t *l) {
+    screen_grab_size(&l->w, &l->h);
+    l->big = l->w >= 480;
+    l->m = l->big ? 12 : 8;
+    l->head = l->big ? 32 : 22;
+    l->rule = l->big ? 42 : 30;
+    l->row = l->big ? 50 : 36;
+    l->row_h = l->big ? 38 : 28;
+    l->row_pitch = l->big ? 42 : 31;
+    l->foot_h = l->big ? 52 : 40;
+    l->foot = l->h - l->foot_h - (l->big ? 4 : 6);
+}
+
+/* The n-th thing of a page; -1: it has not as many. */
+static int item_of(int page, int n) {
+    for (int i = 0; i < ITEMS; i++)
+        if ((int)items[i].on == page && n-- == 0)
+            return i;
+    return -1;
+}
+
+/* Where a row is. */
+static box_t row_of(const lay_t *l, int i) {
+    return (box_t){l->m, l->row + i * l->row_pitch, l->w - 2 * l->m, l->row_h};
+}
+
+/* Where a thing of m's page is: nothing (no width) when it is not there. */
+static box_t place_of(const lay_t *l, const menu_t *m, int what) {
+    int side = l->big ? 72 : 44, between = l->big ? 76 : 44, in = 2, gap = l->big ? 12 : 8;
+    box_t foot = {l->m, l->foot, l->w - 2 * l->m, l->foot_h};
+    bool ask = m->page == P_RESET && !m->f.reset_why[0];   /* "Cancel" and "Reset" share the foot */
+    bool more = item_of(m->page, ROWS) >= 0;               /* as "Back" and "More" do */
+    if (what == T_BACK) {
+        if (ask || more)
+            foot.w = (foot.w - gap) / 2;
+        return foot;
+    }
+    if ((what == T_DO && ask) || (what == T_MORE && more)) {
+        int w = (foot.w - gap) / 2;
+        return (box_t){foot.x + foot.w - w, foot.y, w, foot.h};
+    }
+    if (what == T_SECRET && m->page == P_ABOUT)          /* its first line, all the width */
+        return (box_t){l->m, l->row, l->w - 2 * l->m, l->big ? 30 : 22};
+    for (int row = 0; row < ROWS; row++) {
+        int i = item_of(m->page, m->first + row);
+        if (i < 0)
+            break;
+        box_t b = row_of(l, row);
+        if (what == T_ITEM + row && (items[i].kind == K_GO || items[i].kind == K_PAGE))
+            return b;
+        if (items[i].kind == K_BRIGHT && what == T_PLUS)
+            return (box_t){b.x + b.w - in - side, b.y + in, side, b.h - 2 * in};
+        if (items[i].kind == K_BRIGHT && what == T_MINUS)
+            return (box_t){b.x + b.w - in - 2 * side - between, b.y + in, side, b.h - 2 * in};
+    }
+    return (box_t){0, 0, 0, 0};
+}
+
+/* What is at x, y (T_). */
+static int thing_at(int x, int y) {
+    lay_t l;
+    layout(&l);
+    for (int t = T_BACK; t < T_ITEM + ROWS; t++) {
+        box_t b = place_of(&l, &now, t);
+        if (b.w > 0 && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)
+            return t;
+    }
+    return T_NONE;
+}
+
+/* ---- the picture (core 1) --------------------------------------------------- */
+
+/* A minus or a plus on a button: drawn, the font's are thin. */
+static void paint_sign(const screen_canvas_t *to, const lay_t *l, int what, bool faint) {
+    box_t b = place_of(l, &shown, what);
+    int u = l->big ? 2 : 1, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    uint32_t rgb = faint ? C_TOUCHED : C_TEXT;
+    screen_round(to, b.x, b.y, b.w, b.h, l->big ? 6 : 4, shown.hit == what ? C_TOUCHED : C_BUTTON);
+    screen_box(to, cx - 6 * u, cy - u, 12 * u, 2 * u, rgb);
+    if (what == T_PLUS)
+        screen_box(to, cx - u, cy - 6 * u, 2 * u, 12 * u, rgb);
+}
+
+/* A button at the foot with its word. */
+static void paint_foot(const screen_canvas_t *to, const lay_t *l, int what, const char *word, uint32_t rgb) {
+    box_t b = place_of(l, &shown, what);
+    if (b.w <= 0)
+        return;
+    screen_round(to, b.x, b.y, b.w, b.h, l->big ? 6 : 4, shown.hit == what ? C_TOUCHED : rgb);
+    screen_label_mid(to, b.x + b.w / 2, b.y + b.h / 2, l->big ? FONT_16 : FONT_12, word, C_TEXT);
+}
+
+/* A page's rows. */
+static void paint_rows(const screen_canvas_t *to, const lay_t *l) {
+    const screen_font_t *small = l->big ? FONT_16 : FONT_12;
+    char text[8];
+    for (int row = 0; row < ROWS; row++) {
+        int i = item_of(shown.page, shown.first + row);
+        if (i < 0)
+            break;
+        box_t b = row_of(l, row);
+        int base = b.y + b.h / 2 + (l->big ? 6 : 4), r = l->big ? 6 : 4;
+        switch (items[i].kind) {
+        case K_GO:
+        case K_PAGE:
+            screen_round(to, b.x, b.y, b.w, b.h, r, shown.hit == T_ITEM + row ? C_TOUCHED : C_BUTTON);
+            screen_label(to, b.x + l->m, base, small, items[i].word, C_TEXT);
+            break;
+        case K_LATER:                    /* there, and plainly not yet */
+            screen_round(to, b.x, b.y, b.w, b.h, r, C_ROW);
+            screen_label(to, b.x + l->m, base, small, items[i].word, C_DIM);
+            screen_label(to, b.x + b.w - l->m - screen_label_width(small, "to come"), base, small, "to come",
+                         C_TOUCHED);
+            break;
+        case K_BRIGHT: {
+            box_t minus = place_of(l, &shown, T_MINUS), plus = place_of(l, &shown, T_PLUS);
+            screen_round(to, b.x, b.y, b.w, b.h, r, C_ROW);
+            screen_label(to, b.x + l->m, base, small, items[i].word, C_TEXT);
+            paint_sign(to, l, T_MINUS, shown.f.bright <= 1);
+            paint_sign(to, l, T_PLUS, shown.f.bright >= 100);
+            snprintf(text, sizeof text, "%d%%", shown.f.bright);
+            screen_label_mid(to, (minus.x + minus.w + plus.x) / 2, b.y + b.h / 2, small, text, C_TEXT);
+            break;
+        }
+        }
+    }
+}
+
+/* The picture (screen_paint_fn). */
+static void paint(const screen_canvas_t *to) {
+    lay_t l;
+    layout(&l);
+    const screen_font_t *large = l.big ? FONT_24 : FONT_16, *small = l.big ? FONT_16 : FONT_12;
+    int pitch = l.big ? 28 : 20, text_w = l.w - 2 * l.m, y = l.row + (l.big ? 18 : 14);
+    screen_box(to, 0, 0, l.w, l.h, C_BACK);
+    screen_label(to, l.m, l.head, large, pages[shown.page].title, C_TITLE);
+    screen_box(to, l.m, l.rule, l.w - 2 * l.m, l.big ? 2 : 1, C_ROW);
+    if (shown.page == P_ABOUT) {
+        for (int i = 0; i < MENU_ABOUT; i++)
+            screen_label_cut(to, l.m, y + i * pitch, text_w, small, shown.f.about[i], i == 0 ? C_TEXT : C_DIM);
+        if (shown.dev)
+            screen_label(to, l.m, y + MENU_ABOUT * pitch, small, "Developer mode is on", C_TITLE);
+    } else if (shown.page == P_RESET && shown.f.reset_why[0]) {
+        screen_label(to, l.m, y, small, "Not now.", C_TEXT);
+        screen_label_words(to, l.m, y + pitch, text_w, pitch, small, shown.f.reset_why, C_DIM, 5);
+    } else if (shown.page == P_RESET) {
+        y += pitch * screen_label_words(to, l.m, y, text_w, pitch, small,
+                                        "ERASES the WiFi networks, the time zone, the panel's name and its pairings.",
+                                        C_TEXT, 4);
+        screen_label_words(to, l.m, y + pitch / 2, text_w, pitch, small,
+                           "The books stay on the card. The panel starts as a new one.", C_DIM, 3);
+    } else {
+        paint_rows(to, &l);
+    }
+    bool ask = shown.page == P_RESET && !shown.f.reset_why[0];
+    paint_foot(to, &l, T_BACK, ask ? "Cancel" : "Back", C_BUTTON);
+    paint_foot(to, &l, T_DO, "Reset", C_DANGER);
+    paint_foot(to, &l, T_MORE, "More", C_BUTTON);
+}
+
+/* ---- core 0 ------------------------------------------------------------------ */
+
+/* Draws it again where it changed; not yet when the one before is being drawn. */
+static void show(void) {
+    if (!redraw && memcmp(&now, &shown, sizeof now) == 0)
+        return;
+    if (!screen_ready())
+        return;
+    lay_t l;
+    layout(&l);
+    int y0 = l.h, y1 = 0;
+    /* all of it: another page, or a page of the facts and they changed */
+    bool all = redraw || now.page != shown.page || now.first != shown.first || now.dev != shown.dev ||
+               (now.page == P_ABOUT && memcmp(now.f.about, shown.f.about, sizeof now.f.about) != 0) ||
+               (now.page == P_RESET && strcmp(now.f.reset_why, shown.f.reset_why) != 0);
+    /* else what is touched, what was, and the brightness's row */
+    const int things[3] = {now.hit != shown.hit ? now.hit : T_NONE, now.hit != shown.hit ? shown.hit : T_NONE,
+                           now.f.bright != shown.f.bright ? T_PLUS : T_NONE};
+    for (int i = 0; i < 3 && !all; i++) {
+        box_t b = place_of(&l, &now, things[i]);
+        if (b.w > 0 && b.y < y0)
+            y0 = b.y;
+        if (b.w > 0 && b.y + b.h > y1)
+            y1 = b.y + b.h;
+    }
+    memcpy(&shown, &now, sizeof shown);
+    redraw = false;
+    if (all)
+        screen_paint(paint, 0, l.h);
+    else if (y0 < y1)
+        screen_paint(paint, y0, y1);     /* (nothing of this page changed: no picture) */
+}
+
+/* Where the facts go (menu.h). */
+menu_facts_t *menu_facts(void) {
+    return &now.f;
+}
+
+/* Developer mode (menu.h). */
+bool menu_developer(void) {
+    return now.dev;
+}
+
+/* Puts it on (menu.h). */
+void menu_open(void) {
+    now.page = P_SETTINGS;
+    now.first = 0;
+    now.hit = T_NONE;
+    taps = 0;
+    was_down = false;
+    redraw = true;
+}
+
+/* Drawn whole again (menu.h). */
+void menu_redraw(void) {
+    redraw = true;
+    was_down = false;
+    now.hit = T_NONE;
+}
+
+/* Each time round (menu.h). */
+menu_want_t menu_step(bool down, int x, int y) {
+    menu_want_t want = MENU_NOTHING;
+    /* a thing is what the finger came down on, nothing once it has left it, and
+       counts when it is let go there */
+    int at = down ? thing_at(x, y) : T_NONE;
+    if (down && !was_down) {
+        now.hit = at;
+        if (at != T_SECRET)
+            taps = 0;                    /* anything else touched between: counted anew */
+    } else if (down && at != now.hit) {
+        now.hit = T_NONE;
+    } else if (!down && was_down && now.hit != T_NONE) {
+        int what = now.hit, i = what >= T_ITEM ? item_of(now.page, now.first + what - T_ITEM) : -1, page = now.page;
+        now.hit = T_NONE;
+        if (what == T_BACK && now.page == P_SETTINGS)
+            want = MENU_BACK;
+        else if (what == T_BACK)
+            now.page = pages[now.page].back;
+        else if (what == T_MORE)
+            now.first = item_of(now.page, now.first + ROWS) >= 0 ? now.first + ROWS : 0;
+        else if (what == T_SECRET) {
+            uint32_t ms = to_ms_since_boot(get_absolute_time());
+            taps = taps > 0 && ms - tap_ms <= SECRET_MS ? taps + 1 : 1;
+            tap_ms = ms;
+            if (taps >= SECRET_TAPS) {
+                now.dev = !now.dev;
+                taps = 0;
+                printf("settings: developer mode %s - About's first line touched %d times\n", now.dev ? "on" : "off",
+                       SECRET_TAPS);
+            }
+        }
+        else if (what == T_DO)
+            want = MENU_FACTORY;
+        else if (what == T_MINUS)
+            want = MENU_DIMMER;
+        else if (what == T_PLUS)
+            want = MENU_BRIGHTER;
+        else if (i >= 0 && items[i].kind == K_PAGE)
+            now.page = items[i].does;
+        else if (i >= 0)
+            want = (menu_want_t)items[i].does;
+        if (now.page != page)
+            now.first = 0;               /* another page: from its first thing */
+    }
+    was_down = down;
+    if (want == MENU_NOTHING || want == MENU_DIMMER || want == MENU_BRIGHTER)
+        show();                          /* it stays: its picture kept up */
+    return want;
+}

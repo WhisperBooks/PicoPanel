@@ -670,20 +670,21 @@ struct card_part {
    alone at 0.63 - 0.67 MB/s, as before): it is not the commands, it is that
    core 0 reads the card AND sends, one after the other - the card gives some 2
    MB/s, so a MB of sound costs it half a second in which nothing is sent or
-   acknowledged; the stream's card is read by core 1 meanwhile. SO, SINCE
-   DELIVERY 94, card_part_ahead: who sends a sound has its next pieces read
-   while it waits for the reader's acknowledgements, and card_part_read finds
-   them there.
+   acknowledged; the stream's card is read by core 1 meanwhile.
+   SO A SOUND'S NEXT PIECES ARE READ AHEAD (card_part_ahead): by core 0 while it
+   waited for acknowledgements in delivery 94, BY CORE 1 SINCE 96, as the
+   stream's - core 0 only sends.
    NOTHING GOES ON BY ITSELF (the owner 14:40: "if reader goes to library stop -
-   this was an issue before"): card_part_ahead reads one piece when it is
-   called, for the part it is called for, and no further than it is told; a
-   part closed is forgotten. A player that stops leaves three pieces, 24 KB,
-   read for nothing at the most. */
+   this was an issue before"): one piece is read when card_part_ahead asks for
+   it, for the part it asks for, no further than it says; a part closed is
+   forgotten, and what core 1 is reading for it is waited for and thrown away. A
+   player that stops leaves three pieces, 24 KB, read for nothing at the most. */
 #define PART_WINDOW 8192u
 /* How many pieces. */
 #define PART_WINDOWS (CARD_CHUNK / PART_WINDOW)
 
-/* One piece. */
+/* One piece. CORE 0'S: core 1 writes the bytes of the one piece it was asked to
+   read, and nothing here. */
 typedef struct {
     /* Whose bytes; NULL: nobody's. */
     const card_part_t *part;
@@ -700,16 +701,115 @@ static part_window_t part_windows[PART_WINDOWS];
 /* The count for "used". */
 static uint32_t part_used;
 
+/* THE ONE PIECE CORE 1 IS ASKED TO READ (delivery 96), and how far it is with
+   it. All of it under ahead_mx; core 0 asks (IDLE to ASKED) and takes in (DONE
+   to IDLE), core 1 reads (ASKED to READING to DONE). */
+typedef enum {
+    /* Nothing asked. */
+    AHEAD_IDLE = 0,
+    /* Asked, not begun: core 0 may take it back. */
+    AHEAD_ASKED,
+    /* Core 1 is reading: the part's file and the piece's bytes are its own
+       until it is done - core 0 waits before it closes the part or takes
+       chunk[]. */
+    AHEAD_READING,
+    /* Read: len says how it went. */
+    AHEAD_DONE
+} ahead_state_t;
+
+/* As said. */
+static struct {
+    /* How far. */
+    ahead_state_t state;
+    /* Whose bytes, from where, into which piece. */
+    card_part_t *part;
+    /* As said. */
+    uint64_t at;
+    /* As said. */
+    unsigned window;
+    /* With DONE: how many bytes came, -1 when the card could not be read. */
+    int len;
+    /* Core 0 wants it no more (the part closed, chunk[] taken): thrown away
+       when done. */
+    bool drop;
+    /* Pieces core 1 has read since the start, and how long it took, in us:
+       for /log. */
+    uint32_t reads;
+    /* As said. */
+    uint64_t us;
+} ahead;
+/* Its lock: both cores, for a few instructions each time. Never held with the
+   card's. */
+auto_init_mutex(ahead_mx);
+/* WHOSE NEXT PIECES ARE WANTED, and how many beyond the one being given out
+   (delivery 97): said by card_part_ahead, and asked of core 1 from then on
+   EACH TIME card_part_read gives some of that part out - not once a round of
+   the main loop, which left core 0 reading three pieces of five itself (the
+   Presto, build 96, 2026-12-20 16:02: 1561 by core 1, 2370 by core 0). Still
+   only as its bytes are taken: a player that stops is read for no more.
+   Core 0's. */
+static const card_part_t *ahead_wish;
+/* As said. */
+static unsigned ahead_wish_more;
+/* CORE 0'S OWN COPY of what is asked and not taken in yet: the piece is kept
+   out of every other use meanwhile. */
+static bool ahead_out;
+/* As said. */
+static const card_part_t *ahead_out_part;
+/* As said. */
+static uint64_t ahead_out_at;
+/* As said. */
+static unsigned ahead_out_window;
+
+/* Core 0: takes in what core 1 has read - the piece is the part's from then on
+   (or nobody's: nothing came, or it is wanted no more). With now, what core 1
+   has not begun is taken back and what it is reading is waited for (some 4 ms):
+   nothing is asked of it after. */
+static void ahead_take(bool now) {
+    while (ahead_out) {
+        mutex_enter_blocking(&ahead_mx);
+        ahead_state_t state = ahead.state;
+        if (state == AHEAD_ASKED && now)
+            ahead.state = state = AHEAD_IDLE;
+        if (state == AHEAD_DONE) {
+            if (!ahead.drop && ahead.len > 0) {
+                part_window_t *w = &part_windows[ahead.window];
+                w->part = ahead.part;
+                w->at = ahead.at;
+                w->len = (uint32_t)ahead.len;
+                w->used = ++part_used;
+            }
+            ahead.state = state = AHEAD_IDLE;
+        }
+        mutex_exit(&ahead_mx);
+        if (state == AHEAD_IDLE)
+            ahead_out = false;
+        else if (!now)
+            return;                      /* core 1 has it still */
+        else
+            tight_loop_contents();
+    }
+}
+
 /* Forgets what chunk[] holds of part - of all parts when NULL: chunk[] is
    wanted whole (card_read, the fill, the format), or the part is closed and
-   its address may be the next one's. */
+   its address may be the next one's. What core 1 was asked to read of it is
+   taken back, or waited for and thrown away. Core 0. */
 static void part_windows_drop(const card_part_t *part) {
+    if (!part || ahead_wish == part)
+        ahead_wish = NULL;
+    if (ahead_out && (!part || ahead_out_part == part)) {
+        mutex_enter_blocking(&ahead_mx);
+        ahead.drop = true;
+        mutex_exit(&ahead_mx);
+        ahead_take(true);
+    }
     for (unsigned i = 0; i < PART_WINDOWS; i++)
         if (!part || part_windows[i].part == part)
             part_windows[i].part = NULL;
 }
 
-/* The piece that has the byte at offset of part; NULL: none. */
+/* The piece that has the byte at offset of part; NULL: none. Core 0. */
 static part_window_t *part_window_at(const card_part_t *part, uint64_t offset) {
     for (unsigned i = 0; i < PART_WINDOWS; i++) {
         part_window_t *x = &part_windows[i];
@@ -722,13 +822,16 @@ static part_window_t *part_window_at(const card_part_t *part, uint64_t offset) {
 /* The piece to read more of part into: one that is nobody's, before one of
    part's own with nothing of from .. to in it (behind where it is sent, or
    left by a seek), before another part's used longest ago. Never one of
-   part's own that has some of from .. to: that is still to be sent. */
+   part's own that has some of from .. to: that is still to be sent. Never the
+   one core 1 is reading into. NULL: none (cannot be, of four). Core 0. */
 static part_window_t *part_window_free(const card_part_t *part, uint64_t from, uint64_t to) {
     part_window_t *best = NULL;
     int best_rank = 3;
     for (unsigned i = 0; i < PART_WINDOWS; i++) {
         part_window_t *x = &part_windows[i];
         int rank = !x->part ? 0 : x->part != part ? 2 : 1;
+        if (ahead_out && i == ahead_out_window)
+            continue;
         if (rank == 1 && x->at < to && x->at + x->len > from)
             continue;
         if (rank < best_rank || (rank == best_rank && (int32_t)(x->used - best->used) < 0)) {
@@ -739,28 +842,80 @@ static part_window_t *part_window_free(const card_part_t *part, uint64_t from, u
     return best;
 }
 
-/* Reads into piece w the PART_WINDOW bytes of part from at on - at a whole
-   sector: one card command, no half sector at either end. Returns how many
-   came (w is nobody's when none), -1 when the card could not be read. */
-static int part_window_read(part_window_t *w, card_part_t *part, uint64_t at) {
+/* Reads the PART_WINDOW bytes of part from at on - at a whole sector: one card
+   command, no half sector at either end - to where to points. Returns how
+   many came, -1 when the card could not be read. EITHER CORE: the card's lock
+   is held around the seek and the read, so the two never move one file's
+   place under one another. */
+static int part_piece_read(card_part_t *part, uint64_t at, uint8_t *to) {
     UINT got = 0;
-    w->part = NULL;
-    card_lock();                         /* core 1 may be streaming a book */
+    card_lock();
     FRESULT r = FR_OK;
     if (f_tell(&part->file) != (FSIZE_t)at)
         r = f_lseek(&part->file, (FSIZE_t)at);
     if (r == FR_OK)
-        r = f_read(&part->file, chunk + (size_t)(w - part_windows) * PART_WINDOW, PART_WINDOW, &got);
+        r = f_read(&part->file, to, PART_WINDOW, &got);
     card_unlock();
-    if (r != FR_OK)
-        return -1;
-    if (got) {
-        w->part = part;
-        w->at = at;
-        w->len = got;
-        w->used = ++part_used;
+    return r == FR_OK ? (int)got : -1;
+}
+
+/* CORE 1: reads the piece asked, if one is (card_core1_step). True when it
+   read. */
+static bool part_core1_step(void) {
+    mutex_enter_blocking(&ahead_mx);
+    bool asked = ahead.state == AHEAD_ASKED;
+    card_part_t *part = ahead.part;
+    uint64_t at = ahead.at;
+    unsigned window = ahead.window;
+    if (asked)
+        ahead.state = AHEAD_READING;
+    mutex_exit(&ahead_mx);
+    if (!asked)
+        return false;
+    uint64_t t0 = time_us_64();
+    int len = part_piece_read(part, at, chunk + (size_t)window * PART_WINDOW);
+    mutex_enter_blocking(&ahead_mx);
+    ahead.len = len;
+    ahead.reads++;
+    ahead.us += time_us_64() - t0;
+    ahead.state = AHEAD_DONE;
+    mutex_exit(&ahead_mx);
+    return true;
+}
+
+/* Asks core 1 for the first piece of part that is not there, of the one with
+   the byte at offset and more after it. True when it asked. Nothing while a
+   piece is asked and not taken in: one at a time. Core 0. */
+static bool part_ahead_ask(card_part_t *part, uint64_t offset, unsigned more) {
+    if (ahead_out)
+        return false;
+    uint64_t at = offset & ~(uint64_t)511u, from = at;
+    for (unsigned k = 0; k <= more && at < part->size; k++) {
+        part_window_t *w = part_window_at(part, at);
+        if (!w) {
+            w = part_window_free(part, from, at + PART_WINDOW);
+            if (!w)
+                return false;
+            w->part = NULL;              /* core 1's until it is taken in */
+            ahead_out = true;
+            ahead_out_part = part;
+            ahead_out_at = at;
+            ahead_out_window = (unsigned)(w - part_windows);
+            mutex_enter_blocking(&ahead_mx);
+            ahead.part = part;
+            ahead.at = at;
+            ahead.window = ahead_out_window;
+            ahead.drop = false;
+            ahead.state = AHEAD_ASKED;
+            mutex_exit(&ahead_mx);
+            __sev();                     /* an idle core 1 woken */
+            return true;
+        }
+        if (k == 0)
+            from = w->at;
+        at = w->at + w->len;             /* the next one begins where this ends */
     }
-    return (int)got;
+    return false;
 }
 
 /* Opens a part (card.h). */
@@ -790,38 +945,49 @@ int card_part_read(card_part_t *part, uint64_t offset, size_t want, const uint8_
         want = CARD_PART_MAX;
     if (offset >= part->size)
         return 0;                        /* the file's end */
+    ahead_take(false);
     part_window_t *w = part_window_at(part, offset);
+    if (!w && ahead_out && ahead_out_part == part && offset >= ahead_out_at && offset < ahead_out_at + PART_WINDOW) {
+        ahead_take(true);                /* core 1 has it, or was about to: waited for, or read here */
+        w = part_window_at(part, offset);
+    }
     if (!w) {
         uint64_t at = offset & ~(uint64_t)511u;
         w = part_window_free(part, at, at + PART_WINDOW);
         if (!w)
-            w = &part_windows[0];        /* cannot be: its own are not all of the 8 KB asked */
-        int got = part_window_read(w, part, at);
+            return -1;                   /* cannot be: its own are not all of the 8 KB asked */
+        w->part = NULL;
+        int got = part_piece_read(part, at, chunk + (size_t)(w - part_windows) * PART_WINDOW);
         if (got < 0)
             return -1;
         if (at + (uint64_t)got <= offset)
             return 0;
+        w->part = part;
+        w->at = at;
+        w->len = (uint32_t)got;
     }
     w->used = ++part_used;
+    if (part == ahead_wish)              /* its next pieces: asked as these are given out */
+        (void)part_ahead_ask(part, offset, ahead_wish_more);
     uint64_t have = w->at + w->len - offset;
     *data = chunk + (size_t)(w - part_windows) * PART_WINDOW + (size_t)(offset - w->at);
     return (int)(want < have ? want : have);
 }
 
-/* Reads ahead (card.h). */
+/* Reads ahead (card.h): this part's next pieces are wanted from now on. */
 bool card_part_ahead(card_part_t *part, uint64_t offset, unsigned more) {
-    uint64_t at = offset & ~(uint64_t)511u, from = at;
-    for (unsigned k = 0; k <= more && at < part->size; k++) {
-        part_window_t *w = part_window_at(part, at);
-        if (!w) {
-            w = part_window_free(part, from, at + PART_WINDOW);
-            return w && part_window_read(w, part, at) > 0;
-        }
-        if (k == 0)
-            from = w->at;
-        at = w->at + w->len;             /* the next one begins where this ends */
-    }
-    return false;
+    ahead_wish = part;
+    ahead_wish_more = more < PART_WINDOWS - 1u ? more : PART_WINDOWS - 1u;
+    ahead_take(false);
+    return part_ahead_ask(part, offset, ahead_wish_more);
+}
+
+/* What core 1 has read ahead (card.h). */
+void card_part_ahead_stats(uint32_t *reads, uint64_t *us) {
+    mutex_enter_blocking(&ahead_mx);
+    *reads = ahead.reads;
+    *us = ahead.us;
+    mutex_exit(&ahead_mx);
 }
 
 /* Closes a part (card.h). */
@@ -927,14 +1093,15 @@ void card_stream_stop(void) {
 /* Core 1: one read into the ring when the stream wants it and there is
    room (card.h). */
 bool card_core1_step(void) {
+    bool read = part_core1_step();       /* a sound's piece first (delivery 96) */
     if (!streaming || stream_done)
-        return false;
+        return read;
     if (filled - emptied >= CARD_SLOTS) {
         if (full_since == 0) {           /* a wait for the WiFi begins */
             full_since = time_us_64();
             stats.full_count = stats.full_count + 1u;
         }
-        return false;
+        return read;
     }
     if (full_since != 0) {               /* room again */
         stats.full_us = stats.full_us + (time_us_64() - full_since);
@@ -944,7 +1111,7 @@ bool card_core1_step(void) {
     __dmb();
     if (!streaming) {                    /* stopped meanwhile */
         core1_reading = false;
-        return false;
+        return read;
     }
     uint32_t slot = filled % CARD_SLOTS;
     UINT want = stream_left < CARD_SLOT_BYTES ? (UINT)stream_left : CARD_SLOT_BYTES;

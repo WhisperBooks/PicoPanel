@@ -95,6 +95,59 @@ bool link_code_shown(void);
    SCREEN ONLY - it may hold the code: never printed. */
 void link_panel_line(char *out, size_t cap);
 
+/* FOR THE HOME SCREEN (delivery 98; home.h). Readers and books named at a time
+   there. */
+#define LINK_HOME_TO 3
+/* Bytes of a book's name there, and of who has it, their closing NUL
+   included. */
+#define LINK_HOME_WHAT 48
+/* As said. */
+#define LINK_HOME_HOW 56
+/* Bytes of a reader's name there. */
+#define LINK_HOME_WHO 26
+
+/* What the home screen says of the link. Text the screen's font can write:
+   "?" stands for each character it has not. */
+typedef struct {
+    /* The panel's nick, or its name; "" when the link is not started. */
+    char name[34];
+    /* Books on the card; -1 when that cannot be said - why is in state. */
+    int books;
+    /* What is in the card's slot, or that the readers are ignored. */
+    char state[32];
+    /* Readers paired. */
+    int paired;
+    /* A code to be typed on a reader that pairs itself ("" : none). FOR THE
+       SCREEN ONLY: never printed. */
+    char code[8];
+    /* That reader's name. */
+    char code_for[20];
+    /* Entries of to: who is sent what now. */
+    int n;
+    /* Readers sent something that have no entry. */
+    int more;
+    /* A book ("Order of the Phoenix") and who has it how ("SHIELD is
+       listening"). */
+    struct {
+        /* The book. */
+        char what[LINK_HOME_WHAT];
+        /* Who, and how. */
+        char how[LINK_HOME_HOW];
+    } to[LINK_HOME_TO];
+    /* The book that was last sent ("" : none since the start) ... */
+    char last_what[LINK_HOME_WHAT];
+    /* ... and to whom, and until when ("to SHIELD, 16:19"). */
+    char last_how[LINK_HOME_HOW];
+} link_home_t;
+
+/* Fills out. The main loop's. */
+void link_home(link_home_t *out);
+
+/* Something is being sent to a reader now, or held open for one: a book, a
+   block of one, a sound - a player that stands paused too. Not the short
+   calls (/info, /books). */
+bool link_serving(void);
+
 /* True while a /books list is going to a reader (delivery 46): the
    catalogue's scan waits, so the list's two walks agree. */
 bool link_listing(void);
@@ -138,6 +191,48 @@ void link_readers_text(char *out, size_t cap);
    shows a code. done is called with its answer. Returns false (done not
    called) when there is no such reader or a step is going. */
 bool link_pair_ask(int n, link_done_fn done);
+
+/* PAIRING ON THE PANEL'S OWN SCREEN (delivery 100; pairui.h). Rows of a list
+   there at most: the readers heard, or the pairings. */
+#define LINK_ROWS 8
+
+/* A row: a reader heard, or one paired. */
+typedef struct {
+    /* Its name, as the screen's font can write it (link_home's). */
+    char name[LINK_HOME_WHO];
+    /* Which it is, for link_pair_ask_at or link_pair_end. */
+    int slot;
+    /* A reader heard: it is paired already. */
+    bool paired;
+    /* A pairing: when its reader last asked for something with it - "18:58",
+       "used" while the time is not known, "" not since the panel started
+       (delivery 101: two pairings of one name - the same reader twice, each
+       with an id of its own - could not be told apart). */
+    char when[8];
+    /* A pairing: the first eight digits of its reader's id. */
+    char id8[9];
+} link_row_t;
+
+/* The readers heard now into rows (cap of them); how many. */
+int link_readers_rows(link_row_t *rows, int cap);
+
+/* The pairings, the oldest first; how many. */
+int link_pairs_rows(link_row_t *rows, int cap);
+
+/* As link_pair_ask, for the reader of a row: its slot, and its name there -
+   another may have come into the slot since the row was drawn. */
+bool link_pair_ask_at(int slot, const char *name, link_done_fn done);
+
+/* ENDS A PAIRING, a row's (its slot, and its name there): the reader's token
+   is good no more, what it has open is over at its next call, the card
+   written. False when there is no such pairing now, or the card could not be
+   written - then it stands as it was. The reader is not told: it finds out
+   when it next asks for something, and pairs again if it is wanted. */
+bool link_pair_end(int slot, const char *name);
+
+/* Takes the code a reader asked for (6a) off the screen: "Refuse" on the
+   panel. The reader's typing of it is answered "no code is offered now". */
+void link_pair_refuse(void);
 
 /* Sends the code the reader shows to the reader last asked. done is
    called with the result: ok when the pairing is made and kept on the

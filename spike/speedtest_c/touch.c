@@ -29,6 +29,25 @@
 
 /* The panel is read this often, in ms. */
 #define TOUCH_EVERY_MS 8u
+/* The same while nothing but a touch that lights the screen is waited for
+   (touch_slow; delivery 98): the Presto's two readings before a touch counts
+   are then 50 ms - a tap is longer. The ResTouch's foils are asked only while
+   their line says "touched", and five readings must agree: as often as ever. */
+#if SCREEN_PRESTO
+#define TOUCH_SLOW_MS 25u
+#else
+#define TOUCH_SLOW_MS TOUCH_EVERY_MS
+#endif
+/* The Presto's chip, when it has not answered BAD_AFTER times in a row, is
+   asked only this often, in ms, until it answers (delivery 98): the panel is
+   read all the time now, a book being sent or not, and an I2C exchange that
+   times out holds the main loop for TOUCH_US each time. Not the ResTouch's: a
+   reading not to be used is there a finger pressed lightly, not a dead chip. */
+#if SCREEN_PRESTO
+#define TOUCH_DEAD_MS 250u
+#else
+#define TOUCH_DEAD_MS TOUCH_EVERY_MS
+#endif
 /* Good readings before a touch counts, and readings with none before it is
    over: a foil bounces, and a chip now and then does not answer. */
 #define DOWN_AFTER 2
@@ -58,6 +77,8 @@
 static bool found;
 /* When the panel was last read, in ms. */
 static uint32_t read_ms;
+/* How often it is read now, in ms (touch_slow). */
+static uint32_t every_ms = TOUCH_EVERY_MS;
 /* It is touched. */
 static bool down;
 /* Good readings in a row, and readings with no touch in a row. */
@@ -214,6 +235,31 @@ bool touch_learns(void) {
 /* The pressures at the last good reading: z1 grows, z2 shrinks as it is
    pressed harder. For the log. */
 static int last_z1, last_z2;
+/* A READING WITH LESS PRESSURE THAN THIS IS NO TOUCH (delivery 99): foils that
+   do not touch answer 0, 4095 every time, seven times alike, with z1 1 and z2
+   4084 - the owner's panel, 49 -, where a finger gives z1 in the hundreds.
+   Until 99 such a reading counted when the "touched" line said low before it
+   and after it: a line that says so falsely while the LCD or the card clocks
+   the wires beside it would be a touch in the corner. The least z1 seen of a
+   finger as it left was 92 (cross 4, 49). */
+#define PRESSED_Z1 16
+/* The line must say "touched" at this many looks in a row before the foils are
+   asked the first time (delivery 99): the panel is looked at all the time
+   since 98, a book being sent or not, and asking takes the SPI from the card
+   and the LCD - not for one false look. 16 ms later felt. */
+#define LINE_LOWS 3
+/* How many looks in a row it has said so, up to LINE_LOWS. */
+static int line_lows;
+/* A LINE THAT GOES ON SAYING "TOUCHED" WITH NO PRESSURE TO BEAR IT OUT is asked
+   about less often: after this many such readings in a row, only at every
+   FALSE_SKIP-th look (a quarter of a second) until one has pressure or the line
+   lets go - four readings a second, not 125, taken from the card and the LCD. */
+#define FALSE_AFTER 5
+/* As said. */
+#define FALSE_SKIP 30
+/* Such readings in a row, up to FALSE_AFTER, and looks passed over since the
+   last. */
+static int falses, skips;
 
 /* Asks the chip for one number. The bus is taken, the chip selected. */
 static int ask_chip(uint8_t what) {
@@ -240,8 +286,15 @@ static bool chip_start(void) {
 /* One reading, in the chip's numbers. The bus is taken from the LCD and the
    card for a quarter of a millisecond, and only when the foils touch. */
 static read_t chip_read(int *x, int *y) {
-    if (gpio_get(PIN_TP_IRQ))
+    if (gpio_get(PIN_TP_IRQ)) {
+        line_lows = falses = skips = 0;
         return READ_NONE;
+    }
+    if (line_lows < LINE_LOWS && ++line_lows < LINE_LOWS && !down && hits == 0)
+        return READ_NONE;                /* not yet for long enough - a touch that goes on is asked at once */
+    if (falses >= FALSE_AFTER && !down && ++skips < FALSE_SKIP)
+        return READ_NONE;                /* it has said so falsely for a while: now and then only */
+    skips = 0;
     int xs[TIMES], ys[TIMES];
     card_bus_take();
     spi_set_format(TOUCH_SPI, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
@@ -261,6 +314,12 @@ static read_t chip_read(int *x, int *y) {
     qsort(ys, TIMES, sizeof ys[0], by_size);
     if (xs[TIMES - 2] - xs[1] > APART || ys[TIMES - 2] - ys[1] > APART)
         return READ_BAD;
+    if (z1 < PRESSED_Z1) {               /* nothing presses: the line said so falsely, or the foils part */
+        if (falses < FALSE_AFTER)
+            falses++;
+        return READ_BAD;
+    }
+    falses = 0;
     *x = xs[TIMES / 2];
     *y = ys[TIMES / 2];
     last_z1 = z1;
@@ -282,16 +341,23 @@ bool touch_learns(void) {
 bool touch_start(void) {
     if (!found)
         found = chip_start();
+    every_ms = TOUCH_EVERY_MS;
     down = false;
     hits = misses = spoilt = 0;
     goods = bads = 0;
     return found;
 }
 
+/* Less often, or as ever (touch.h). */
+void touch_slow(bool slow) {
+    every_ms = slow ? TOUCH_SLOW_MS : TOUCH_EVERY_MS;
+}
+
 /* Reads the panel (touch.h). */
 void touch_poll(void) {
     uint32_t now = to_ms_since_boot(get_absolute_time());
-    if (!found || now - read_ms < TOUCH_EVERY_MS)
+    uint32_t every = spoilt >= BAD_AFTER && TOUCH_DEAD_MS > every_ms ? TOUCH_DEAD_MS : every_ms;
+    if (!found || now - read_ms < every)
         return;
     read_ms = now;
     int x = 0, y = 0;

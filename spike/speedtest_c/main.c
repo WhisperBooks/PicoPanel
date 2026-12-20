@@ -132,9 +132,16 @@
 #include "sqlport.h"
 #if SCREEN
 #include "factory.h"
+#include "home.h"
+#include "menu.h"
+#include "touch.h"
 #include "update.h"
 #endif
 #endif
+
+/* 1 when the build has the home screen (home.h; delivery 98): a screen and
+   a card - both boards'. */
+#define HOME (SCREEN && CARD)
 
 /* The port listened on. */
 #define PORT 8000
@@ -666,6 +673,14 @@ static void __attribute__((noinline)) show_status(const char *doing) {
         snprintf(last_doing, sizeof last_doing, "%s", doing);
     if (!screen_on || touchtest_on())    /* the touch test's screen: shown when it is over */
         return;
+#if HOME
+    /* something to be seen: the screen lit for it (not while a reader is sent
+       something) - and said by the home screen, which has `doing` from
+       home_fill, unless "Details" is on (delivery 98) */
+    home_wake(false);
+    if (!home_details())
+        return;
+#endif
     int n = build_status(lines, doing);
     if (!screen_show(screen_mode, (const char (*)[SCREEN_LINE_LEN])lines, n))
         printf("screen: core 1 did not answer\n");
@@ -684,6 +699,10 @@ static void __attribute__((noinline)) post_status(const char *doing) {
         snprintf(last_doing, sizeof last_doing, "%s", doing);
     if (!screen_on || touchtest_on())    /* the touch test's screen: shown when it is over */
         return;
+#if HOME
+    if (!home_details())                 /* dark, or the home screen's: it lights nothing (delivery 98) */
+        return;
+#endif
     int n = build_status(lines, doing);
     if (!screen_post(screen_mode, (const char (*)[SCREEN_LINE_LEN])lines, n)) {
         signal_shown[0] = '\0';          /* dropped: tried again */
@@ -909,6 +928,12 @@ static void put32(uint8_t *p, uint32_t v) {
 static err_t __attribute__((noinline)) start_grab(void) {
     if (code_on_screen())
         return refuse("a code is on the panel's screen - no picture of it until it is gone");
+#if HOME
+    if (home_dark()) {                   /* nothing is drawn while it is dark (delivery 98) */
+        home_wake(true);
+        return refuse("the screen was dark - it is lit now, as by a touch: ask again");
+    }
+#endif
     screen_grab_size(&grab_w, &grab_h);
     if (grab_w * 3 > (int)sizeof grab_buf)
         return refuse("the screen is wider than /grab takes");
@@ -1421,7 +1446,10 @@ static err_t answer_setup(void) {
 #if SCREEN
 /* A brightness set is written to flash once it has stood this long, in ms, and
    nothing is sent: the screen goes dark for it, and a slider's every step is not
-   to wear the flash. */
+   to wear the flash. SINCE DELIVERY 98 WHEN THE SCREEN IS NEXT DARK ANYWAY
+   (home.h: two minutes untouched) and no reader is sent anything - it does not
+   blink at who has just set it; before a /reset as ever. Since 99 not while it
+   is dark for a reader, nor in the seconds after one. */
 #define BRIGHT_SAVE_MS 3000u
 /* A brightness set is not written yet. */
 static bool bright_due;
@@ -1447,7 +1475,7 @@ static err_t __attribute__((noinline)) answer_brightness(void) {
         screen_set_brightness((int)n);
     }
     snprintf(text, sizeof text, "brightness %d of 100%s - /brightness/N sets it", store_bright(),
-             bright_due ? ", kept in a few seconds (the screen blinks)" : "");
+             bright_due ? ", kept when the screen is next dark" : "");
     return answer_text("200 OK", text);
 }
 
@@ -1458,8 +1486,36 @@ static void __attribute__((noinline)) bright_save(void) {
     screen_show(SCREEN_OFF, NULL, 0);
     printf(store_save(false) ? "brightness: kept\n" : "brightness: NOT KEPT - good until a restart\n");
     screen_mode = was;
+#if HOME
+    home_redraw();                       /* dark as it was, or (before a /reset) its picture again */
+#else
     show_status(last_doing);
+#endif
 }
+
+#if HOME
+/* The home screen's two buttons: the brightness a step up or down - 1, 5, 10,
+   then by tens to 100; as the eye takes it (screen_set_brightness). */
+static void __attribute__((noinline)) bright_step(bool up) {
+    static const uint8_t steps[] = {1, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
+    int was = store_bright(), to = was;
+    for (size_t i = 0; i < sizeof steps; i++) {
+        if (up && steps[i] > was) {
+            to = steps[i];
+            break;
+        }
+        if (!up && steps[i] < was)
+            to = steps[i];
+    }
+    if (to == was)
+        return;
+    store_set_bright(to);
+    screen_set_brightness(to);
+    bright_due = true;
+    bright_at = make_timeout_time_ms(BRIGHT_SAVE_MS);
+    printf("brightness: %d (touched)\n", to);
+}
+#endif
 
 /* /touch: the touch panel tried out; /touch/aim: calibrated first;
    /touch/stop: over (delivery 80; touchtest.h). */
@@ -1899,6 +1955,8 @@ typedef enum {
 static char ask_code[8];
 /* What it is for. */
 static ask_t ask_for;
+/* The words it was shown behind ("FORMAT? code"), for the home screen. */
+static const char *ask_words = "";
 /* When it was shown, in ms. */
 static uint32_t ask_code_ms;
 /* A format is asked for (by /format/NNNN), done by the main loop. */
@@ -1961,6 +2019,7 @@ static void ask_show(ask_t what, const char *words) {
     snprintf(ask_code, sizeof ask_code, "%04lu", (unsigned long)(get_rand_32() % 10000u));
     ask_code_ms = to_ms_since_boot(get_absolute_time());
     ask_for = what;
+    ask_words = words;
     char text[SCREEN_LINE_LEN];
     snprintf(text, sizeof text, "%s %s", words, ask_code);
 #if SCREEN
@@ -2325,6 +2384,10 @@ static err_t __attribute__((noinline)) answer_fill(void) {
    off (it takes longer than WATCH_MS), the WiFi is not served meanwhile. */
 static void do_format(void) {
     format_due = false;
+#if HOME
+    home_to_details();                   /* the main loop stands still meanwhile: said on the spike's own
+                                            screen, which is drawn at once (delivery 98) */
+#endif
     show_status("FORMATTING the card...");
     watchdog_disable();
     bool ok = card_format();
@@ -2409,6 +2472,9 @@ static err_t start_answer(void) {
         conn.started = true;
         char doing[SCREEN_LINE_LEN];
         snprintf(doing, sizeof doing, "reading %lu MB", (unsigned long)(reading.total >> 20));
+#if HOME
+        home_to_details();               /* a timing's lines are the spike's own screen's (delivery 98) */
+#endif
         show_status(doing);
         reading.t0 = get_absolute_time();
         reading.active = true;
@@ -2439,6 +2505,9 @@ static err_t start_answer(void) {
     char doing[SCREEN_LINE_LEN];
     snprintf(doing, sizeof doing, "sending %lu MB%s", (unsigned long)(conn.total >> 20),
              source == SRC_CARD ? " (card)" : "");
+#if HOME
+    home_to_details();                   /* the spike's own screen, in the mode asked: it is what is timed */
+#endif
     show_status(doing);                  /* before the clock starts */
 
     char header[160];
@@ -2640,6 +2709,77 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
 }
 
 /* Starts the screen, joins the WiFi, listens, and runs lwIP. */
+#if HOME
+/* ---- the home screen (delivery 98; home.h) --------------------------------- */
+
+/* A timing of this port's goes on, or its result is not said yet: the screen
+   stays as the timing set it. */
+static bool timing_going(void) {
+    return (conn.pcb && conn.started && !conn.refused && (conn.source == SRC_MEMORY || conn.source == SRC_CARD)) ||
+           reading.active || report_due;
+}
+
+/* What the home screen says, written where it reads it: the link's part, the
+   time, the address, the signal as the main loop last read it, what the panel
+   does beside sending, a code to be read. */
+/* Why the factory reset cannot be done from the panel now; NULL: it can
+   (answer_factory's reasons, but for the screen's). */
+static const char *panel_factory_why(void) {
+    return format_due || factory_due || update_due ? "The panel is about to do something else."
+           : reading.active ? "The card is busy. Try again after."
+                            : factory_refused();
+}
+
+static void __attribute__((noinline)) home_fill(void) {
+    home_facts_t *f = home_facts();
+    memset(f, 0, sizeof *f);
+    link_home(&f->link);
+    /* "Settings" (menu.c, delivery 103): the brightness, "About"'s lines, and why
+       the factory reset cannot be done */
+    menu_facts_t *m = menu_facts();
+    const char *why = panel_factory_why();
+    uint32_t up_min = to_ms_since_boot(get_absolute_time()) / 60000u;
+    memset(m, 0, sizeof *m);
+    m->bright = store_bright();
+    snprintf(m->about[0], MENU_LINE, "PicoPanel %d.%d.%d", PICOPANEL_MAJOR, PICOPANEL_MINOR, PICOPANEL_BUILD);
+    snprintf(m->about[1], MENU_LINE, "%.39s", f->link.name);
+    snprintf(m->about[2], MENU_LINE, "%.39s", BOARD_NAME);
+    snprintf(m->about[3], MENU_LINE, "http://%.15s:%d", ip_text[0] ? ip_text : "-", PORT);
+    if (f->link.books == 1)
+        snprintf(m->about[4], MENU_LINE, "1 book on the card");
+    else
+        snprintf(m->about[4], MENU_LINE, "%d books on the card", f->link.books);
+    snprintf(m->about[5], MENU_LINE, "Up %lu h %02lu min", (unsigned long)(up_min / 60u),
+             (unsigned long)(up_min % 60u));
+    snprintf(m->reset_why, sizeof m->reset_why, "%s", why ? why : "");
+    char hhmm[24];
+    clock_format(time_us_64(), false, hhmm, sizeof hhmm);   /* "22:16:05" - "" before NTP */
+    hhmm[5] = '\0';
+    snprintf(f->clock, sizeof f->clock, "%.5s", hhmm);
+    snprintf(f->wifi, sizeof f->wifi, "%s", ip_text[0] ? ip_text : "not joined");
+    f->bars = last_rssi == 0 ? 0 : last_rssi >= -55 ? 4 : last_rssi >= -65 ? 3 : last_rssi >= -75 ? 2 : 1;
+    f->bright = store_bright();
+    f->blind = touch_blind();
+    bool asked = ask_code[0] && to_ms_since_boot(get_absolute_time()) - ask_code_ms < ASK_CODE_MS;
+    if (asked) {                         /* /format's, /factory-reset's, /update's */
+        snprintf(f->code, sizeof f->code, "%s", ask_code);
+        snprintf(f->code_what, sizeof f->code_what, "%s", ask_words);
+    } else if (f->link.code[0]) {        /* a reader's, as it writes them: "123 456" */
+        f->code_refuse = true;           /* "Refuse" under it (delivery 100) */
+        if (strlen(f->link.code) == 6)
+            snprintf(f->code, sizeof f->code, "%.3s %.3s", f->link.code, f->link.code + 3);
+        else
+            snprintf(f->code, sizeof f->code, "%s", f->link.code);
+        snprintf(f->code_what, sizeof f->code_what, "Type this on %s", f->link.code_for);
+    }
+    /* not what the rows above say already, nor a code's line */
+    if (!asked && strcmp(last_doing, "waiting") != 0 && strncmp(last_doing, "sending ", 8) != 0 &&
+        strncmp(last_doing, "card: ", 6) != 0 &&
+        (strncmp(last_doing, "books: ", 7) != 0 || strstr(last_doing, "FAILED")))
+        snprintf(f->doing, sizeof f->doing, "%s", last_doing);
+}
+#endif
+
 /* ---- the time (delivery 30) ---------------------------------------------- */
 
 #if CARD
@@ -2899,6 +3039,10 @@ int main(void) {
     if (screen_on)
         signal_take();                   /* the first; the main loop's from here on */
 #endif
+#if HOME
+    if (screen_on)
+        home_start();                    /* the home screen from here (delivery 98): the loop's first step draws it */
+#endif
     show_status("waiting");
 
     /* lwIP and the WiFi driver run here, as fast as the loop goes; and a
@@ -2912,6 +3056,7 @@ int main(void) {
     uint32_t signal_checked_ms = 0;      /* the signal, read each second */
 #if CARD
     uint32_t panel_checked_ms = 0;       /* the panel's line, looked at 4 times a second */
+    uint32_t home_filled_ms = 0;         /* the home screen's facts, written 4 times a second */
 #endif
 #endif
 #if SCREEN && CARD
@@ -2954,6 +3099,9 @@ int main(void) {
         /* the signal read each second and drawn when it changed, while
            nothing is sent or read (delivery 61) - with the screen on */
         if (screen_on && screen_mode != SCREEN_OFF &&
+#if HOME
+            !home_dark() &&              /* dark, nothing is asked of the radio for the screen (delivery 98) */
+#endif
             to_ms_since_boot(get_absolute_time()) - signal_checked_ms >= 1000u) {
             signal_checked_ms = to_ms_since_boot(get_absolute_time());
             bool idle = conn.pcb == NULL;
@@ -3008,10 +3156,58 @@ int main(void) {
             }
         }
 #endif
+#if HOME
+        /* THE HOME SCREEN (delivery 98; home.h): the panel read for a touch,
+           the screen dark while a reader is sent something and after two
+           minutes untouched, its picture kept up. Not while the touch test has
+           the screen. */
+        if (screen_on && !touchtest_on()) {
+            uint32_t ms = to_ms_since_boot(get_absolute_time());
+            /* its facts, dark too: what a touch or a code lights is then a
+               quarter of a second old at most */
+            if (home_front() && ms - home_filled_ms >= 250u) {
+                home_filled_ms = ms;
+                home_fill();
+            }
+            switch (home_step(link_serving(), code_on_screen() || timing_going())) {
+            case HOME_DETAILS:           /* the spike's own screen: lit, in a mode that shows it */
+                if (screen_mode == SCREEN_OFF)
+                    screen_mode = SCREEN_STILL;
+                show_status(last_doing);
+                break;
+            case HOME_DIMMER:
+                bright_step(false);
+                break;
+            case HOME_BRIGHTER:
+                bright_step(true);
+                break;
+            case HOME_REFUSE:            /* a reader's code, refused at the panel (delivery 100) */
+                link_pair_refuse();
+                break;
+            case HOME_FACTORY:           /* "Reset" touched under "Factory Reset" (delivery 103): who touches
+                                            the panel sees it - no code is asked, as /factory-reset's is */
+                if (panel_factory_why() == NULL) {
+                    printf("factory reset: asked for at the panel (Settings, System, Factory Reset)\n");
+                    home_to_details();   /* its count-down and what comes of it are the details' screen's */
+                    factory_due = true;
+                    factory_at = make_timeout_time_ms(300);
+                }
+                break;
+            default:
+                break;
+            }
+        }
+#endif
 #if SCREEN
         if (bright_due && !touchtest_on() && (reset_due || time_reached(bright_at)) && conn.pcb == NULL
 #if CARD
             && !card_stream_busy() && !reading.active && !code_on_screen()
+#endif
+#if HOME
+            /* no blink at who set it (98) - and not in the 3 s before the screen comes
+               back after a reader (99: the owner's ResTouch stayed dark then, the one
+               time this was written just before) */
+            && (reset_due || (home_resting() && !link_serving()))
 #endif
         )
             bright_save();
@@ -3051,6 +3247,13 @@ int main(void) {
             finish_conn(true);
         }
 #if CARD
+        /* a code of this port's that nobody typed: off the screen when it is
+           good no more (delivery 98 - until then it stood there until the next
+           thing was said) */
+        if (ask_code[0] && now - ask_code_ms >= ASK_CODE_MS) {
+            ask_code[0] = '\0';
+            show_status("waiting");
+        }
         /* /format/NNNN: the card erased and made FAT32 (delivery 39) */
         if (format_due && time_reached(format_at)) {
             core0_at = CORE0_AT_CARD;

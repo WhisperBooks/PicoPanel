@@ -28,6 +28,14 @@ bool touch_start(void);
    often. */
 void touch_poll(void);
 
+/* Reads the panel less often (true), or as often as ever (delivery 98): for
+   the time when nothing is waited for but a touch that lights a dark screen,
+   while a book is sent. The Presto's chip is asked over I2C at each reading, a
+   quarter of a millisecond of the main loop's; the ResTouch's has a line that
+   says "touched" and costs nothing untouched - read as often as ever.
+   touch_start puts it back. */
+void touch_slow(bool slow);
+
 /* Something touches the panel now; where, or where last, in the picture's
    pixels (screen_grab_size) into x and y. Without a calibration where one is
    wanted: false always. */

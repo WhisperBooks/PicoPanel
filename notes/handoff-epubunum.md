@@ -595,3 +595,48 @@ length of its index. With (b) built that is a book's first opening only.
 asks only readers it has heard (/readers lists them by their announcements), and
 one that hears the panel's has its nick. A line in the panel if Link-protocol.md
 gets the word; not before.
+
+A SOUND FROM A PANEL IS QUICKER SINCE ITS BUILD 96 (the Presto and the SHIELD's
+0.0.826, 2026-12-20 16:01 - 16:05): 0.80 - 0.88 MB/s where it was 0.63 - 0.67 -
+"sound: ready after 10675 ms" for an index of 8.4 MB, 17253 ms for one of 14.1.
+More is being done there (build 97). For 16's 4: what blocks would save a first
+play is shrinking; what a kept index saves every later play is not.
+
+WITH BUILD 97 A SOUND GOES AT A BOOK'S SPEED (both panels' /log, 2026-12-20 16:17 -
+16:27, the SHIELD): the Presto 1.12 - 1.13 MB/s, the ResTouch 1.16 - 1.30. An
+index of 14.1 MB in 12.5 s, 16.1 MB in 13 s (38 s that morning), 6.4 MB in 6 s.
+THE PANEL HAS NO MORE TO GIVE THERE: what is left of the wait for a sound is the
+index's size, every play - the reader's to keep (16's 4; 17: its (b)).
+THE PANEL'S SCREEN IS DARK WHILE IT SENDS, FROM ITS BUILD 98 (the owner 16:30):
+nothing for a reader in that - a code a reader asks for (6a) lights it.
+
+## 18. A pairing can be ended at the panel, from its build 100 (2026-12-20)
+
+THE PANEL HAS PAIRING ON ITS OWN SCREEN NOW: the readers it hears, one touched, the
+code the READER shows typed on the panel (6, as /pair/N and /code did from a PC);
+and for a reader that asks itself (6a) the code on the panel with "Refuse".
+NEW FOR A READER: "PAIRED READERS", ONE TOUCHED, "END IT". The panel forgets that
+reader's token and its sessions and writes its card. THE READER IS NOT TOLD - link
+2 has no call for it. Its next signed call is answered 401 {"error":"not paired"},
+as after a panel was reset (12).
+ASKED OF THE READER, no hurry: a 401 "not paired" from a BookManager it holds a
+token for means the pairing is gone - say so and offer to pair again, do not ask
+again and again with the old token. If it does that already for 12, nothing is to
+do. "Refuse": POST /pair/confirm is answered 403 "no code is offered now: ask
+again", as when a code is too old.
+THE PRESTO IS THE OWNER'S MAIN PANEL, THE RESTOUCH THE BACKUP (2026-12-20 19:12).
+
+## 19. One reader, two pairings on a panel: has its id changed? (2026-12-20 19:39)
+
+THE PANELS' NEW LIST OF PAIRINGS (their build 100) SHOWS, the owner's: the Presto
+"NVIDIA SHIELD Android TV" twice; the ResTouch "MONSTER" twice and the SHIELD once.
+A panel keeps a pairing BY THE READER'S ID (X-Link-Id; `id=` or `client=` of
+/pair): the same id pairing again replaces its old pairing. Two rows of one name
+are therefore two ids from machines of one name.
+ASKED OF THE READER: does a reader keep ONE id for good - through "pair again", an
+update of the app, a debug and a release build on one machine, the Delphi
+BookManager's reader and another on MONSTER? If any of these makes a new id, each
+leaves a dead pairing on every BookManager it was paired with; a panel keeps
+eight and drops the oldest for the ninth - which may be a live one.
+The panel's part (its build 101): each pairing's row says when it was last used,
+so the dead one can be ended there.

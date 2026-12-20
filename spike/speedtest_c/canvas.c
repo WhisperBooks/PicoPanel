@@ -3,6 +3,8 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 
 #include "screen.h"
 #include "font8x8.h"
@@ -111,6 +113,51 @@ void screen_label(const screen_canvas_t *to, int x, int y, const screen_font_t *
 void screen_label_mid(const screen_canvas_t *to, int x, int y, const screen_font_t *font, const char *text,
                       uint32_t rgb) {
     screen_label(to, x - screen_label_width(font, text) / 2, y + (font->cap + 1) / 2, font, text, rgb);
+}
+
+/* Cut to a width (screen.h). */
+void screen_label_cut(const screen_canvas_t *to, int x, int y, int w, const screen_font_t *font, const char *text,
+                      uint32_t rgb) {
+    char t[64];
+    snprintf(t, sizeof t, "%.*s", (int)sizeof t - 1, text);
+    for (size_t n = strlen(t); n > 2 && screen_label_width(font, t) > w; n--) {
+        t[n - 1] = '\0';
+        t[n - 2] = t[n - 3] = '.';
+    }
+    screen_label(to, x, y, font, t, rgb);
+}
+
+/* Over lines (screen.h). */
+int screen_label_words(const screen_canvas_t *to, int x, int y, int w, int pitch, const screen_font_t *font,
+                       const char *text, uint32_t rgb, int lines) {
+    char line[64];
+    int wrote = 0;
+    while (*text && wrote < lines) {
+        size_t fit = 0, n = 0;
+        /* as many words as fit */
+        while (text[n] && n < sizeof line - 1) {
+            size_t end = n;
+            while (text[end] && text[end] != ' ' && end < sizeof line - 1)
+                end++;
+            memcpy(line, text, end);
+            line[end] = '\0';
+            if (screen_label_width(font, line) > w && fit > 0)
+                break;
+            fit = end;
+            n = end;
+            while (text[n] == ' ')
+                n++;
+        }
+        memcpy(line, text, fit);
+        line[fit] = '\0';
+        screen_label_cut(to, x, y, w, font, line, rgb);
+        text += fit;
+        while (*text == ' ')
+            text++;
+        y += pitch;
+        wrote++;
+    }
+    return wrote;
 }
 
 /* A box with round corners (screen.h): each corner's pixels by how much of them

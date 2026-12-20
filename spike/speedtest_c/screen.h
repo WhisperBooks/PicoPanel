@@ -176,6 +176,17 @@ void screen_label(const screen_canvas_t *to, int x, int y, const screen_font_t *
 void screen_label_mid(const screen_canvas_t *to, int x, int y, const screen_font_t *font, const char *text,
                       uint32_t rgb);
 
+/* Writes it as screen_label, cut to w pixels: two stops at its end when it was
+   (delivery 103; pairui.c has its own, older). 63 bytes of it at most. */
+void screen_label_cut(const screen_canvas_t *to, int x, int y, int w, const screen_font_t *font, const char *text,
+                      uint32_t rgb);
+
+/* Writes text over as many lines as it takes, broken at its blanks, each w
+   pixels at most (a word wider than that is cut), `lines` of them at most, the
+   first standing on y, the next pitch under it. How many it wrote. */
+int screen_label_words(const screen_canvas_t *to, int x, int y, int w, int pitch, const screen_font_t *font,
+                       const char *text, uint32_t rgb, int lines);
+
 /* Fills a box with round corners of r pixels. */
 void screen_round(const screen_canvas_t *to, int x, int y, int w, int h, int r, uint32_t rgb);
 

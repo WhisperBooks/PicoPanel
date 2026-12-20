@@ -3872,3 +3872,618 @@ NOT RUN: link.c with it (no bench of the link here).
 NOT SEEN: a board. TO SEE: a book of sound played from the SHIELD, back to the
 library; `/log`'s "after 5 s / 15 s / 30 s" lines against 0.63 - 0.67, and THE
 "its card:" LINE - that decides what is built next.
+
+## 53. A sound's card read by core 1 (delivery 96)
+
+THE OWNER 2026-12-20 15:32, with 94 and 95 sent and no log of 94 yet: "continue".
+Taken as: go on with the sound's speed - the step 52 named for the case that
+core 0 has no waiting time to read in. It is the right end whatever 94's line
+would have said: a sound's card is then read as the stream's is.
+
+NOW (card.c; link.c only for the line in /log):
+- card_part_ahead no longer reads: it ASKS CORE 1 for the first piece of the
+  sound's next three that is not there - one piece of 8 KB at a time - and comes
+  back at once. Core 1 reads it in its loop (card_core1_step: a sound's piece
+  first, then the stream's slot), into the piece of chunk[] set aside for it.
+  Core 0 takes it in the next time it looks.
+- BETWEEN THE CORES: one request, four states (nothing asked - asked - core 1
+  reading - done), under a lock of its own held for a few instructions; the
+  pieces' list is core 0's alone; the card's lock is around every seek and
+  read, on either core, so the two never move one file's place under one
+  another; the two locks are never held together.
+- card_part_read: a piece core 1 is READING is waited for (some 4 ms); one it
+  was asked for and HAS NOT BEGUN is taken back and read here - a core 1 that
+  is busy with a picture, or does not run, costs nothing but the old way.
+- A PART CLOSED, or chunk[] wanted whole (card_read, the fill, the format): what
+  core 1 has not begun is taken back, what it is reading is waited for and
+  thrown away - the part's file is never closed under it.
+- "IF READER GOES TO LIBRARY STOP" stands as in 52: asked only for an open
+  connection whose player's window is open, one piece at a time, three at the
+  most lying read for nothing.
+- /log, after a sound's "over": "its card: N pieces read ahead by core 1 in X
+  s, M by core 0 at the asking in Y s; ...". M near nothing is what is meant.
+
+SEEN ON THE PC: card.c's part functions and core 1's step cut out by a script,
+the Pico's mutexes as threads' locks, core 1 a thread that goes round as the
+screens' loops do, the real FatFs on a FAT32 card of 2.3 GB in memory - UNDER
+THE RACE CHECKER (-fsanitize=thread) and again under the address checker,
+every byte checked:
+
+| | |
+|---|---|
+| a sound alone, the taking paced as the air | 1026 pieces by core 1, NO card command left to core 0 |
+| the same, taken as fast as can be | 32 commands of 1284 left to core 0 (taken back or not asked yet) |
+| the player stops; its part closed with core 1 at work; the file's end | nothing read after, nothing past the end |
+| 600000 readings and askings anywhere, six parts, opened and closed, chunk[] taken between | every byte right, no race |
+| 300000 more with core 1 busy 2 ms now and then | every byte right, no race; 86000 pieces by core 1 in all |
+| A FAULT PUT IN (a part closed without waiting for core 1) | found at once: the freed file used |
+
+Both firmwares built, -Wall -Wextra, no warnings; the stack: card_part_read 64
+bytes (56), core 1's step 72 with the read under it as the stream's.
+NOT RUN: link.c with it, and nothing on two real cores.
+
+WHAT IT GIVES IS NOT MEASURED. If 52's reckoning holds - a MB of sound 0.7 s to
+send and 0.5 s of card - the card's half second is off core 0 and a sound comes
+near a book's speed. If it does not move, the line says so (core 0's reads at
+the asking near nothing, and still 0.67), and then it is in the sending: the
+fourteen segments, lwIP's copies, the player's window - the line's second half.
+
+NOT SEEN: a board. TO SEE: a book of sound from the SHIELD, back to the library;
+"after 5 s / 15 s / 30 s" against 0.63 - 0.67; THE "its card:" LINE; "nomem 0";
+pages beside it still right; the panel's own screen and touch as they were while
+it plays (core 1 is theirs too).
+
+SEEN SINCE, THE PRESTO WITH 96 AND THE SHIELD'S 0.0.826, 2026-12-20 16:01 - 16:05
+(both logs, the owner 16:09: "Played some Prisoner then Goblet after 16:00. Graph
+present, screen fine."): A SOUND AT 0.80 - 0.88 MB/s WHERE IT HAD 0.63 - 0.67.
+
+| | Prisoner of Azkaban (index 8.4 MB) | Goblet of Fire (index 14.1 MB) |
+|---|---|---|
+| after 5 s | 3594 KB: 0.73 MB/s (a block beside, 0.11) | 3886 KB: 0.80 (two blocks beside, 0.11 - 0.12) |
+| after 15 s | 12459 KB: 0.85 | 12559 KB: 0.86 |
+| after 30 s | 25918 KB: 0.88 | 23695 KB: 0.81 |
+| "has enough for now" | 29704 KB in 35.3 s: 0.86 | 35309 KB in 43.9 s: 0.82 |
+| the SHIELD's "sound: ready after" | 10675 ms | 17253 ms |
+
+    its card: 1561 pieces read ahead by core 1 in 6.8 s, 2370 by core 0 at the
+    asking in 9.1 s; on the way at a time 13.5 segments (of 14) over 11242
+    sendings; short of that by the player's window 11 times, lwIP's heap 0, its
+    buffer 0, a write refused 0
+
+"nomem 0". The copy of the whole book beside it at 1.0 - 1.3 MB/s once the player
+had enough, 33 resent in 86 s. The two cores on a real panel: nothing wrong seen.
+
+## 54. Core 1 asked as the bytes go; sixteen segments (delivery 97)
+
+96's LINE SAYS TWO THINGS:
+1. CORE 0 STILL READ THREE PIECES OF FIVE (2370 of 3931, 9.1 s of the sound's
+   35.9): core 1 was asked for one piece a round of the main loop, and in a round
+   core 0 sends two or three pieces' worth as the acknowledgements come - what
+   was not asked for it read itself, as before 96. Core 1 stood idle four fifths
+   of the time (6.8 s).
+2. NOTHING ELSE WAS SHORT: 13.5 of its 14 segments on the way each time more was
+   given, the heap never, the buffer never, a write never.
+
+NOW:
+- card_part_read ASKS CORE 1 FOR THE NEXT PIECE EACH TIME IT GIVES SOME OF THE
+  SOUND OUT (card.c: ahead_wish, set by card_part_ahead, which link.c still calls
+  once a round for the one sound whose player takes) - still one piece at a time,
+  still only as its bytes are taken: a player that stops is read for no more.
+  Three pieces beyond the one being sent (SOUND_AHEAD 3; two).
+- SIXTEEN SEGMENTS of a sound on the way, all a connection's buffer takes, as a
+  book has (SLICE_IN_FLIGHT; 14 since 71): the heap was never short at 14.
+
+SEEN ON THE PC, the two threads over the real FatFs, under the race checker and
+the address checker: a sound taken as the air lets it - NO card command left to
+core 0 (96 as it was asked there: none either; taken as fast as can be, 2 of 1284
+where 96 left 32); the stop, the close, the end, the 900000 readings: every byte
+right, no race. Both firmwares built, -Wall -Wextra, no warnings.
+NOT RUN: link.c, lwIP with sixteen segments of copies (38's heap: "nomem" and the
+line's "heap" say it on the panel).
+
+WHAT IT SHOULD GIVE, reckoned and no more: core 0's 9.1 s gone from 35.9 would be
+1.1 MB/s; two segments more, if what is on the way is what holds it, a seventh on
+top.
+
+THE OWNER 16:09, FOR THE SCREENS TO COME: "when listening it's fine to turn off
+the screen. Should only really need to watch for touch. Most of the time nobody
+will look at the screen anyway." AND: "Network activity appears to stop after a
+while - I presume it's cached" - it is the player's own store: "has enough for
+now" after 30 - 35 MB, half an hour of sound and more; it takes more as it plays.
+(The reader's copy of the whole book is the other thing that goes on, 10 s after
+the sound is heard, until the book is closed or it is whole.)
+
+NOT SEEN: a board. TO SEE: a sound played with 97 - the same lines; "its card:"
+with core 0's pieces near none and "(of 16)"; "nomem 0" and "heap 0".
+
+SEEN SINCE, THE PRESTO WITH 97, 2026-12-20 16:17 - 16:19 (its /log, the owner 16:20;
+Goblet of Fire, index 14.1 MB, no block beside the sound this time; not yet in a
+delivery's notes when written): A SOUND ALONE AT 1.12 - 1.13 MB/s - A BLOCK'S SPEED
+(1.04 - 1.32 the same minute).
+
+| | 93 and before | 96 | 97 |
+|---|---|---|---|
+| a sound alone | 0.63 - 0.67 MB/s | 0.80 - 0.88 | 1.12 - 1.13 |
+| Goblet's index, 14.1 MB | some 21 s (reckoned) | 17.3 s (the SHIELD's "ready after") | 12.5 s (asked 16:17:18, from 0 again 16:17:30) |
+
+    after 5 s - 5451 KB (1.12 MB/s); after 15 s - 16576 KB (1.13 MB/s)
+    its card: 4576 pieces read ahead by core 1 in 20.4 s, 339 by core 0 at the
+    asking in 0.5 s; on the way at a time 13.6 segments (of 16) over 13630
+    sendings; short of that by the player's window 11 times, lwIP's heap 0, its
+    buffer 0, a write refused 0
+
+"nomem 0". CORE 1 READS NINETEEN PIECES OF TWENTY; core 0's half second is mostly
+its waits for a piece core 1 was at. THE SOUND'S PATH IS NOW AT WHAT THIS PANEL'S
+WIFI GIVES; what is left of the wait for a sound is the index's size - the
+reader's to keep (handoff-epubunum.md 16's 4, 17).
+AFTER ITS FIRST BYTES A SOUND SHARES, AS MEANT SINCE 71: the player asked again
+from 3.6 MB (16:17:31) - first for 4 MB from there -, the reader's copy of the
+whole book began at 16:17:42, and until "has enough for now" (16:17:59) the sound
+had some 0.5 MB/s (eight segments beside a book) and the copy 0.1 - 0.6, a resend
+in each of those seconds; no "held back" line, rightly. Then the copy alone at
+1.2 - 1.5. Thirty times what a sound plays at: left as it is.
+THE RESTOUCH WITH 97, 16:24 - 16:27 (its /log, the owner 16:27: "First try was last
+book so switched in case cache affecting things. Stable screen") - its card shares
+the SPI with its LCD and its touch, and core 1 reads the card for a sound there too:
+
+| | Chamber of Secrets (index 6.4 MB) | Deathly Hallows (index 16.1 MB) |
+|---|---|---|
+| after 5 s | 6325 KB: 1.30 MB/s | 6415 KB: 1.28 |
+| after 15 s | 17430 KB: 1.19 | 18687 KB: 1.27 |
+| after 30 s | - | 36201 KB: 1.24 |
+| "has enough for now" | 27857 KB in 24.6 s: 1.16 | 37347 KB in 30.9 s: 1.24 |
+| the index in (asked, from 0 again) | 16:24:37, :43: 6 s | 16:25:24, :37: 13 s |
+
+    its card: 3399 pieces read ahead by core 1 in 15.7 s, 661 by core 0 at the
+    asking in 1.7 s; on the way at a time 15.6 segments (of 16) over 10525
+    sendings; short of that by the player's window 3 times, lwIP's heap 0, its
+    buffer 0, a write refused 0
+
+"nomem 0"; the copy held back 7.6 s, then 1.3 - 1.6 MB/s. DEATHLY HALLOWS IS THE
+BOOK OF 50: THAT MORNING ITS INDEX TOOK 38 s at 0.28 - 0.63 MB/s (build 90, blocks
+beside it) - 13 s NOW.
+
+THE OWNER 16:33, ASKED WHILE 98 WAS MADE: "What if multiple readers are playing
+different books?" BY THE CODE, NEVER RUN WITH TWO PLAYERS (handover.md: "two
+players: not yet"):
+- up to three sounds at a time (SLICES_MAX), each from any book; a fourth is told
+  "others are listening already - try again". A player that plays takes some 20 KB/s
+  of the 1.1 MB/s there is;
+- TWO THAT START TOGETHER SHARE: the sixteen segments are divided among the players
+  whose windows are open (slices_taking), and core 1 reads ahead for ONE sound, the
+  one that began to take last (sound_ahead) - the other's card is read by core 0 at
+  the asking, as before 96. Reckoned: each start two to three times as long;
+- the readers' copies of the whole book go one after another - the card has one
+  stream; a second /book with no length is held 5 s and answered 503. Its sound and
+  its pages (beside the stream, 70) do not wait for that. Whether the reader asks
+  again later is the reader's.
+TO SEE: two readers, two books, begun together - both logs' "after ..." lines.
+
+## 55. The home screen; the screen off and on (delivery 98)
+
+THE OWNER 2026-12-20 16:30, to "plain facts, the screen dark while a sound plays?":
+"Yes, we'll see how it looks. The screen can blank when CPU needed. When reader
+stops requesting bring it back for now - although we'll also time-out to no screen
+as well. The only thing that really needs watching is touch (which will put screen
+back on)". 16:09: "when listening it's fine to turn off the screen ... Most of the
+time nobody will look at the screen anyway."
+
+THE HOME SCREEN (home.c, home.h; wifiui.c's pattern) is what the panel shows from
+the WiFi's joining on, in place of the spike's ten lines:
+- the panel's nick (or name; "PicoPanel" with no link) and the time;
+- Books: "9 on the card", or what is in the slot; WiFi: its address and four bars
+  (the figure is the spike's screen's - it changes each second and would be drawn
+  each second); Readers: how many are paired;
+- A BOX: who is sent what now, a book and under it who has it how ("SHIELD is
+  listening", "... copies it: 98 of 1144 MB", "... is reading") - three at most,
+  listeners first, a reader and a book once; else "Nothing is being sent", or what
+  the panel does ("listing books... 120"), and what was sent last, to whom, when;
+- A CODE TO BE READ - a reader's that pairs itself, /format's, /factory-reset's,
+  /update's - large in that box, with what it is for;
+- the first of a menu: the brightness, minus and plus (1, 5, 10, then by tens),
+  and "Details" - the spike's own screen as it was, lines and graph; a touch on it
+  leaves it. A TIMING OF PORT 8000'S PUTS THE DETAILS ON by itself (its screen mode
+  is what it measures), and the card's format (the main loop stands still for it).
+link.c gives the facts (link_home), with names the font can write ("?" for what
+it has not; a book's from its file's: "The_Goblet_of_Fire.epub" is "The Goblet of
+Fire"), and who a book is sent to: the caller's id is kept for a /book too now.
+
+THE SCREEN OFF AND ON (home.h has the rules; the three times are its #defines):
+- DARK WHILE A READER IS SENT ANYTHING (link_serving: a book, a block, a sound; a
+  paused player too). SCREEN_OFF: the Presto's panel is not fed - no PIO, no DMA
+  beside the WiFi's -, the ResTouch's keeps its picture unlit, nothing on its SPI;
+- BACK 3 s after the last of it (a reader turning pages asks block after block:
+  no flicker between them), then DARK AFTER TWO MINUTES untouched;
+- A TOUCH LIGHTS IT and does nothing else: for two minutes, or 20 s while a reader
+  is sent something;
+- LIT WHATEVER ELSE while a code is on it, and through a timing;
+- dark, the radio is not asked for its signal, nothing is drawn; the panel is read
+  for a touch - the Presto's chip each 25 ms then, not 8 (touch_slow: an I2C
+  exchange of a quarter millisecond, so some 1 % of core 0; the ResTouch's line
+  costs nothing untouched). A Presto chip that stops answering is asked 4 times a
+  second, not 125 (each exchange would hold the loop 3 ms).
+- NO TOUCH CHIP: never dark by the time alone - nothing could light it.
+show_status ("something to be seen": a card put in, a result) lights it as the
+last reader's going does - not while a reader is sent something.
+
+BESIDE IT
+- THE BRIGHTNESS IS WRITTEN TO FLASH WHEN THE SCREEN IS NEXT DARK ANYWAY and no
+  reader is sent anything (it blinked 3 s after every /brightness/N); before a
+  /reset as ever.
+- /grab OF A DARK SCREEN is refused, and lights it as a touch does: asked again,
+  it has the picture.
+- a code of port 8000's that nobody typed is off the screen after its minute.
+- "touch: ..." is in /log at every start now: the chip is looked for at once.
+
+WHAT IT COSTS: 1.3 KB of the Presto's C heap (17.0 KB in 97, 15.7 now; the Plus 2
+W 38.8) - the facts twice (what is to be shown, what core 1 draws from). The
+picture's deepest drawing is some 420 bytes of stack, as the keyboard's.
+
+SEEN ON THE PC (the bench is not in the repository): home.c and canvas.c as they
+are, with a made-up screen, touch panel and clock -
+- THE PICTURES, both sizes: idle, three readers, a code, no card, not calibrated -
+  looked at; nothing cut that should not be, nothing outside its box;
+- THE RULES IN MADE-UP TIME, a step each ms, under the address checker: lit at the
+  start and drawn once; dark after the two minutes and nothing drawn after; a
+  touch lights it and presses nothing, the next one does, once, when let go on
+  the button - not slid off it, not beside it; only the rows that changed are
+  drawn (the clock: the head's); Details asked for once, left by a new touch
+  only; dark at once when a reader is sent something, a touch then 20 s, back 3 s
+  after, dark two minutes later; A BLOCK EVERY 2 s FOR A MINUTE: OFF ONCE, NO
+  PICTURE; a code lights it over everything and two minutes more; another had
+  the screen: dark again, or drawn again; no touch chip; a panel not calibrated;
+  the screen busy when it is to go dark; the ms count going round. Five faults
+  put in on purpose were each caught (one only after a case was added for it).
+- link.c's names with their own text: books' and readers' names, the longest of
+  everything, "SHIELD" not taken for "SHIELD 2" - which it was at first.
+Both firmwares built, -Wall -Wextra, no warnings.
+
+NOT RUN ANYWHERE: main.c's part - who has the screen when (the touch test, a
+timing, a format, the WiFi lost, an update's trial), the facts' filling - and
+link_home with real connections. NOT SEEN: a board.
+TO SEE, each panel: the home screen at the start (/grab); a book played - dark,
+lit by a touch, back when the reader is in its library again, dark after two
+minutes, a touch; the sound's speed as in 97, or better on the Presto (no panel
+fed); minus, plus, Details and back; THE RESTOUCH TOUCHED WHILE A BOOK IS SENT -
+never seen (80), and the one way to light it now.
+
+## 56. 98 on both panels; touch that is none; the log says why the screen is lit or dark (delivery 99)
+
+THE OWNER 2026-12-20 18:05, both panels with 98, their /log and a /grab of each:
+"Presto Details button switched to text, ResTouch doesn't. ResTouch screen blanks,
+Presto appears to take a lot longer. ResTouch does not De-Sleep screen, Presto
+does. /grab wakes the screen".
+
+WHAT THE LOGS HAVE
+- THE PRESTO (17:48 - 18:02): /grab at 17:56:38, refused dark at 17:57:09; a book
+  17:59:52 - 18:00:57, its sound after 5 s 0.87 MB/s (a block beside it then, 0.13),
+  15 s 1.16, 30 s 1.12; "its card: 4790 pieces read ahead by core 1 ..., 339 by
+  core 0 ...; 14.0 segments (of 16) ...; lwIP's heap 4"; nomem 0. Seven steps of
+  the brightness by touch at 18:02. 97'S SPEED, AS IT WAS.
+- THE RESTOUCH (started again 18:02:40): a book 18:03:33 - 18:04:30. ITS BLOCKS
+  0.66 - 0.90 MB/s (97: 1.20 - 1.53), the sound 0.97, 1.10, 0.94 (97: 1.28, 1.27,
+  1.24) - SLOWER; four steps of the brightness by touch 18:04:06 - 09, a /grab at
+  18:04:24 beside the sound and the copy, "lwIP's heap 39", nomem 2; "brightness:
+  kept" at 18:04:30, the second the reader left.
+- THE RESTOUCH'S PICTURE: "NVIDIA+SHIELD+An is listening" - the pairing's name as
+  it came in a form (before 92), and cut at 16.
+- The Presto's picture has no time on it and 70 %, where the log's brightness was
+  40 at 18:02: taken after another start, it seems, before the time was known.
+  Not asked.
+
+WHAT COULD NOT BE SAID FROM THEM - 98 wrote nothing when it lit or darkened the
+screen: why the ResTouch did not come back; why "Details" there showed no text;
+why the Presto was slow to go dark (touched within the 20 s before, it stays lit
+for the rest of them - likely that). READ AND READ AGAIN: home.c, both drivers'
+asks, main.c's part - by the code each of the three works, and the bench says so.
+
+ONE THING FOUND, IN touch.c, THE RESTOUCH'S: A READING COUNTED AS A TOUCH WHEN THE
+"TOUCHED" LINE SAID LOW BEFORE AND AFTER IT, WHATEVER THE FOILS ANSWERED - and
+foils that do not touch answer 0, 4095 seven times alike (z1 1, z2 4084; 49). So a
+line that says low falsely - beside the wires the LCD and the card clock, it may -
+is a touch in the corner, for as long as it says so: on the bench (the made-up
+panel answering as the owner's does) 59965 ms "touched" of 60000 with nothing
+touching. Until 98 the panel was read only in the touch test and the setup; since
+98 all the time, a book being sent or not. WHETHER THE LINE DOES SAY SO FALSELY IS
+NOT KNOWN: nothing in the logs shows it. If it does, it is: a touch that leaves
+"Details" at once; the screen lit while a book is sent; the SPI taken from the
+card 125 times a second (the blocks' 0.66 - 0.90?).
+
+NOW
+- touch.c, the ResTouch: A READING WITH NO PRESSURE IS NO TOUCH (z1 under 16; a
+  finger's least seen was 92) - which takes the foils' nonsense as they part too
+  (49: "one reading of nonsense, the last"); THE LINE MUST SAY "TOUCHED" AT THREE
+  LOOKS IN A ROW before the foils are asked the first time (16 ms later felt); a
+  line that goes on saying so with no pressure is asked about 4 times a second.
+- THE LOG SAYS EACH TIME THE SCREEN IS LIT OR MADE DARK, AND WHY (home.c):
+      screen: lit - touched at 1409, 2750 of the panel's own numbers; brightness 50
+      screen: lit - no reader has been sent anything for 3 s; brightness 50
+      screen: lit - something to be seen / asked for (/grab) / a code is on it, or a timing runs
+      screen: dark - a reader is sent something; touch: 1907 readings good, 16 not used; ...
+      screen: dark - a reader is sent something, 20 s after the touch; touch: ...
+      screen: dark - nothing touched, nothing sent for 2 min; touch: ...
+      screen: the details (touched)
+      screen: the home screen again - touched at X, Y of the panel's own numbers, N ms after the details
+      screen: NOT READY for 1 s - core 1 has not drawn the last picture; ... / ready again, N ms after
+  A panel that says "lit" and is dark, with no "NOT READY": the driver's part, or
+  the backlight.
+- A TOUCH FROM BEFORE A READER CAME DOES NOT KEEP THE SCREEN LIT: dark at once
+  (a finger on it as the reader comes: 20 s).
+- A TOUCH LEAVES "Details" ONLY WHEN IT BEGINS 0.6 s AFTER THEY WERE PUT ON.
+- THE BRIGHTNESS IS WRITTEN TO FLASH ONLY WHEN THE SCREEN RESTS (dark by the two
+  minutes; home_resting) - not while it is dark for a reader, nor in the 3 s
+  before it comes back: the one difference between the Presto's coming back and
+  the ResTouch's not was that write, the second the reader left.
+- A reader's name in full (25 characters), and one with "+" and no blank read as
+  a form's: "NVIDIA SHIELD Android TV". For the screen only; the pairing's text
+  is as it was.
+
+"lwIP's heap 4" (the Presto) and 39 with nomem 2 (the ResTouch, a /grab's copies
+beside the sound and the copy of the book): the sound waits a round then, nothing
+is lost. SIXTEEN SEGMENTS LEFT AS THEY ARE; fourteen again if it shows without a
+/grab.
+
+SEEN ON THE PC: the touch bench (49's, the panel made to answer as the owner's) -
+the calibration and the taps as before, and right now when the foils' nonsense
+lasts 30 and 60 ms (449 pixels off before); THE LINE LOW WITH NOTHING TOUCHING,
+60 s: never a touch (98: all of the time); low at single looks: the chip not
+asked once; low all the time: 254 readings, not 7500. The home screen's bench
+with the three changes, under the address checker; the names. Both firmwares
+built, -Wall -Wextra, no warnings.
+NOT RUN: main.c's part. NOT SEEN: a board.
+TO SEE, each panel's /log with 99: its "screen:" lines beside what the panel did -
+above all the ResTouch after a book is left, and "Details" there; whether a
+"touched at 0, 4095" stands anywhere; the ResTouch's blocks and sound against 97's.
+
+SEEN SINCE, BOTH PANELS WITH 99, 2026-12-20 18:55 - 18:59 (their /log and a /grab of
+each, the owner 18:59; not yet in a delivery's notes when written): "ResTouch went
+dark instantly, played, went bright (2s). Presto went dark instantly, played, went
+bright (2s)".
+
+    ResTouch  18:55:58 screen: dark - a reader is sent something; touch: 0 readings good, 0 not used; ...
+              18:56:29 screen: lit - no reader has been sent anything for 3 s; brightness 50
+    Presto    18:58:07 screen: dark - a reader is sent something; touch: 0 readings good, 0 not used; ...
+              18:58:46 screen: lit - something to be seen; brightness 70
+
+- DARK THE SECOND A READER COMES, on both (the Presto within the second of its
+  first block); BACK 3 s AFTER THE READER HAS GONE, ON THE RESTOUCH TOO. The
+  brightness was not waiting to be written this time: that 98's ResTouch stayed
+  dark because of that write is likely, not shown.
+- The pictures: the time, "Nothing is being sent", "Last sent / Harry Potter and
+  the Deathly Hallows / to NVIDIA SHIELD Android TV, 18:56" - the name whole.
+- THE PRESTO: blocks 1.15, 1.35, 0.99, 1.24 MB/s; the sound 1.10, 1.19, 1.09; heap
+  0, nomem 0. As 97.
+- THE RESTOUCH'S SOUND 0.99, 0.98 MB/s (1.02 over all) - AS 98's 0.94 - 1.10, NOT
+  97's 1.16 - 1.30. Not the card: core 1 read 3521 pieces in 17.0 s, 4.8 ms each
+  (97: 4.6); 15.6 segments of 16 on the way, heap 0. So it is the air, or core
+  0's time. What 98 added to each round of the main loop and to each quarter
+  second was read again: counts and copies, no card, no query (catalog_count is a
+  number kept). THE TOUCH'S TALLY IS IN THE "dark" LINE ONLY, written before the
+  book - what the foils were asked while it was sent is not in this log. NOT
+  EXPLAINED: the hour (16:24 against 18:03 and 18:56; spike.md 26), or the line.
+  The tally belongs in the "lit" line too.
+- NOT TRIED IN THESE: "Details" on the ResTouch; a touch on a dark panel.
+
+THE OWNER 19:11, to the ResTouch's sound of 1.0 MB/s against 97's 1.16 - 1.30:
+"ResTouch has consistently been slower than Presto". SO IT IS NOT CHASED: some 1.0
+MB/s is the ResTouch where it stands (97's two runs were the other way round -
+two runs). AND 19:12: "Presto is also a far nicer design and has capacative touch
+so I'm going with that as the main device and ResTouch as the backup".
+
+## 57. Pairing on the panel (delivery 100)
+
+THE PRESTO IS THE MAIN PANEL, THE RESTOUCH THE BACKUP (the owner, above): the
+screens are drawn for the Presto's 240 x 240; the ResTouch's are the same with
+its measures, built and looked at, no more.
+
+WHAT PORT 8000 DID FROM A PC - /readers, /pair/N, /code/NNNNNN - IS ON THE PANEL,
+and what nothing did: who is paired, and ending one. pairui.c, pairui.h; "Pair"
+on the home screen's row (minus, the figure and plus made narrower for it).
+- THE READERS HEARD, a row each, "paired" beside one that is; five on the screen,
+  "More" for the rest. None: "No reader is heard. On the reader, open "Get books
+  from BookManager". A reader that asks for a code instead gets it on this
+  screen."
+- ONE TOUCHED IS ASKED TO PAIR (link 2's 6; link_pair_ask_at - by its slot AND its
+  name: another may be in the slot since the row was drawn). "Asking ..." until it
+  answers - 15 s at most here, the link's own 10 first. It shows a code: THE
+  DIGITS, 1 to 9 in three rows, Cancel / 0 / OK under them, "<" takes one back;
+  twelve at most. OK sends it (link_pair_confirm); "Paired with ..." and the
+  pairings, or what the reader said ("...: wrong code") and the digits again.
+- THE PAIRINGS ("Paired"), a row each; one touched: "End the pairing with ...? It
+  gets no books from this panel until it is paired again." Keep / End it.
+  link_pair_end: the pairing out of the list, the card written, its sessions
+  dropped - its token is good no more, what it has open is over at its next call
+  (401 "not paired"). Not written: it stands as it was, and the screen says so.
+  THE READER IS NOT TOLD: handoff-epubunum.md 18.
+- A READER THAT PAIRS ITSELF (6a; an LG TV's): its code is in the home screen's
+  box as since 98, now with "Refuse" under it (link_pair_refuse: the code off the
+  screen; the reader's typing of it is answered "no code is offered now"). A code
+  of port 8000's has none. A code asked for while pairing is on: the home screen
+  has it.
+- WHAT IS TYPED IS NOT LOGGED, and wiped when it is sent, cancelled or left - the
+  copy the picture is drawn from too.
+- THE SCREEN'S OFF AND ON AS FOR THE HOME SCREEN (home.c calls pairui_step while
+  pairing is on and lit): dark for a reader, a touch brings pairing back as it
+  was; TWO MINUTES UNTOUCHED: dark, and pairing is over. "screen: pairing
+  (touched)" and "screen: pairing left" in the log.
+- the touch's tally is in the "lit" line too now (56's end).
+
+WHAT IT COSTS: 1.1 KB of the Presto's C heap (14.5 KB left; the Plus 2 W 37.6) -
+the page's rows and words, twice.
+
+SEEN ON THE PC (the benches are not in the repository): the pictures of every view,
+both sizes, looked at; under the address checker, through home.c with the link's
+part made up - a reader asked by its row (the right slot and name), digits typed
+with one taken back and sent as typed, a wrong code and the digits again, an
+empty code not sent, twelve digits at most, the pairings, one ended (the right
+one), Keep, a reader that cannot be asked, one that does not answer, a code too
+old to send, More with seven rows and none with three, a row that is not there;
+two minutes untouched ends it; dark for a reader and back as it was; a code
+asked for brings the home screen, Refuse there and only under a reader's code; a
+timing takes the screen. WHAT WAS TYPED IS GONE from both copies after Cancel,
+after it was sent, after the page was closed (pairui.c's own statics looked at).
+Five faults put in on purpose: each caught. Both firmwares built, -Wall -Wextra,
+no warnings.
+NOT RUN ANYWHERE: link.c's four new calls (link_readers_rows, link_pairs_rows,
+link_pair_ask_at, link_pair_end) - with a reader, a card. NOT SEEN: a board.
+TO SEE, the Presto: "Pair" - the SHIELD in the list with its link panel open; it
+touched, its code typed, "Paired with ..."; "Paired", one ended, and the reader
+then (401; pairs again?); an LG TV's code with "Refuse". /log's lines of it.
+
+## 58. Two pairings of one name (delivery 101)
+
+THE OWNER 2026-12-20 19:39, both panels with 100, "Paired readers" on each: the
+Presto "NVIDIA SHIELD Android TV" twice; the ResTouch "MONSTER", "MONSTER", "NVIDIA
+SHIELD Android TV" - "Multiple pairings?"
+SO 100's LIST IS SEEN ON BOTH PANELS: "Pair", "Paired", the rows (the logs said "2
+pairings" and "3 pairings" all day).
+THEY ARE PAIRINGS OF THEIR OWN: a pairing is kept by the READER'S ID, and the same
+id pairing again takes the old one's place (keep_pairing) - two rows of one name
+are two ids. A reader that comes with another id (another build of it on the same
+machine, one put on again, one that makes itself a new id) is a new reader to the
+panel, and the old pairing stays, good for nobody. WHICH IT IS, THE PANEL CANNOT
+SAY; the reader's side: handoff-epubunum.md 19. Eight are kept (PAIRS_MAX); the
+ninth pushes the oldest out - dead ones can push a live one out.
+NOW, so that the dead one can be told and ended: EACH PAIRING'S ROW SAYS WHEN ITS
+READER LAST ASKED FOR SOMETHING WITH IT - "18:58", or "unused" (not since the panel
+started; not kept on the card) -, and "End the pairing with ...?" says it in
+words, with the first eight digits of the reader's id. link.c: pairing_t.used_us,
+set where a signed call is found good (check_call, check_slice) and when a
+pairing is made.
+SEEN ON THE PC: the list and both questions drawn, two of one name among them; the
+benches as before. Both firmwares built, no warnings. NOT RUN: link.c's marking.
+TO SEE: with the SHIELD playing or its library open, one of the two rows has a
+time, the other "unused" - end that one; the SHIELD goes on.
+
+THE OWNER 20:02: "Where are the pairings stored?" - on the card, /picopanel-link.txt:
+"id ...", "nick ...", a "pair <id> <token> <name>" a line; nothing of them in the
+flash; 101's "last used" in memory only. AND 20:09, the Presto's digits with 100 or
+101 (so the SHIELD was asked from the panel and answered with a code: SEEN), beside
+/touch's keyboard: "Make the Backspace key look like a Backspace Key - the one on
+/touch looks a lot better", "Above Next".
+DELIVERY 102: the digits' key that takes one back has THE KEYBOARD'S OWN SIGN
+(SIGN_BACK, keys.c's; it was "<"); and the line over the digits is "Code on <the
+reader>:" - "The code NVIDIA SHIELD Android TV sh.." was cut on the Presto, the
+longest name fits now. pairui.c only. Drawn on the PC, both sizes, looked at; the
+benches; both firmwares built, no warnings. NOT SEEN: a board.
+
+## 59. "Settings": a menu, the library, "System" (delivery 103)
+
+THE OWNER 2026-12-20, 20:35 - 20:56, a line each as it came: "The screen is getting
+too cramped. Add a long button to the bottom marked "Settings". Pressing this
+button opens a submenu with more buttons to call up further submenus/screens...
+Pairings... / Brightness - / + / Details / Back ... There will be more menu items
+here as well I imagine so we'll be altering it as we go"; "Library menu item that
+contains a scrolling list[s] the books on the SD alphabetically. Using one of
+these can then open a sub-screen with book details and a back button"; "What
+endpoints do we have? Some of those will also need Setting entries"; "There
+should, at a minimum, be a System submenu with About, Factory Reset and Send Log
+(TBD) buttons"; "there should also be an Account button in the System menu (TBD)";
+"System should also have an Update button - this will do an OTA update from the
+website at some point"; "The About page should also have a 7 tap hidden "Enable
+Developer Mode" function"; "The about menu should also say if Dev mode is enabled
+(only if it is) with another 7 taps to disable it"; 20:58 "Did I mention Licenses
+should also be in System - this will allow license complicance"; 21:00 "We could
+also have Themes (table driven) as this works well in Readers".
+
+WHAT THERE IS NOW.
+- THE HOME SCREEN has one button, "Settings", all of its foot (home.c: T_SETTINGS;
+  the brightness, "Pair" and "Details" are gone from it; "Refuse" under a reader's
+  code stays).
+- "SETTINGS" (menu.c, menu.h - new): pages of rows, five to a page, "Back" at the
+  foot. Its rows: "Library...", "Pairings..." (pairui.c, as it was), "Brightness"
+  (minus, the figure, plus - set where it stands), "Details" (the spike's own
+  screen; a touch there leads to the home screen, as before), "System...".
+  "SYSTEM": "About", "Licenses" (to come), "Factory Reset", "Account" (to come),
+  "Update" (to come), and behind "More" - a page of more than five things has it
+  beside "Back" - "Send Log" (to come). What is to come is drawn faint with "to
+  come" and cannot be touched. A NEW THING IS A LINE IN menu.c's `items`.
+- "ABOUT": the version, the panel's name, the board, its address, its books, how
+  long it has been up (main.c's home_fill writes them: menu_facts). DEVELOPER MODE:
+  its first line touched seven times, each within 2 s of the last and nothing
+  else touched between; nothing shows until it is on, then "Developer mode is on"
+  stands there; seven more turn it off. Off at each start (kept nowhere). NOTHING
+  IS BEHIND IT YET: menu_developer() is what will ask. The log says on and off.
+- "FACTORY RESET": what goes and what stays, "Cancel" and a red "Reset"; or "Not
+  now." and why (no card, the card busy), with "Back" alone. "Reset" does what
+  /factory-reset/NNNN does (factory_due) - WITH NO CODE: who touches the panel
+  sees it, which is all the code proves. The reset's own five seconds on the
+  screen come after, as they did.
+- "LIBRARY" (library.c, library.h - new): the catalogue's books by name - the
+  file's without ".epub" and the like, '_' a blank, any case -, five rows, "1-5
+  of 37" at the title's right. It scrolls UNDER THE FINGER a row at a time (a
+  finger that came down on a book and moved a row's height), and by two arrows,
+  four rows at a time. A book touched and let go, not dragged, opens its page:
+  the name whole, "Book (EPUB)" or "Audiobook (M4B)", its size, when the file was
+  changed, its folder; "Back" leads to the list where it stood. NO TITLE OR
+  AUTHOR: the catalogue keeps a path, a size and a date, and nothing on the panel
+  opens a book.
+- catalog.c: catalog_sorted - up to n books after or before a path, in that order.
+  Two SQL questions (NAME_OF: the shown name worked out with substr, rtrim and
+  replace), a statement made and dropped each time; EVERY BOOK IS LOOKED AT FOR
+  EACH ROW SCROLLED (no index of names) and the main loop waits for it. A failure
+  is logged and is not taken for a failed catalogue.
+- canvas.c: screen_label_cut, screen_label_words (pairui.c's own, older, stay).
+- "Back" from pairing and from the library leads to "Settings", not the home
+  screen. A code to be read, a timing, two minutes untouched: the home screen (or
+  the details), as before. Dark while a reader is sent something; back after, at
+  the page that was on.
+- Log: "screen: settings (touched)", "screen: settings left", "screen: library
+  (touched)", "screen: library left", "factory reset: asked for at the panel",
+  "settings: developer mode on/off", "library: N of M books came" (the catalogue
+  changed under a scroll), "books: the catalogue could not be asked for its books
+  by name (SQLite N)".
+
+MEMORY. The C heap left: Presto 12.2 KB (14.5 with 102), Plus 2 W 35.3 (37.6). The
+library's five books (1.8 KB) are in PSRAM, beside SQLite's.
+
+SEEN ON THE PC, NOT ON A BOARD.
+- Every screen drawn by the firmware's own canvas code, both sizes, and looked at.
+- The bench (home.c, pairui.c, menu.c, library.c, canvas.c; a made-up screen,
+  touch, clock, link and catalogue): all that 102's checked, by the new way in;
+  the menu's pages, what is to come, the reset asked, refused, cancelled, slid
+  off; the library's arrows and every place of a drag down the list and back,
+  a long drag, a small move, a book and back, fewer books than rows, none, no
+  card, a catalogue that fails (asked twice a second at most), other books while
+  it is on; dark for a reader and back; two minutes; both sizes. Fourteen faults
+  put in, one at a time: ten caught at once, two after a check was added; two do
+  nothing wrong (the screen driver draws whole when the picture's function
+  changes; a drag always leaves the row it began on).
+- "More": the sixth thing, round to the first five, Back from either, a page of
+  five without it.
+- Developer mode, menu.c alone, fourteen cases: seven, six, another line, too
+  slowly, a touch elsewhere between, Back between, other pages, slid off, the
+  seventh 1.9 s after, fourteen, twenty-one.
+- THE TWO SQL QUESTIONS, cut out of catalog.c, asked of the PC's SQLite (3.53.1;
+  the firmware's is 3.55.0) against an independent sort: 301 catalogues, 2876
+  books, from each end and from every book, both ways, and the library's own
+  walk down and up.
+- Both firmwares built, no warnings.
+NOT RUN ANYWHERE: main.c's part (the facts, the reset's start); catalog_sorted on
+a board - how long a row's question takes there, and whether the Plus 2 W's SQLite
+has the memory for it (the Presto's has 4 MB), is not known.
+
+THE ENDPOINTS (port 8000, main.c), for which of them want a place in "Settings":
+/ (the status), /log, /grab, /reset, /setup (the WiFi's setup at the next start),
+/nick and /nick/NAME, /brightness and /brightness/N, /readers, /pair/N,
+/code/NNNNNN, /touch (/touch/aim, /touch/still, /touch/stop), /format and
+/format/NNNN, /factory-reset and /factory-reset/NNNN, /update (PUT /update/WORD),
+and the timings: /N, /N/word (card, ...), /up, /down, /fill, /resend, /word.
+IN "SETTINGS" NOW: the brightness, pairing (/readers, /pair, /code), the factory
+reset. TO COME THERE BY NAME: /update ("Update"), /log ("Send Log"). OFFERED, NOT
+DECIDED: the WiFi (/setup - wifiui.c is there), the name (/nick - keys.c is
+there), the touch's calibration (/touch/aim), /format, a restart (/reset); the
+timings and /grab behind developer mode.
+
+NOT IN 103, ASKED FOR AT ITS END. LICENSES (20:58): the row is there, "to come".
+licenses/ has had the texts and index.txt since delivery 67 - 104 KB, newlib's 78
+of them - "for the panel to show one day"; its README says the screen is to be
+made from index.txt, not from a list in code. THE NEXT DELIVERY: the list from
+index.txt at build time, each license's own words on the panel to scroll through.
+THEMES (21:00, "could"): the colours are #defines at the head of each screen's
+file (home.c, menu.c, library.c, pairui.c, wifiui.c, keys.c - the same values
+written six times); table driven means one table of them, a row a theme, and the
+screens asking it. Not begun.
+AND 21:01: "Most of this can live in static, long-term, data along with fonts etc"
+- the licenses' texts and the themes' table as const data in the flash, as
+font_roboto.h's pictures are; nothing of them in RAM or on the card.

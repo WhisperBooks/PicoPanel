@@ -112,7 +112,42 @@ its networks, time zone, id, name, nick and pairings erased, the books kept,
 the setup first after. Five seconds are counted down before anything is
 erased. The setup's page has it too.
 `/brightness` (since delivery 87, notes/spike.md 46) says how bright the screen is,
-`/brightness/N` sets it, 1 to 100, kept in the panel (the Presto's since 88, 47).
+`/brightness/N` sets it, 1 to 100, kept in the panel (the Presto's since 88, 47) -
+written to its flash when the screen next rests dark, no reader about (since 98, 99).
+
+**The home screen** (since delivery 98, notes/spike.md 55) is what a panel shows
+once it is on the WiFi: its name and the time, its books, its address and
+signal, how many readers are paired, who is sent what - or what was sent last -,
+and a code when one is to be read; one button, "Settings". THE
+SCREEN IS DARK WHILE A READER IS SENT ANYTHING - a book, a page, a sound - and
+comes back 3 seconds after; it goes dark after two minutes untouched too. A
+touch lights it (and does nothing else): for two minutes, or for 20 seconds
+while a reader is sent something. A code keeps it lit, and a `/N/...` timing
+puts its own screen on in the mode asked. `/grab` of a dark screen is refused
+and lights it: ask again. `/log` says each time the screen is lit or made dark,
+and why - its lines begin "screen:" (since delivery 99, notes/spike.md 56).
+
+**"Settings"** (since delivery 103, notes/spike.md 59) is the panel's menu:
+"Library..." lists the card's books by name - drag the list or use its arrows,
+touch a book for its page (what it is, its size, its date, its folder);
+"Pairings..." is pairing, below; minus and plus set the brightness; "Details" is
+the timings' own screen, lines and graph, and a touch there goes back to the home
+screen; "System..." has "About" (version, name, address, books, time up),
+"Factory Reset" (it says what goes, and asks: "Cancel" or "Reset" - no code, the
+panel is in your hand) and four things drawn as to come: "Licenses", "Account",
+"Update", "Send Log" ("More" shows the rows a page has beyond five). Developer mode: touch About's first line seven times quickly; a line
+there says it is on; seven more turn it off. Nothing depends on it yet. "Back"
+at each foot.
+
+**Pairing on the panel** (since delivery 100, notes/spike.md 57): "Pairings..." in
+"Settings" lists the readers the panel hears (a reader's link panel open); touch
+one, and type the code IT shows on the panel's digits. "Paired" lists who is
+paired, each with the time its reader last asked for something ("unused": not
+since the panel started - since delivery 101, to tell two of one name apart);
+touch one and "End it" - that reader gets no books until it is paired again. A reader that asks for a code itself (an LG TV's) has it on the home
+screen as before, now with "Refuse". From a PC, `/readers`, `/pair/N` and
+`/code/NNNNNN` work as they did. THE PRESTO IS THE MAIN PANEL, the ResTouch the
+backup (the owner 2026-12-20): the screens are drawn for the Presto first.
 `/touch` (since delivery 80, notes/spike.md 42) tries the touch panel out - the
 ResTouch's is calibrated first - with the panel's own keyboard, a phone's
 (since 81, 43); `/touch/stop` ends it.

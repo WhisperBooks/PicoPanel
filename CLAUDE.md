@@ -5,11 +5,11 @@ up to date with every change. The rules follow fpcBookManager's and
 epubunum's CLAUDE.md (same owner, same conventions); where this file is
 silent, those apply.
 
-## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 - 95 added 2026-12-20, 95 at 15:20)
+## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 - 103 added 2026-12-20, 103 at 21:05)
 
 For a session starting cold: this first, then Rules and Deliveries below, then
 the parts of notes/spike.md it names. It replaces what an older note says where
-they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 - 95.
+they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 - 103.
 
 WHERE IT STANDS
 - BOTH PANELS TAKE UPDATES OVER THE WIFI (the owner 23:21: "OK, both update"; 23:25:
@@ -69,6 +69,86 @@ WHERE IT STANDS
   panel's /slice for the sound, not (a); the sound asked early: nothing against;
   `&nick=`: not needed. HIS TO CHOOSE STILL. EPUBUNUM'S REPOSITORY IS PUBLIC AND
   CAN BE READ FROM A SESSION: github.com/WhisperBooks/Epubunum.
+- 96 (he 15:32, no log of 94 yet: "continue"): A SOUND'S CARD IS READ BY CORE 1, as
+  the stream's - core 0 asks for the next piece and only sends (spike.md 53). Two
+  cores on card.c's pieces: tried on the PC with threads under the race checker,
+  NOT ON A PANEL. 94's core 0 reading ahead is gone with it; 94's line in /log
+  stays and says "by core 1" and "by core 0 at the asking".
+  SEEN 16:02, THE PRESTO: A SOUND AT 0.80 - 0.88 MB/s (0.63 - 0.67 before); the
+  screen and the graph as they were; nomem 0. Its line: core 0 still read three
+  pieces of five; 13.5 of 14 segments on the way; nothing else short.
+- 97: CORE 1 ASKED FOR THE NEXT PIECE AS THE BYTES ARE GIVEN OUT, not once a round;
+  sixteen segments of a sound on the way (14) - spike.md 54.
+  SEEN ON BOTH, 16:17 - 16:27: A SOUND AT A BOOK'S SPEED - the Presto 1.12 - 1.13
+  MB/s, the ResTouch 1.16 - 1.30; core 1 reads nineteen pieces of twenty; nomem 0;
+  "Stable screen". THE STREAMING'S SPEED IS DONE: what is left of the wait for a
+  sound is its index, 6 - 16 MB every play - the reader's to keep (handoff 16, 17).
+- THE OWNER 16:09, FOR THE SCREENS: "when listening it's fine to turn off the
+  screen. Should only really need to watch for touch. Most of the time nobody will
+  look at the screen anyway." 16:30, to "plain facts, dark while a sound plays?":
+  "Yes, we'll see how it looks. The screen can blank when CPU needed. When reader
+  stops requesting bring it back for now - although we'll also time-out to no
+  screen as well. The only thing that really needs watching is touch (which will
+  put screen back on)".
+- 98: THE HOME SCREEN (home.c; spike.md 55) - name, time, books, WiFi, readers
+  paired, who is sent what or what was sent last, a code large; minus and plus
+  for the brightness; "Details" is the spike's own screen (a timing puts it on by
+  itself). THE SCREEN DARK WHILE A READER IS SENT ANYTHING, back 3 s after, dark
+  after two minutes untouched; a touch lights it and does nothing else. Its rules
+  run on the PC in made-up time, its pictures looked at; main.c's part RUN
+  NOWHERE; NOT SEEN ON A PANEL.
+- 98 ON BOTH, 18:05 (spike.md 56): the home screen is there, the brightness's
+  buttons work, the screen goes dark for a reader and a touch lights it. HIS FOUR
+  LINES: "Presto Details button switched to text, ResTouch doesn't. ResTouch
+  screen blanks, Presto appears to take a lot longer. ResTouch does not De-Sleep
+  screen, Presto does. /grab wakes the screen". The Presto's sound as 97's; THE
+  RESTOUCH'S BLOCKS AND SOUND SLOWER (0.66 - 0.90, 0.94 - 1.10 MB/s).
+  THE THREE FAULTS COULD NOT BE EXPLAINED FROM THE LOGS OR THE CODE - 98 logged
+  nothing of the screen.
+- 99: THE LOG SAYS WHY THE SCREEN IS LIT OR DARK ("screen: ..."); THE RESTOUCH'S
+  TOUCH TAKES NO READING WITHOUT PRESSURE FOR A TOUCH (it did, whenever its line
+  said "touched" - falsely too) and asks the foils only after three looks; dark at
+  once when a reader comes; "Details" not left in its first 0.6 s; the brightness
+  written when the screen rests; readers' names whole. NOT SEEN ON A PANEL.
+  SEEN ON BOTH, 18:59: "went dark instantly, played, went bright (2s)"; the names
+  whole; the Presto's speed as 97's. The ResTouch's sound 1.0 MB/s - HE, 19:11:
+  "ResTouch has consistently been slower than Presto" - NOT CHASED.
+- THE PRESTO IS THE MAIN PANEL, THE RESTOUCH THE BACKUP (he, 19:12: "Presto is also
+  a far nicer design and has capacative touch so I'm going with that as the main
+  device and ResTouch as the backup"). SCREENS ARE DRAWN FOR THE PRESTO'S 240 x 240
+  FIRST; the ResTouch is built, and looked at on the PC, with every delivery.
+- 100: PAIRING ON THE PANEL (pairui.c; spike.md 57) - "Pair" on the home screen:
+  the readers heard, one touched, the code IT shows typed on digits; "Paired": who
+  is, and ending one; "Refuse" under a reader's own code (6a). Its flows run on
+  the PC with the link's part made up; LINK.C'S FOUR NEW CALLS RUN NOWHERE; NOT
+  SEEN ON A PANEL.
+- 100 SEEN ON BOTH, 19:39, as far as "Paired readers": the Presto lists the SHIELD
+  twice, the ResTouch MONSTER twice - "Multiple pairings?" TWO IDS OF ONE NAME:
+  a pairing is kept by the reader's id (spike.md 58; the reader's side asked in
+  handoff-epubunum.md 19).
+- 101: each pairing's row says when it was last used ("18:58", "unused"), the
+  question before ending one the beginning of its id. NOT SEEN ON A PANEL.
+- 20:09: THE DIGITS SEEN ON THE PRESTO (the SHIELD asked from the panel, its code
+  to be typed). "Make the Backspace key look like a Backspace Key - the one on
+  /touch looks a lot better": 102 - the keyboard's own sign on it.
+  HE LOOKS AT HOW IT LOOKS: what the keyboard (keys.c) has is the measure.
+- 20:35 - 20:56: "The screen is getting too cramped" - 103: THE HOME SCREEN HAS ONE
+  BUTTON, "Settings"; in it "Library..." (the card's books by name, scrolling; a
+  book's page), "Pairings...", the brightness, "Details", "System..." ("About",
+  "Factory Reset"; "Licenses", "Account", "Update", "Send Log" shown as to come;
+  "More" where a page has over five). Developer
+  mode: seven touches on About's first line, seven more off - nothing behind it
+  yet. "There will be more menu items ... we'll be altering it as we go": a row
+  is a line in menu.c's `items` (spike.md 59, with the endpoints listed for which
+  of them want a row). NOT SEEN ON A PANEL.
+- 20:58 "Did I mention Licenses should also be in System - this will allow license
+  complicance": THE NEXT DELIVERY (104) - licenses/ (since 67) shown on the panel,
+  the list made from index.txt at build time. 21:00 "We could also have Themes
+  (table driven) as this works well in Readers": after it; the colours are
+  #defines in six files now (spike.md 59's end).
+- HE 16:33: "What if multiple readers are playing different books?" - three sounds
+  at most, two that start together share (core 1 reads ahead for one), the copies
+  of whole books one after another: BY THE CODE, NEVER RUN (spike.md 54's end).
 - A panel today: an SD card of books (.epub, .m4b, .m4a, .mp3) served to
   epubunum's readers over WiFi, streamed and copied; its WiFi set from a phone,
   or on its own screen; /factory-reset. Still the spike's program
@@ -88,18 +168,25 @@ WHERE IT STANDS
 | The ResTouch calibrated, its keys 52 of 52; the update's trial in a log | 90 | 49 |
 | A reader pairs itself (6a) from the SHIELD; a sound's index at 0.63, not near 1 | 90 | 50 |
 | A sound alone, nothing beside it: 0.63 - 0.67 MB/s; it stops with the library | 93 | 51, 52 |
+| A sound's card read by core 1: 0.80 - 0.88 MB/s; screen, graph, nomem as before | 96 | 53 |
+| A sound at a book's speed, both: the Presto 1.12, the ResTouch 1.16 - 1.30 MB/s | 97 | 54 |
+| The home screen on both; minus and plus; dark for a reader, a touch lights it | 98 | 56 |
+| Dark the second a reader comes, back 3 s after it has gone, on both; names whole | 99 | 56 |
 
 | MADE, ON BOTH PANELS, NOTHING HEARD OF IT YET | Build | spike.md |
 |---|---|---|
-| A sound alone above 0.67 MB/s? AND THE LINE "its card: ..." after its "over" | 94 | 52 |
+| Pairing on the panel: a reader asked, its code typed; one ended; "Refuse" | 100 | 57 |
+| A pairing's row with its last use; the dead one of two ended | 101 | 58 |
+| "Details" on the ResTouch; a touch on a dark panel | 99 | 56 |
+| Two readers playing two books, begun together | 97 | 54 |
 | An Android phone told "Sign in to network", not given the second code | 78 | 41 |
 | The ResTouch touched while a book is sent; a pen on the Presto | 80 | 42 |
 | The WiFi chosen and typed on the panel: /setup, the code touched | 82 | 44 |
 | /brightness/1 a dim picture on both; 30 alike on both; a flicker, a hum (Presto) | 89 | 48 |
 | Windows still knowing a panel on its USB after many restarts | 87 | 46 |
 
-TOUCH AND THE KEYBOARD ARE SEEN ON BOTH PANELS (49): the home screen and the pairing
-can be built on them. Not seen: the WiFi's own screens (82, /setup), the ResTouch
+TOUCH AND THE KEYBOARD ARE SEEN ON BOTH PANELS (49): the home screen (98) is, and the
+pairing can be, built on them. Not seen: the WiFi's own screens (82, /setup), the ResTouch
 touched while a book is sent, a pen on the Presto.
 
 THE UPDATE, IN SHORT (update.c, update.h; spike.md 45)
@@ -124,27 +211,35 @@ THE UPDATE, IN SHORT (update.c, update.h; spike.md 45)
 - HE ASKED (22:27) whether it wears the device: the flash is good for some 100,000
   erasures a block by its kind's data sheets, an update is one - told so.
 
-NEXT. THE OWNER 2026-12-20 14:22: "PicoPanel is StreamingFirst - it should at least
-stream fairly well" - SO THE SOUND COMES BEFORE THE SCREENS:
-1. THE SOUND ALONE AT A BOOK'S SPEED (spike.md 50 - 52): 0.67 MB/s against 1.4.
-   93 (whole pieces) gave nothing; 94 reads ahead on core 0 and MEASURES. ASK FOR
-   94's "its card:" LINE. If the card's seconds are a third and more of the
-   sound's, and the sound is still near 0.67: A SOUND'S CARD READ BY CORE 1, as
-   the stream's is - two cores on card.c's pieces, to be tried on the PC with
-   threads and the race checker before it goes to a panel. If the line shows
-   something else short (segments on the way well under 14, the heap, the
-   window): that first.
-   The reader's part of a slow start (58 and 39 s before it asks for the sound) is
-   its session's: handoff-epubunum.md 16.
-THEN, as put to him 2026-12-19 18:22 ("continue"; the numbers are thirteen up since)
-1. 96, A HOME SCREEN: its name, books, WiFi, what is being sent; a menu. Put to
-   him, not answered: covers on it, or plain facts only?
-2. 97, PAIRING ON THE PANEL (his 18:22: "picopanel has a UI to do yet and that
-   will have pairing"), both ways round: a reader's 6a code shown large, with
-   Refuse; and the readers heard, one touched, the code IT shows typed on digits.
-   What /readers, /pair/N and /code/NNNNNN do from a PC now. Who is paired, and
-   ending one - the panel cannot do that yet.
-3. Later, settings: the brightness (87 - 89 have the working part), nick, time zone, /format, /factory-reset, the licenses.
+NEXT. THE SOUND IS AT A BOOK'S SPEED (97, seen on both), THE HOME SCREEN AND THE
+SCREEN'S OFF AND ON ARE SEEN (98, 99). THE PRESTO IS THE MAIN PANEL.
+00. 103 ON THE PRESTO: "Settings" and each row; the library with his books - how
+   long a row takes to scroll (each asks SQLite, which looks at every book), the
+   names as they sort; "Factory Reset" as far as "Cancel"; About's seven touches.
+   HE IS TO SAY: what "Account", "Update" (new firmware from the website) and
+   "Send Log" do; what developer mode hides or shows; which endpoints get a row
+   (spike.md 59's end). The C heap is 12.2 KB on the Presto (14.5 before).
+   THEN 104 THE LICENSES, 105 THEMES.
+0. 101: of the SHIELD's two rows one has a time, one "unused" - that one ended, the
+   SHIELD goes on. Why a reader has two ids: its session's (handoff 19).
+1. 100 ON THE PRESTO - ITS /log AND WHAT HE SAW: "Settings", "Pairings..." (it was
+   "Pair" on the home screen until 103), the SHIELD in the list
+   (its link panel open: "Get books from BookManager"), touched, its code typed,
+   "Paired with ..."; "Paired", one ended - and what the reader does then (401
+   "not paired": handoff-epubunum.md 18); an LG TV's code with "Refuse". link.c's
+   four new calls have run nowhere: the first log is their test. "We'll see how
+   it looks" (16:30) - nothing said of the looks yet, the home screen's or
+   these.
+2. STILL NOT TRIED: "Details" on the ResTouch, a touch on a dark panel (99 - its
+   "screen:" lines say what happened); the backup now.
+3. TWO READERS, TWO BOOKS, BEGUN TOGETHER (his 16:33): never run. Both logs'
+   "after ..." lines; if the shared start is too slow, core 1's reading ahead is
+   for one sound only (sound_ahead) - that is where to look.
+4. THEN, settings on the panel: the nick, the time zone, /format, /factory-reset,
+   the licenses; the brightness is on the home screen. The home screen's row is
+   full on the Presto (minus, plus, Pair, Details): a fifth thing wants a
+   "Menu" in place of one. Covers were never answered - "plain facts" it is.
+The three times are home.h's #defines (two minutes, 20 s, 3 s).
 
 TWO BOARDS: THE PRESTO AND THE PLUS 2 W. The owner 22:02: "OK, scrap pico2w" -
 told that it has no PSRAM, so that SQLite's 65 KB are in its 520 KB of SRAM with all
@@ -152,8 +247,10 @@ else, and 6.2 KB of C heap were left in 82. It is not built, not tested and not
 reckoned with any more. Its code is still there, unbuilt (SQL_PSRAM 0, CARD_SLOTS
 3, CONNS_MAX 4, the small found bitmap): out when a file is worked on anyway, not
 for its own sake. Notes older than this that weigh its memory no longer bind.
-THE C HEAP THAT IS LEFT (__HeapLimit less end, from the .elf), 85: the Presto 17.4
-KB, the Plus 2 W 40.6; the setup's hotspot takes 4.1 (portal_t), each sound or
+THE C HEAP THAT IS LEFT (__HeapLimit less end, from the .elf), 100: the Presto 14.5
+KB, the Plus 2 W 37.6 (85: 17.4 and 40.6; 97: the Presto 17.0 - the home screen's
+facts, kept twice, are 1.3, the pairing page's 1.1; A NEW SCREEN'S `now` AND
+`shown` ARE WHAT COSTS - the Presto is the main panel and the one with less); the setup's hotspot takes 4.1 (portal_t), each sound or
 block beside the stream 0.6. The Presto is the one to watch now; what is large and
 not for DMA can go to its PSRAM.
 THE PSRAM, 8 MB on both: SQLite 4 (set aside; what it really uses was never
@@ -167,9 +264,20 @@ TOUCH AND SCREENS, HOW THEY ARE MADE
   `now`, a copy `shown` that CORE 1 DRAWS FROM, changed only while screen_ready();
   screen_paint(paint, y0, y1) for the rows that changed; a button counts when let
   go on it; the touch that opened a screen does nothing on it (armed).
+- home.c (98) IS THE HOME SCREEN AND WHAT TURNS THE SCREEN OFF AND ON: the main loop
+  calls home_step each time round (not during the touch test), fills its facts 4
+  times a second (home_fill) and does what it asks. show_status and post_status
+  DRAW ONLY WHILE "Details" IS ON AND LIT (home_details); show_status lights the
+  screen (home_wake). WHAT TAKES THE SCREEN ITSELF (screen_show, a splash) ENDS
+  WITH show_status OR home_redraw, or the home screen does not come back. WHAT
+  STOPS THE MAIN LOOP FOR LONG says so on the spike's screen first
+  (home_to_details: a timing, the format) - the home screen is drawn by the loop.
+- pairui.c (100) IS A PAGE UNDER home.c: home_step calls pairui_step while it is on
+  and lit, and still turns the screen off and on. A NEW PAGE GOES THE SAME WAY -
+  open, redraw, step (false: left), close (what was typed wiped).
 - canvas.c draws: screen_round, screen_label and Roboto at 12, 16, 24, 36
   (tools/make_font.py). The Presto's picture is 240 x 240, the ResTouch's 480 x
-  320: every measure twice, `big`.
+  320: every measure twice, `big` - but only a third higher: home.c's layout().
 - WHAT IS TYPED IS NEVER LOGGED, and wiped at the end. Only /touch logs keys, of
   lines it gives itself.
 
@@ -2440,4 +2548,159 @@ panel for it.
   early; `&nick=`.
 - NEXT: 94's "its card:" line from a panel.
 
-Last number used: 95
+Delivery 96 (on top of 95): A SOUND'S CARD READ BY CORE 1. Files:
+spike/speedtest_c/ card.c, card.h, link.c; notes/spike.md (53 new),
+notes/handover.md, CLAUDE.md (the handover too), version.h (96). No CMakeLists.txt.
+- WHY: the owner 2026-12-20 15:32 "continue", no log of 94 come; 52's next step.
+- NOW: card_part_ahead asks core 1 for a sound's next piece (one request, four
+  states, a lock of its own); card_core1_step reads it before the stream's slot;
+  core 0 waits for a piece being read, takes back one not begun, and never
+  closes a part or takes chunk[] under core 1. "its card:" says who read what.
+- SEEN HERE: the part functions and core 1's step as two threads over the real
+  FatFs, under the race checker and the address checker - every byte right, no
+  race, nothing read after a player stops or its part is closed; a fault put in
+  is found. Both firmwares built, no warnings.
+- NOT RUN: link.c with it; two real cores. NOT SEEN: a board - what it gives a
+  sound is not measured.
+- NEXT: its /log; then 97, a home screen; 98, pairing.
+- SEEN SINCE, the Presto 16:02 - 16:05: a sound at 0.80 - 0.88 MB/s (0.63 - 0.67);
+  "its card: 1561 pieces read ahead by core 1 in 6.8 s, 2370 by core 0 at the
+  asking in 9.1 s; on the way at a time 13.5 segments (of 14) ..."; nomem 0; the
+  screen and the graph as before.
+
+Delivery 97 (on top of 96): CORE 1 ASKED AS THE BYTES GO; SIXTEEN SEGMENTS. Files:
+spike/speedtest_c/ card.c, card.h, link.c; notes/spike.md (53's end, 54 new),
+notes/handoff-epubunum.md (16's end), notes/handover.md, CLAUDE.md (the handover
+too), version.h (97). No CMakeLists.txt.
+- WHY: 96's line - core 0 still read three pieces of five, and nothing but the
+  segments on the way was at its limit.
+- NOW: card_part_read asks core 1 for the next piece each time it gives some of
+  the wanted sound out (three pieces ahead); SLICE_IN_FLIGHT 16 segments.
+- SEEN HERE: the two threads over the real FatFs under the race and address
+  checkers, every byte right, no card command left to core 0; both firmwares
+  built, no warnings. NOT RUN: link.c and lwIP with it. NOT SEEN: a board.
+- THE OWNER'S WORD FOR THE SCREENS (16:09): dark while it is listened to, a touch
+  lights it - with the home screen.
+- NEXT: its /log; then 98, a home screen; 99, pairing.
+- SEEN SINCE, both panels 16:17 - 16:27: the Presto 1.12 - 1.13 MB/s, the ResTouch
+  1.16 - 1.30; "its card: 4576 pieces read ahead by core 1 in 20.4 s, 339 by core
+  0 at the asking in 0.5 s; on the way at a time 13.6 segments (of 16) ...";
+  nomem 0; "Stable screen".
+
+Delivery 98 (on top of 97): THE HOME SCREEN; THE SCREEN OFF AND ON. Files:
+spike/speedtest_c/ home.c, home.h (new), main.c, link.c, link.h, touch.c, touch.h,
+CMakeLists.txt (home.c added - CONFIGURE AGAIN); README.md, notes/spike.md (54's
+end, 55 new), notes/handoff-epubunum.md (17's end), notes/handover.md, CLAUDE.md
+(the handover too), version.h (98). The zip has 96's and 97's card.c and card.h
+too, unchanged: GitHub's head was 95 (cb7429a) when it was made - it goes onto
+95, 96 or 97.
+- WHY: the owner 16:30 - plain facts, "we'll see how it looks"; the screen dark
+  when the CPU is needed, back when the reader stops asking, a time-out to dark,
+  a touch lights it.
+- NOW: home.c - the facts, the brightness's two buttons, "Details" (the spike's
+  screen); dark while link_serving, back 3 s after, dark after two minutes, a
+  touch lights it; a code or a timing keeps it lit. link_home and link_serving;
+  a /book's caller kept; touch_slow. The brightness written when it is dark;
+  /grab of a dark screen refused, and lit; a code nobody typed off after its
+  minute; the format said on the spike's screen.
+- SEEN HERE: the pictures of both sizes, looked at; the rules in made-up time
+  under the address checker, five faults put in caught; link.c's names; both
+  firmwares built, no warnings. NOT RUN: main.c's part, link_home with real
+  connections. NOT SEEN: a board.
+- COSTS 1.3 KB of the Presto's C heap (15.7 left).
+- NEXT: each panel's /log and /grab with 98; then 99, pairing on the panel.
+- SEEN SINCE, both 18:05: the home screen, its buttons, dark for a reader, lit by a
+  touch; NOT: "Details" on the ResTouch, the ResTouch back after the reader, the
+  Presto dark at once; the ResTouch slower (spike.md 56).
+
+Delivery 99 (on top of 98): TOUCH THAT IS NONE; THE LOG SAYS WHY THE SCREEN IS LIT OR
+DARK. Files: spike/speedtest_c/ touch.c, home.c, home.h, main.c, link.c, link.h;
+README.md, notes/spike.md (56 new), notes/handover.md, CLAUDE.md (the handover too),
+version.h (99). No CMakeLists.txt. The zip has 96's - 98's other files too,
+unchanged (card.c, card.h, touch.h, CMakeLists.txt, handoff-epubunum.md): GitHub's
+head was 95 when it was made - it goes onto 95 to 98.
+- WHY: the owner's four lines on 98 (18:05); three faults that neither the logs
+  nor the code explain; one thing found - the ResTouch's touch took any reading
+  for a touch while its line said "touched".
+- NOW: a reading with no pressure is no touch, the line asked three times first;
+  "screen:" lines in the log at every lighting and darkening; dark at once when
+  a reader comes; "Details" kept its first 0.6 s; the brightness written when
+  the screen rests; readers' names whole, a form's "+" as blanks.
+- SEEN HERE: the touch bench with the panel answering as the owner's - a line
+  falsely low is never a touch (98: always), the taps right though the foils'
+  nonsense lasts 60 ms; the home screen's bench; both firmwares built, no
+  warnings. NOT RUN: main.c's part. NOT SEEN: a board.
+- NEXT: both /logs with 99 - the "screen:" lines; then 100, pairing on the panel.
+- SEEN SINCE, both 18:59: dark at once, back 3 s after the reader, the names whole;
+  the ResTouch's sound 1.0 MB/s, "consistently ... slower than Presto" (the owner).
+
+Delivery 100 (on top of 99): PAIRING ON THE PANEL. Files: spike/speedtest_c/
+pairui.c, pairui.h (new), home.c, home.h, main.c, link.c, link.h, CMakeLists.txt
+(pairui.c added); README.md, notes/spike.md (56's end, 57 new),
+notes/handoff-epubunum.md (18 new), notes/handover.md, CLAUDE.md (the handover
+too), version.h (100). The zip has 96's - 99's other files too, unchanged:
+GitHub's head was 95 when it was made - it goes onto 95 to 99.
+- WHY: the plan since 2026-12-19 18:22 ("picopanel has a UI to do yet and that
+  will have pairing"); the owner 19:12 - the Presto is the main panel.
+- NOW: "Pair" on the home screen - the readers heard, one asked, its code typed
+  on digits; the pairings, one ended (link_pair_end: new - nothing could end
+  one); "Refuse" under a reader's own code; what is typed wiped. link.c:
+  link_readers_rows, link_pairs_rows, link_pair_ask_at, link_pair_end,
+  link_pair_refuse. The touch's tally in the "lit" line.
+- SEEN HERE: every view's picture, both sizes; the flows through home.c under the
+  address checker, the link's part made up; what is typed gone from both copies;
+  five faults put in caught; both firmwares built, no warnings. NOT RUN: link.c's
+  new calls. NOT SEEN: a board.
+- COSTS 1.1 KB of the Presto's C heap (14.5 left).
+- NEXT: the Presto's /log and what he saw of pairing; then settings on the panel.
+- SEEN SINCE, both 19:39: "Paired readers" with its rows - the SHIELD twice on the
+  Presto, MONSTER twice on the ResTouch ("Multiple pairings?").
+
+Delivery 101 (on top of 100): TWO PAIRINGS OF ONE NAME TOLD APART. Files:
+spike/speedtest_c/ link.c, link.h, pairui.c; README.md, notes/spike.md (58 new),
+notes/handoff-epubunum.md (19 new), notes/handover.md, CLAUDE.md (the handover
+too), version.h (101). No CMakeLists.txt. The zip has 96's - 100's other files
+too, unchanged: it goes onto 95 to 100.
+- WHY: the owner's two pictures - one reader twice in a panel's pairings.
+- NOW: a pairing's last good call kept (in memory) and shown in its row; the
+  question before ending one says it, and the id's first eight digits.
+- SEEN HERE: the screens drawn; the benches; both firmwares built, no warnings.
+  NOT RUN: link.c's marking. NOT SEEN: a board.
+- NEXT: the dead pairings ended on both; the reader's answer to handoff 19.
+
+Delivery 102 (on top of 101): THE DIGITS' BACKSPACE AS THE KEYBOARD'S. Files:
+spike/speedtest_c/pairui.c; notes/spike.md (58's end), notes/handover.md,
+CLAUDE.md (the handover too), version.h (102). The zip has 96's - 101's other
+files too, unchanged: it goes onto 95 to 101.
+- WHY: the owner 20:09, the Presto's digits beside /touch's keyboard.
+- NOW: SIGN_BACK on the key (it was "<"); "Code on <reader>:" over the digits
+  (the line was cut on the Presto).
+- SEEN HERE: drawn, both sizes; the benches; both firmwares built, no warnings.
+  NOT SEEN: a board.
+- NEXT: as 101's.
+
+Delivery 103 (on top of 102): "SETTINGS" - A MENU, THE LIBRARY, "SYSTEM". Files:
+spike/speedtest_c/menu.c, menu.h, library.c, library.h (new); home.c, home.h,
+main.c, catalog.c, catalog.h, canvas.c, screen.h, CMakeLists.txt; README.md,
+notes/spike.md (59), notes/handover.md, CLAUDE.md (the handover too), version.h
+(103). The zip has 96's - 102's other files too, unchanged: it goes onto 95 to
+102.
+- WHY: the owner 20:35 - 20:56 (spike.md 59 has each line): the home screen too
+  cramped; a "Settings" button and menu; a library; a "System" menu; developer
+  mode.
+- NOW: the home screen's foot is "Settings". Settings: "Library..." (the books
+  by name, five rows, scrolled by the finger or two arrows; a book's page),
+  "Pairings...", the brightness, "Details", "System...". System: "About" (facts;
+  seven touches on its first line turn developer mode on, seven more off -
+  nothing behind it yet), "Factory Reset" (asked, "Cancel" / "Reset", no code),
+  and "Licenses", "Account", "Update", "Send Log" drawn as to come ("More" for
+  the sixth). catalog_sorted: the
+  books after or before a path, by the name shown. "Back" from pairing and the
+  library leads to "Settings".
+- SEEN HERE: every screen drawn, both sizes; the bench (fourteen faults put in);
+  the SQL against the PC's SQLite; both firmwares built, no warnings. The C heap:
+  Presto 12.2 KB, Plus 2 W 35.3. NOT RUN: main.c's part, catalog_sorted on a
+  board. NOT SEEN: a board.
+- NEXT: the handover's 00; 104 the licenses shown (the owner 20:58), then themes.
+
+Last number used: 103

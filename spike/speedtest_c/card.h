@@ -206,16 +206,26 @@ card_part_t *card_part_open(const char *path);
    card ends (delivery 93: 8 KB at a time, whole sectors, given out until used
    up; ask again for the rest) -, 0 at the file's end, -1 when the read failed
    (the card taken out too - the part is then only to be closed). Core
-   0. */
+   0. NOT WITH THE CARD'S LOCK HELD, nor in a call that keeps core 1 from its
+   loop: it may wait for a piece core 1 is reading (delivery 96). */
 int card_part_read(card_part_t *part, uint64_t offset, size_t want, const uint8_t **data);
 
-/* READS AHEAD for a part that is being sent (delivery 94): sees to it that the
-   piece with the byte at offset, and then up to more pieces after it, are read
-   from the card - ONE read of 8 KB at the most each call, some 4 ms, so that it
-   can be called each time round while there is nothing to send. True when it
-   read. card_part_read gives out of what is there. Nothing is read but by this
-   call, for this part, so far and no further: who calls it stops it. Core 0. */
+/* READS AHEAD for a part that is being sent (delivery 94; BY CORE 1 since 96):
+   this part's next pieces are wanted - the one with the byte at offset and up
+   to more after it (three at the most). It asks core 1 for the first of them
+   that is not there, one piece of 8 KB at a time, and comes back at once; true
+   when it asked. FROM THEN ON card_part_read asks for the next one each time it
+   gives some of this part out (delivery 97), until another part is named here
+   or this one is closed. ONE PART AT A TIME. card_part_read gives out of what
+   is there, waits the few ms core 1 still needs for a piece it is at, and
+   reads itself what was not asked. Nothing is read but as this part's bytes
+   are taken, so far and no further: a part nobody reads is read for no more.
+   Core 0. */
 bool card_part_ahead(card_part_t *part, uint64_t offset, unsigned more);
+
+/* How many pieces core 1 has read ahead since the start, and how long it took,
+   in us: for /log. Core 0. */
+void card_part_ahead_stats(uint32_t *reads, uint64_t *us);
 
 /* Closes it (NULL: nothing). */
 void card_part_close(card_part_t *part);

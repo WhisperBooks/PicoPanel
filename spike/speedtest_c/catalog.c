@@ -382,6 +382,64 @@ static int list_close_on_stack(void *arg) {
     return 0;
 }
 
+/* A file's name in SQL: what follows its path's last '/'. */
+#define FILE_OF(x) "substr(" x ", length(rtrim(" x ", replace(" x ", '/', ''))) + 1)"
+/* A book's name as the panel shows it (library.c's name_of), in SQL: its
+   file's without the end that says what it is - every book has one
+   (catalog_type) -, a '_' as a blank. What they are put in order by. */
+#define NAME_OF(x) "replace(rtrim(rtrim(" FILE_OF(x) ", replace(" FILE_OF(x) ", '.', '')), '.'), '_', ' ')"
+/* catalog_sorted's two questions: the books before a path [0] and after it [1],
+   by name (any case), then by path; ?1 the path ('' : from the end, the
+   start), ?2 how many. */
+static const char *const sorted_sql[2] = {
+    "SELECT path, size, mtime FROM books WHERE ?1 = '' OR " NAME_OF("path") " COLLATE NOCASE < " NAME_OF("?1")
+    " OR (" NAME_OF("path") " COLLATE NOCASE = " NAME_OF("?1") " AND path < ?1)"
+    " ORDER BY " NAME_OF("path") " COLLATE NOCASE DESC, path DESC LIMIT ?2",
+    "SELECT path, size, mtime FROM books WHERE ?1 = '' OR " NAME_OF("path") " COLLATE NOCASE > " NAME_OF("?1")
+    " OR (" NAME_OF("path") " COLLATE NOCASE = " NAME_OF("?1") " AND path > ?1)"
+    " ORDER BY " NAME_OF("path") " COLLATE NOCASE, path LIMIT ?2",
+};
+
+/* catalog_sorted's question and answer. */
+typedef struct {
+    /* The path it starts from, "" for an end. */
+    const char *from;
+    /* After it, not before. */
+    bool forward;
+    /* Where the books go, and how many may. */
+    card_book_t *out;
+    /* As said. */
+    int n;
+} sorted_t;
+
+/* The books of catalog_sorted: how many, -1 when it could not be asked. Its own
+   statement, made and dropped each time; a failure is said, and is not taken
+   for a failed catalogue (note_failed) - it may be memory this one question
+   wants and the readers' do not. */
+static int sorted_on_stack(void *arg) {
+    sorted_t *q = arg;
+    sqlite3_stmt *s = NULL;
+    int got = 0, r = sqlite3_prepare_v2(db, sorted_sql[q->forward], -1, &s, NULL);
+    if (r == SQLITE_OK)
+        r = sqlite3_bind_text(s, 1, q->from, -1, SQLITE_STATIC);
+    if (r == SQLITE_OK)
+        r = sqlite3_bind_int(s, 2, q->n);
+    while (r == SQLITE_OK && got < q->n && (r = sqlite3_step(s)) == SQLITE_ROW) {
+        card_book_t *b = &q->out[q->forward ? got : q->n - 1 - got];
+        snprintf(b->path, sizeof b->path, "%s", (const char *)sqlite3_column_text(s, 0));
+        b->size = (uint64_t)sqlite3_column_int64(s, 1);
+        modified_text((uint32_t)sqlite3_column_int64(s, 2), b->modified);
+        got++;
+        r = SQLITE_OK;
+    }
+    sqlite3_finalize(s);
+    if (r != SQLITE_OK && r != SQLITE_DONE) {
+        printf("books: the catalogue could not be asked for its books by name (SQLite %d)\n", r);
+        return -1;
+    }
+    return got;
+}
+
 /* ---- core 0's side ------------------------------------------------------- */
 
 /* True for SQLite's errors of a damaged file. */
@@ -716,6 +774,14 @@ int catalog_step(void) {
                "(the first %d named above)\n", (unsigned long)left_out, CARD_BOOK_PATH - 1, CAT_DEPTH,
                CAT_LEFT_SAID);
     return 1;
+}
+
+/* Books by name (catalog.h). */
+int catalog_sorted(const char *from, bool forward, card_book_t *out, int n) {
+    if (!catalog_ready() || n <= 0)
+        return -1;
+    sorted_t q = {from ? from : "", forward, out, n};
+    return sqlport_call(sorted_on_stack, &q);
 }
 
 /* A book by path (catalog.h). */

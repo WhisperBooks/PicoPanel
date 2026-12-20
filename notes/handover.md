@@ -1,6 +1,6 @@
 # Handover - the older part (written at 65; put right 2026-12-19, delivery 83)
 
-START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 95,
+START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 103,
 what is waiting, what comes next. THIS FILE keeps what is older and still holds:
 the deliveries from 59, the checks on a board not done yet, what the review left,
 how the owner works, what is settled, what is open. Where they differ, CLAUDE.md's
@@ -11,7 +11,10 @@ is right.
 - THE LINK SITE: "probably a premium option" (the owner 2026-12-19 18:21). The
   panel needs none of it: its tickets stay unmade; pairing is by the code on the
   panel's screen (6a, since 60). The reader's side: handoff-epubunum.md 13, 14.
-- THE PANEL'S OWN UI IS STILL TO BE MADE, WITH PAIRING IN IT (the owner 18:22:
+- THE PANEL'S OWN UI HAS ITS HOME SCREEN SINCE 98 (spike.md 55) AND PAIRING SINCE 100
+  (57). THE PRESTO IS THE MAIN PANEL, THE RESTOUCH THE BACKUP (the owner 2026-12-20
+  19:12). The rest of this point as it was written:
+  THE PANEL'S OWN UI IS STILL TO BE MADE, WITH PAIRING IN IT (the owner 18:22:
   "picopanel has a UI to do yet and that will have pairing"). Touch, the keys and
   the smooth letters for it are 80 and 81. Its pairing, both ways round: a reader's
   6a code shown large, with Refuse; and the readers heard, one touched, the code IT
@@ -85,8 +88,16 @@ is right.
 | 93 sound-pieces | card.c, card.h: a sound's bytes read from the card 8 KB at a time, whole sectors (51). |
 | 94 sound-ahead | card.c, card.h, link.c: a sound's next pieces read while the last are on the way; "its card:" in /log after a sound (52). |
 | 95 notes | notes only: handoff-epubunum.md 17, the panel's word on epubunum's open questions. |
+| 96 sound-core1 | card.c, card.h, link.c: a sound's card read ahead by core 1, core 0 only sends (53). |
+| 97 sound-asked | card.c, card.h, link.c: core 1 asked for the next piece as the bytes go; 16 segments of a sound on the way (54). |
+| 98 home-screen | home.c, home.h new; main.c, link.c, link.h, touch.c, touch.h, CMakeLists.txt: the home screen; the screen dark while a reader is sent something and after two minutes, a touch lights it (55). |
+| 99 home-seen | touch.c: a reading with no pressure is no touch, the line asked three times; home.c, home.h, main.c: the log says why the screen is lit or dark, dark at once when a reader comes, the brightness written when the screen rests; link.c, link.h: readers' names (56). |
+| 100 pairing | pairui.c, pairui.h new; home.c, home.h, main.c, link.c, link.h, CMakeLists.txt: pairing on the panel - the readers heard, the reader's code typed on digits, the pairings and ending one, "Refuse" under a reader's own code (57). |
+| 101 pairs-used | link.c, link.h, pairui.c: each pairing's row says when it was last used, and the question before ending one its id's beginning - two pairings of one name told apart (58). |
+| 102 backspace | pairui.c: the digits' backspace has the keyboard's sign; "Code on <reader>:" fits the Presto's line (58's end). |
+| 103 settings | menu.c, menu.h, library.c, library.h new; home.c, home.h, main.c, catalog.c, catalog.h, canvas.c, screen.h, CMakeLists.txt: the home screen has one button, "Settings"; its menu - the library (the books by name, scrolling; a book's page), pairing, the brightness, the details, "System" (About with developer mode's seven touches, the factory reset; Licenses, Account, Update, Send Log to come) (59). |
 
-68, 70, 77, 80, 81, 82, 85 and 87 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
+68, 70, 77, 80, 81, 82, 85, 87, 98, 100 and 103 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 
 ## To see on a board, in this order
 
