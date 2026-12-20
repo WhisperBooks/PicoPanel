@@ -1,6 +1,6 @@
 # Handover - the older part (written at 65; put right 2026-12-19, delivery 83)
 
-START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 87,
+START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 89,
 what is waiting, what comes next. THIS FILE keeps what is older and still holds:
 the deliveries from 59, the checks on a board not done yet, what the review left,
 how the owner works, what is settled, what is open. Where they differ, CLAUDE.md's
@@ -77,6 +77,8 @@ is right.
 | 85 wifi-update | update.c, update.h, tools/partitions.json (new), main.c, store.c: new firmware over the WiFi, /update (45). |
 | 86 handover | Notes only: CLAUDE.md's beginning brought up to 85. |
 | 87 brightness | store.c, store.h, screen.h, both screens, main.c: /brightness; the USB left properly before a restart (46). |
+| 88 presto-brightness | presto_screen.c: the Presto's backlight by a slow PWM - 87's did nothing on it (47). |
+| 89 brightness-floor | both screens: the percents count up from where each backlight begins to light (48). |
 
 68, 70, 77, 80, 81, 82, 85 and 87 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 

@@ -109,8 +109,22 @@
 #define LCD_SPI spi1
 /* That SPI's speed (Pimoroni's). */
 #define LCD_SPI_HZ (8u * 1000u * 1000u)
-/* The backlight PWM's top value: full brightness (Pimoroni's). */
-#define BACKLIGHT_TOP 6200u
+/* The backlight PWM's top value: full brightness, on all the time. */
+#define BACKLIGHT_TOP 10000u
+/* Its frequency, in Hz (delivery 88). The backlight's driver is an AP3031, and
+   the PWM is on its CTRL pin: by its data sheet it is switched off and started
+   again softly with each pulse below 1 kHz, and above that only held in
+   standby - at Pimoroni's 24 kHz (150 MHz by 6201) the owner's panel was as
+   bright with the pulse 3 % of the time as all of it (2026-12-19, /brightness/30,
+   /10 and /1), and others' are too (Pimoroni's forum, "Presto - Control display
+   brightness"). 114 Hz is what pull request 83 to pimoroni/presto uses, said
+   there to dim from none to all. Not below 59: the divider ends at 256. */
+#define BACKLIGHT_HZ 114u
+/* The level the percents count up from (delivery 89): a little over the
+   shortest pulse that lights this backlight - on the owner's panel 103 (N 2 of
+   delivery 88's curve, 90 us) was dark and 108 (N 3, 95 us) showed a picture
+   (2026-12-20 00:32). The rest over it is for a colder chip or a lower supply. */
+#define BACKLIGHT_LOW 120u
 
 /* The panel's first data line: D0 - D15 carry RGB565, D16 and D17 (the
    lowest bits of blue and red at 18 bits a pixel) are held low. */
@@ -474,22 +488,43 @@ static volatile uint16_t light = BACKLIGHT_TOP;
 /* It is lit. */
 static volatile bool lit;
 
+/* Sets the PWM's level, at once: a level is taken at the counter's wrap, up to
+   9 ms away at BACKLIGHT_HZ, so the counter is put at its top (delivery 88) -
+   dark is dark before the feed is stopped or the flash written. */
+static void backlight_level(uint16_t level) {
+    pwm_set_gpio_level(PIN_BACKLIGHT, level);
+    pwm_set_counter(pwm_gpio_to_slice_num(PIN_BACKLIGHT), (uint16_t)(BACKLIGHT_TOP - 1u));
+}
+
 /* Turns the backlight on, as bright as set, or off. */
 static void backlight(bool on) {
     lit = on;
-    pwm_set_gpio_level(PIN_BACKLIGHT, on ? light : 0u);
+    backlight_level(on ? light : 0u);
 }
 
-/* How bright (screen.h). Pimoroni's curve (their set_backlight): this
-   backlight shows nothing much under 181 of its 6200, and has most of its
-   range below 950. */
+/* Gives the backlight's pin to the PWM, dark (delivery 88: slow, BACKLIGHT_HZ). */
+static void backlight_start(void) {
+    pwm_config cfg = pwm_get_default_config();
+    float div = (float)clock_get_hz(clk_sys) / (float)(BACKLIGHT_HZ * BACKLIGHT_TOP);
+    pwm_config_set_wrap(&cfg, BACKLIGHT_TOP - 1u);   /* so that the top is on all the time */
+    pwm_config_set_clkdiv(&cfg, div < 1.0f ? 1.0f : div > 255.9f ? 255.9f : div);
+    pwm_init(pwm_gpio_to_slice_num(PIN_BACKLIGHT), &cfg, true);
+    backlight(false);
+    gpio_set_function(PIN_BACKLIGHT, GPIO_FUNC_PWM);
+}
+
+/* How bright (screen.h): the percent squared, as the eye takes light, from
+   where the backlight begins to light (BACKLIGHT_LOW) up - as the ResTouch's.
+   Pimoroni's curve (181 to 946 of 6200 at 24 kHz, delivery 87) did nothing on
+   the owner's panel. */
 void screen_set_brightness(int percent) {
     uint32_t p = (uint32_t)percent;
-    light = percent >= 100 ? BACKLIGHT_TOP : (uint16_t)(181u + p * p * 765u / 10000u);
+    light = percent >= 100 ? BACKLIGHT_TOP
+                           : (uint16_t)(BACKLIGHT_LOW + p * p * (BACKLIGHT_TOP - BACKLIGHT_LOW) / 10000u);
     if (lit)
-        pwm_set_gpio_level(PIN_BACKLIGHT, light);
+        backlight_level(light);
     if (!lit)                            /* core 1 made it dark meanwhile */
-        pwm_set_gpio_level(PIN_BACKLIGHT, 0u);
+        backlight_level(0u);
 }
 
 /* Sets the panel up by its SPI, as Pimoroni's common_init and
@@ -497,11 +532,7 @@ void screen_set_brightness(int percent) {
    undocumented sequence for this panel, 18 bits a pixel, on. The
    backlight is left off. */
 static void lcd_setup(void) {
-    pwm_config cfg = pwm_get_default_config();
-    pwm_config_set_wrap(&cfg, BACKLIGHT_TOP);
-    pwm_init(pwm_gpio_to_slice_num(PIN_BACKLIGHT), &cfg, true);
-    gpio_set_function(PIN_BACKLIGHT, GPIO_FUNC_PWM);
-    backlight(false);
+    backlight_start();
 
     lcd_command0(0x01);                  /* SWRESET */
     sleep_ms(150);

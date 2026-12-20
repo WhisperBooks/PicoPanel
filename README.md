@@ -112,7 +112,7 @@ its networks, time zone, id, name, nick and pairings erased, the books kept,
 the setup first after. Five seconds are counted down before anything is
 erased. The setup's page has it too.
 `/brightness` (since delivery 87, notes/spike.md 46) says how bright the screen is,
-`/brightness/N` sets it, 1 to 100, kept in the panel.
+`/brightness/N` sets it, 1 to 100, kept in the panel (the Presto's since 88, 47).
 `/touch` (since delivery 80, notes/spike.md 42) tries the touch panel out - the
 ResTouch's is calibrated first - with the panel's own keyboard, a phone's
 (since 81, 43); `/touch/stop` ends it.

@@ -5,21 +5,28 @@ up to date with every change. The rules follow fpcBookManager's and
 epubunum's CLAUDE.md (same owner, same conventions); where this file is
 silent, those apply.
 
-## SESSION HANDOVER (2026-12-19 23:45, with delivery 87)
+## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 and 89 added 2026-12-20 00:40)
 
 For a session starting cold: this first, then Rules and Deliveries below, then
 the parts of notes/spike.md it names. It replaces what an older note says where
-they differ. The session of 2026-12-19 made 67 - 87.
+they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 and 89.
 
 WHERE IT STANDS
 - BOTH PANELS TAKE UPDATES OVER THE WIFI (the owner 23:21: "OK, both update"; 23:25:
   86, the number alone new, "gives me a way to verify update with no code changes
   (it did)" - ONE WITH NO CODE IN IT IS WORTH SENDING FOR THAT). They go onto power
   supplies (23:28), off the PC's USB: what they print is had by /log. FROM NOW ON A DELIVERY NEEDS NO USB CABLE: he builds and runs his script.
-- GITHUB'S HEAD AT 23:40 (38bda76 "Keyboard", 19:10) WAS STILL DELIVERY 82, file
-  for file; he was told to push before the session changes. Look again.
+- GITHUB'S HEAD (7fb7ff6 "Brightness", 2026-12-19 23:44) IS DELIVERY 87: 88 was made
+  on a clone of it.
 - 83, 84 and 86 are notes only; 84 the Pico 2 W given up; 85 the update; 87 (this)
   the brightness, the USB left properly, and this handover.
+- 88: THE PRESTO'S BRIGHTNESS DID NOTHING IN 87 (the owner 23:44: "/brightness/NNN
+  doesn't work" - curl said "brightness 30 of 100", the screen was as before, at 30,
+  10 and 1); THE RESTOUCH'S DOES (00:00: "ResTouch works"). The Presto's backlight
+  wants a slow PWM: 114 Hz now, not Pimoroni's 24 kHz (spike.md 47). IT DIMS (00:20).
+- 89: BOTH BACKLIGHTS ARE DARK BELOW A SHORTEST PULSE (the owner 00:32, the first N
+  that showed a picture: "Presto = 3, ResTouch = 24"). The percents count up from
+  just over it now, so that 1 is a dim picture on both (spike.md 48). Not seen.
 - A panel today: an SD card of books (.epub, .m4b, .m4a, .mp3) served to
   epubunum's readers over WiFi, streamed and copied; its WiFi set from a phone,
   or on its own screen; /factory-reset. Still the spike's program
@@ -31,15 +38,17 @@ WHERE IT STANDS
 | /factory-reset, the code to the restart; the 9 books listed again | 77 | 40 |
 | The reader stops its copy, and lets its player go, on the way back | 75 | 38 |
 | New firmware over the WiFi, on both - his word, no log of it seen | 85 | 45 |
+| /brightness/N on the ResTouch ("ResTouch works"): dark below 24 | 87 | 46 |
+| /brightness/N on the Presto: it dims; dark at 1 and 2 | 88 | 47 |
 
-| MADE, ON BOTH PANELS (87 when he sends it), NOTHING HEARD OF IT YET | Build | spike.md |
+| MADE, ON BOTH PANELS (89 when he sends it), NOTHING HEARD OF IT YET | Build | spike.md |
 |---|---|---|
 | An .m4b's index at full speed ("still takes all ... after 5 s" near 1 MB/s) | 76 | 39 |
 | An Android phone told "Sign in to network", not given the second code | 78 | 41 |
 | Touch on both screens, the ResTouch's calibration: /touch | 80 | 42 |
 | The keyboard, a phone's, in the same test | 81 | 43 |
 | The WiFi chosen and typed on the panel: /setup, the code touched | 82 | 44 |
-| /brightness/N on both screens; does 99 to 100 jump on the Presto? | 87 | 46 |
+| /brightness/1 a dim picture on both; 30 alike on both; a flicker, a hum (Presto) | 89 | 48 |
 | Windows still knowing a panel on its USB after many restarts | 87 | 46 |
 
 NOTHING OF EITHER TOUCH CHIP HAS BEEN SEEN TO WORK: 80 - 82 were tried with a
@@ -68,15 +77,15 @@ THE UPDATE, IN SHORT (update.c, update.h; spike.md 45)
 - HE ASKED (22:27) whether it wears the device: the flash is good for some 100,000
   erasures a block by its kind's data sheets, an update is one - told so.
 
-NEXT, as put to him at 18:22 ("continue"; the numbers are five up since)
-1. 88, A HOME SCREEN: its name, books, WiFi, what is being sent; a menu. Put to
+NEXT, as put to him at 18:22 ("continue"; the numbers are seven up since)
+1. 90, A HOME SCREEN: its name, books, WiFi, what is being sent; a menu. Put to
    him, not answered: covers on it, or plain facts only?
-2. 89, PAIRING ON THE PANEL (his 18:22: "picopanel has a UI to do yet and that
+2. 91, PAIRING ON THE PANEL (his 18:22: "picopanel has a UI to do yet and that
    will have pairing"), both ways round: a reader's 6a code shown large, with
    Refuse; and the readers heard, one touched, the code IT shows typed on digits.
    What /readers, /pair/N and /code/NNNNNN do from a PC now. Who is paired, and
    ending one - the panel cannot do that yet.
-3. Later, settings: the brightness (87 has the working part), nick, time zone, /format, /factory-reset, the licenses.
+3. Later, settings: the brightness (87 - 89 have the working part), nick, time zone, /format, /factory-reset, the licenses.
 
 TWO BOARDS: THE PRESTO AND THE PLUS 2 W. The owner 22:02: "OK, scrap pico2w" -
 told that it has no PSRAM, so that SQLite's 65 KB are in its 520 KB of SRAM with all
@@ -124,6 +133,12 @@ LEARNED THE HARD WAY, 67 - 85
   iPad opens no page by itself (36).
 - scratch registers are lost with the power: what is to outlast the plug is kept
   in the flash (store_emptied).
+- A MAKER'S OWN DRIVER IS NOT PROOF THAT A THING WORKS: Pimoroni's backlight curve,
+  copied in 87, does next to nothing on a Presto - theirs neither, by their forum.
+  Its AP3031 dims by PWM under 1 kHz (47). Look for what owners say before copying.
+- A BACKLIGHT HAS A SHORTEST PULSE THAT LIGHTS IT (the Presto's some 93 us, the
+  ResTouch's some 65): asked of the panel, not reckoned - 87 and 88 began at a
+  hundredth of the time, dark on both (48).
 
 THE READER (epubunum; another session works on it - MAKE NO ZIP FOR IT)
 - notes/handoff-epubunum.md 10 - 14 are for it and not in its repository when last
@@ -138,7 +153,8 @@ THE READER (epubunum; another session works on it - MAKE NO ZIP FOR IT)
 
 THE PANELS, as last known
 - The Presto: reset 16:25, so a new id; PicoPanel-6ca5, nick "presto", 9 books.
-- Both: build 86, updated over the WiFi, 23:25; 87 sent to him after.
+- The Presto: build 88 (00:20). The ResTouch: 87 or 88 - the same but for the number.
+  89 sent to him after.
 - The ResTouch: PicoPanel-08ea, nick "ResTouch", 8 books, 2 pairings (as at 15:08).
   Its card is often marked DIRTY: not ejected in Windows, harmless.
 
@@ -2218,5 +2234,41 @@ README.md, CLAUDE.md (the handover too), version.h (87).
 - SEEN HERE: store.c in 18 sequences, also against 86's; the update's and the touch's
   tests again; both firmwares built, -Wall -Wextra, no warnings.
 - NOT SEEN: a board. NEXT: 88, a home screen; 89, pairing on the panel.
+- SEEN SINCE: the ResTouch dims (the owner 2026-12-20 00:00: "ResTouch works"). THE
+  PRESTO DID NOT (23:44; "brightness 30 of 100" answered, the screen as before): 88.
 
-Last number used: 87
+Delivery 88 (on top of 87): THE PRESTO'S BRIGHTNESS, A SLOW PWM. Files:
+spike/speedtest_c/presto_screen.c; notes/spike.md (47 new), notes/handover.md,
+README.md, CLAUDE.md (the handover too), version.h (88). No CMakeLists.txt.
+- WHY: the owner 2026-12-19 23:44 "/brightness/NNN doesn't work" - on the Presto the
+  answer was right and the screen as bright as before, at 30, 10 and 1.
+- FOUND: the request and the level were right (249, 188, 181 of 6201 at 24 kHz, as
+  Pimoroni's driver). The backlight's AP3031 hardly dims by a PWM that fast; under
+  1 kHz it does (its data sheet; Pimoroni's forum; pull request 83 to
+  pimoroni/presto, not taken in there). spike.md 47.
+- NOW: 114 Hz, the percent squared from a hundredth of the time up, as the
+  ResTouch's; a level is taken at once (the counter put at its top). main.c and
+  what is kept are as they were.
+- SEEN HERE: both firmwares built, -Wall -Wextra, no warnings; the registers
+  written, in the .elf. NOT SEEN: a board - the lowest N that shows a picture, a
+  flicker, a hum are the panel's to say. NEXT: 89, a home screen; 90, pairing.
+- SEEN SINCE: it dims (the owner 2026-12-20 00:20: "brightness 30 on Presto is
+  brighter than on ResTouch ?"); 1 dark (00:27: "Looks off to me"); the first N to
+  show a picture (00:32): "Presto = 3, ResTouch = 24". Of a flicker or a hum: nothing
+  said.
+
+Delivery 89 (on top of 88): WHERE EACH BACKLIGHT BEGINS. Files:
+spike/speedtest_c/ presto_screen.c, restouch_screen.c; notes/spike.md (48 new),
+notes/handover.md, CLAUDE.md (the handover too), version.h (89). No CMakeLists.txt.
+- WHY: the owner 00:27 and 00:32, above - the low numbers were dark on both panels,
+  the ResTouch's up to 23, and the Presto at 30 the brighter of the two.
+- FOUND: each backlight wants a pulse of some length before it lights at all (the
+  Presto's 90 - 95 us, the ResTouch's 62 - 67); 87's and 88's curves began under it.
+- NOW: BACKLIGHT_LOW in each screen's file, a little over where its backlight first
+  showed (120 and 720 of 10000); the percent squared from there. The numbers kept
+  stand; under 100 the same number is brighter than it was, most of all on the
+  ResTouch. spike.md 48.
+- SEEN HERE: both firmwares built, -Wall -Wextra, no warnings; the new numbers in
+  both .elf. NOT SEEN: a board. NEXT: 90, a home screen; 91, pairing.
+
+Last number used: 89

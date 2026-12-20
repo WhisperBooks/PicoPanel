@@ -3455,7 +3455,7 @@ has it too. A factory reset forgets it: 100.
 - THE PRESTO: Pimoroni's own curve (their set_backlight): 181 to 946 of the PWM's
   6200 for 1 to 99, then all for 100 - most of what this backlight can do is below a
   sixth, by their word. SHOULD 99 TO 100 BE A JUMP, the curve is the thing to change
-  (presto_screen.c's screen_set_brightness).
+  (presto_screen.c's screen_set_brightness). IT DID NOTHING ON THE PANEL: 47.
 - THE RESTOUCH: its backlight was on or off until now; PWM at 1 kHz, the percent
   squared, from a hundredth up (restouch_screen.c).
 - NOT IN IT: dimming by itself, by the clock or untouched; the Presto has a light
@@ -3478,3 +3478,101 @@ it was; 42's and 45's tests again; both firmwares built, no warnings.
 
 NOT SEEN: a board. TO SEE: `$p/brightness/30`, /5, /99, /100 on both by eye; the blink;
 a restart with the brightness as set; on the PC's USB, some restarts in a row.
+
+## 47. The Presto's brightness: a slow PWM (delivery 88)
+
+THE OWNER 2026-12-19 23:44: "/brightness/NNN doesn't work". On the Presto
+`curl.exe $p/brightness/30` answered "brightness 30 of 100, kept in a few seconds
+(the screen blinks)", /10 and /1 the same, and the screen was as bright as before.
+2026-12-20 00:00: "ResTouch works".
+
+WHY. The request was right (main.c's lines run on the PC: 30, 5, 99, 100 and 050
+taken; 0, 255 and "30/" refused), and the level reached the PWM: 249, 188 and 181
+of 6201 for 30, 10 and 1 - the pulse 4.0, 3.0 and 2.9 % of the time, at 24 kHz, as
+Pimoroni's driver has it (st7701.cpp's set_backlight: 181 + b * b / 85 of 6200, no
+divider), which 87 copied. THE BACKLIGHT'S DRIVER DOES NOT DIM BY THAT:
+- It is an AP3031 with the PWM on its CTRL pin - by the forum below; the board's
+  drawing was not looked at.
+- The AP3031's data sheet: with a PWM under 1 kHz (typical) the chip is switched
+  off and started softly with each pulse; over it, a low shorter than some 0.7 ms
+  holds it in standby, and it starts straight away - meant for dimming up to 25 kHz,
+  but not what this board does with it.
+- Pimoroni's forum, "Presto - Control display brightness" (May 2025): an owner with
+  their firmware saw hardly a change between 0.1 and 1.0, tried the pin by hand,
+  found the PWM must be under about 1 kHz and best near 100 Hz, and sent pull
+  request 83 to pimoroni/presto (a divider of 20 at the full 65536: 114 Hz; a gamma
+  of 1.8) - their repository still has the old lines (looked 2026-12-20).
+46's "most of what this backlight can do is below a sixth, by their word" was read
+out of their numbers, not seen by anyone.
+
+NOW (presto_screen.c alone; main.c and what is kept are as they were, so a
+brightness set under 87 stands):
+- 114 Hz (BACKLIGHT_HZ; 150 MHz by 131.56 by 10000).
+- The percent squared from a hundredth of the time up, 100 on all the time: the
+  ResTouch's curve, which he saw work. The level is 100 + N * N * 0.99 of 10000.
+- A LEVEL IS TAKEN AT ONCE: the PWM takes one at its counter's wrap, 9 ms away at
+  worst now, so the counter is put at its top with each change - dark is dark
+  before the feed is stopped and before the flash is written, as it was.
+
+THE PANEL'S TO SAY:
+- THE LOWEST N THAT SHOWS A PICTURE. The chip starts softly at each pulse; how long
+  that takes was not found. Should the low numbers be dark, BACKLIGHT_LOW goes up
+  to the level of the lowest that shows.
+- A FLICKER (from the corner of the eye, or with the panel moved) or A HUM when it
+  is dimmed: then BACKLIGHT_HZ up, 200 or 300. Not far: the low is under 0.7 ms
+  from 92 % of the time at 114 Hz (N 96 up), from 79 % at 300 (N 89 up) - there
+  the chip may not switch off, and be brighter than the curve.
+- A STEP between 95 and 100 for that reason.
+
+SEEN HERE: both firmwares built (SDK 2.3.1, arm-none-eabi-gcc 13.2.1), -Wall
+-Wextra, no warnings; in the Presto's .elf screen_set_brightness writes slice 10's
+compare (0x400a80d4, its B half) and counter (0x400a80d0: 9999).
+
+NOT SEEN: a board. TO SEE: `$p/brightness/50`, /30, /10, /5, /1 by eye - the lowest
+that shows; /99 against /100; a flicker, a hum; the blink and a restart as before.
+
+SEEN SINCE (the owner 2026-12-20 00:20 - 00:32): it dims; dark at 1 and 2 - 48.
+
+## 48. Where each backlight begins (delivery 89)
+
+THE OWNER 2026-12-20, 88 on the Presto. 00:20: "brightness 30 on Presto is brighter
+than on ResTouch ?". 00:27, of the Presto at 1: "Looks off to me". 00:32, stepping
+up from 2, the first N at which a picture showed: "Presto = 3, ResTouch = 24".
+
+SO 88 DIMS THE PRESTO, AND EACH BACKLIGHT WANTS A PULSE OF SOME LENGTH BEFORE IT
+LIGHTS AT ALL. Both curves were 100 + N * N * 0.99 of 10000 until now:
+- THE PRESTO, 114 Hz: 2 (103: 90 us) dark, 3 (108: 95 us) a picture.
+- THE RESTOUCH, 1 kHz: 24 (670: 67 us) the first with a picture; 23 is 623 (62 us).
+  Its "works" (00:00) was of higher numbers.
+ONLY WHAT IS OVER THAT IS LIGHT, which is his 00:20: at 30 (991 on both) the Presto
+had some 780 us of its 8770 past its beginning, 9 %, the ResTouch some 34 of 1000,
+3 % - reckoned, as if the light went with the time over; and the two screens need
+not be as bright at their brightest (he: "quite possible the Presto has a much
+brighter screen").
+
+NOW: BACKLIGHT_LOW in each screen's file, the level the percents count up from - 120
+on the Presto, 720 on the ResTouch: a little over what first showed, the rest for a
+colder board or a lower supply (how much it moves is not known). The level is
+LOW + N * N * (10000 - LOW) / 10000; 100 is on all the time, as it was.
+
+| N | the Presto, was | now | the ResTouch, was | now |
+|---|---|---|---|---|
+| 1 | 100 (dark) | 120 | 100 (dark) | 720 |
+| 10 | 199 | 218 | 199 (dark) | 812 |
+| 30 | 991 | 1009 | 991 | 1555 |
+| 50 | 2575 | 2590 | 2575 | 3040 |
+| 99 | 9802 | 9803 | 9802 | 9815 |
+
+At 30 both are now some 9 % of their own light past the beginning. A number kept
+under 87 or 88 stands, and is brighter than it was - on the Presto by little, on
+the ResTouch by much below 50.
+
+THE PANELS' TO SAY: whether 1 shows on both, and is of use or too dim (then LOW
+up); whether 30 on one is like 30 on the other; on the Presto still a flicker or a
+hum when dimmed, of which nothing was said (47).
+
+SEEN HERE: both firmwares built, -Wall -Wextra, no warnings; 9880 and 120, 9280 and
+720 in the two .elf's screen_set_brightness.
+
+NOT SEEN: a board. TO SEE: `$p/brightness/1` and `$r/brightness/1` - a dim picture
+on both; /30 on both side by side; /5, /10 for a step that can be told.

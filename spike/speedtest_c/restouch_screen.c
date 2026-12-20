@@ -86,6 +86,11 @@
 #define BACKLIGHT_TOP 10000u
 /* Its frequency, in Hz: as Waveshare's MicroPython demo for this screen. */
 #define BACKLIGHT_HZ 1000u
+/* The level the percents count up from (delivery 89): a little over the
+   shortest pulse that lights this backlight - on the owner's panel N 24 of
+   delivery 87's curve (670, 67 us) was the first to show a picture, 23 being 623
+   (2026-12-20 00:32). The rest over it is for a colder board or a lower supply. */
+#define BACKLIGHT_LOW 720u
 /* The panel's reset (low: in reset). */
 #define PIN_RST 15
 /* The touch controller's chip select, held high. */
@@ -275,11 +280,12 @@ static void backlight_start(void) {
     gpio_set_function(PIN_BL, GPIO_FUNC_PWM);
 }
 
-/* How bright (screen.h): the percent squared, as the eye takes light, from a
-   hundredth of the time up. */
+/* How bright (screen.h): the percent squared, as the eye takes light, from
+   where the backlight begins to light (BACKLIGHT_LOW) up. */
 void screen_set_brightness(int percent) {
     uint32_t p = (uint32_t)percent;
-    light = percent >= 100 ? BACKLIGHT_TOP : (uint16_t)(100u + p * p * (BACKLIGHT_TOP - 100u) / 10000u);
+    light = percent >= 100 ? BACKLIGHT_TOP
+                           : (uint16_t)(BACKLIGHT_LOW + p * p * (BACKLIGHT_TOP - BACKLIGHT_LOW) / 10000u);
     if (lit)
         pwm_set_gpio_level(PIN_BL, light);
     if (!lit)                            /* core 1 made it dark meanwhile */
