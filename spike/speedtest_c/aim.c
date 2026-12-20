@@ -35,6 +35,10 @@
 #define AIM_APART 120
 /* The proof may be this far off, in pixels. */
 #define PROVE_OFF 12
+/* A touch counts when the last ended this long ago, in ms (delivery 90): foils
+   let go touch once more on the way - the owner's first try 2026-12-20, one
+   touch taken for crosses 1 and 2 within a second. */
+#define AIM_PAUSE_MS 400u
 
 /* What the picture shows: core 1 reads a copy, changed only while
    screen_ready(). */
@@ -55,8 +59,11 @@ static shown_t shown;
 static bool redraw;
 /* When something was last touched, in ms. */
 static uint32_t touched_ms;
-/* It was touched at the last look; the touch it began with has ended. */
+/* It was touched at the last look; the touch it began with has ended, and the
+   one before is AIM_PAUSE_MS ago. */
 static bool was_down, armed;
+/* When the last touch ended, in ms. */
+static uint32_t ended_ms;
 /* The crosses' places as touched, in the panel's numbers. */
 static int aimed[TOUCH_AIMS][2];
 /* The readings of the cross being touched. */
@@ -154,9 +161,12 @@ static bool touched(void) {
     now.words[0] = '\0';
     if (now.cross < TOUCH_AIMS) {
         int want[TOUCH_AIMS][2], worst = 0;
+        char last[150];
         aimed[now.cross][0] = x;
         aimed[now.cross][1] = y;
+        touch_trail(last, sizeof last);
         printf("touch: cross %d touched at %d, %d of 4096\n", now.cross + 1, x, y);
+        printf("touch: its last readings: %s\n", last);
         if (++now.cross < TOUCH_AIMS)
             return false;
         for (int i = 0; i < TOUCH_AIMS; i++)
@@ -169,12 +179,17 @@ static bool touched(void) {
         }
         return false;
     }
-    /* the proof: the same readings as pixels */
-    int px, py, wx, wy;
-    touch_at(&px, &py);
+    /* the proof: the middle of its readings, as the crosses', in pixels. Until
+       delivery 90 it was the last reading (touch_at), after the pen had gone:
+       what the foils said as they parted - the corner, twice (2026-12-20). */
+    int px = 0, py = 0, wx, wy;
+    (void)touch_map(x, y, &px, &py);
     cross_place(TOUCH_AIMS, &wx, &wy);
     int dx = px - wx, dy = py - wy;
+    char last[150];
+    touch_trail(last, sizeof last);
     printf("touch: the proof is %d, %d pixels off\n", dx, dy);
+    printf("touch: its last readings: %s\n", last);
     if (dx * dx + dy * dy > PROVE_OFF * PROVE_OFF) {
         again("that was off - from the first");
         return false;
@@ -196,7 +211,7 @@ void aim_start(void) {
     redraw = true;
     was_down = armed = false;
     readings = 0;
-    touched_ms = now_ms();
+    touched_ms = ended_ms = now_ms();
 }
 
 /* Given up (aim.h). */
@@ -209,7 +224,7 @@ aim_t aim_step(void) {
     touch_poll();
     int x, y, rx, ry;
     bool down = touch_raw(&rx, &ry);
-    if (!down)
+    if (!down && now_ms() - ended_ms >= AIM_PAUSE_MS)
         armed = true;
     down = down && armed;
     (void)touch_at(&x, &y);
@@ -228,6 +243,8 @@ aim_t aim_step(void) {
         }
     } else if (was_down) {
         now.x = now.y = -1;
+        armed = false;                   /* the next one: after a pause, and from untouched */
+        ended_ms = now_ms();
         if (touched())
             return AIM_DONE;
     }

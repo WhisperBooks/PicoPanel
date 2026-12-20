@@ -42,6 +42,15 @@ bool touch_learns(void);
 /* As touch_at, in the panel's own numbers - to calibrate by. */
 bool touch_raw(int *x, int *y);
 
+/* One of the panel's own numbers (touch_raw's) as the picture's pixels, by the
+   calibration. False without one where one is wanted. */
+bool touch_map(int from_x, int from_y, int *x, int *y);
+
+/* The last good readings as they came, the oldest first, each "x,y z1/z2" in
+   the panel's numbers with the two pressures (the Presto's: 0/0) - what the
+   panel said as it was let go, for the log (cap bytes; 150 hold them). */
+void touch_trail(char *out, int cap);
+
 /* Learns from n places (TOUCH_AIMS or more): raw as touched, want as shown, in
    pixels; into memory only (store_save keeps it). False, the calibration as it
    was, when they do not fit one another; worst gets how far the worst of them

@@ -37,6 +37,22 @@
 /* Readings not to be used, in a row, after which it is over too: a chip that
    answers no more. */
 #define BAD_AFTER 40
+/* Good readings held back before they are given out (delivery 90): what is
+   given out is this many readings old, and the last ones of a touch never are.
+   The foils' last numbers before they part can be anything - on the owner's
+   ResTouch (2026-12-20) the proof of a calibration, read from the last one,
+   lay in the corner twice, 159 and 106 pixels off, with the four crosses'
+   middles within 3. HOW MANY READINGS ARE SPOILT SO IS NOT KNOWN: three is a
+   guess (24 ms; a touch shorter than 40 ms is not felt), and touch_trail puts
+   what the panel says into the log. The Presto's glass needs none ("seemed
+   fine with finger"). */
+#if SCREEN_PRESTO
+#define HOLD_BACK 0
+#else
+#define HOLD_BACK 3
+#endif
+/* Good readings kept for the log as they came, the held back too. */
+#define TRAIL 6
 
 /* The chip answered touch_start. */
 static bool found;
@@ -48,8 +64,21 @@ static bool down;
 static int hits, misses;
 /* Readings not to be used, in a row. */
 static int spoilt;
-/* The last good reading, in the panel's numbers. */
+/* The reading given out, in the panel's numbers: HOLD_BACK good ones old. */
 static int raw_x, raw_y;
+/* The last good readings, the newest first. */
+static int late[HOLD_BACK + 1][2];
+/* The last good readings as they came, with what they were pressed with (the
+   Presto's: none), and how many were put in: for the log, to see what a panel
+   says as it is let go. */
+static struct {
+    /* Where, in the panel's numbers. */
+    int16_t x, y;
+    /* The two pressures. */
+    int16_t z1, z2;
+} trail[TRAIL];
+/* As said. */
+static uint32_t trailed;
 /* Readings since touch_start: good ones, and those thrown away. */
 static uint32_t goods, bads;
 
@@ -236,6 +265,8 @@ static read_t chip_read(int *x, int *y) {
     *y = ys[TIMES / 2];
     last_z1 = z1;
     last_z2 = z2;
+    trail[trailed % TRAIL].z1 = (int16_t)z1;   /* touch_poll puts the place there */
+    trail[trailed % TRAIL].z2 = (int16_t)z2;
     return READ_GOOD;
 }
 
@@ -268,9 +299,20 @@ void touch_poll(void) {
     case READ_GOOD:
         goods++;
         misses = spoilt = 0;
-        raw_x = x;
-        raw_y = y;
-        if (++hits >= DOWN_AFTER)
+        trail[trailed % TRAIL].x = (int16_t)x;
+        trail[trailed % TRAIL].y = (int16_t)y;
+        trailed++;
+        for (int i = HOLD_BACK; i > 0; i--) {
+            late[i][0] = late[i - 1][0];
+            late[i][1] = late[i - 1][1];
+        }
+        late[0][0] = x;
+        late[0][1] = y;
+        if (++hits > HOLD_BACK) {        /* so many since the last gap: the oldest of them */
+            raw_x = late[HOLD_BACK][0];
+            raw_y = late[HOLD_BACK][1];
+        }
+        if (hits >= DOWN_AFTER + HOLD_BACK)
             down = true;
         break;
     case READ_BAD:                       /* neither: the touch goes on where it was, if it does */
@@ -305,17 +347,16 @@ bool touch_blind(void) {
    was turned 180 degrees then. */
 #define MAP_ONE 65536
 
-/* Where, in the picture's pixels (touch.h). */
-bool touch_at(int *x, int *y) {
-    int rx, ry, w, h;
-    bool now = touch_raw(&rx, &ry);
+/* One of the panel's numbers as the picture's pixels (touch.h). */
+bool touch_map(int from_x, int from_y, int *x, int *y) {
+    int rx = from_x, ry = from_y, w, h;
     screen_grab_size(&w, &h);
     if (touch_learns()) {
         int32_t map[STORE_TOUCH];
         if (!store_touch(map))
             return false;
-        rx = (int)(((int64_t)map[0] * raw_x + (int64_t)map[1] * raw_y + map[2] + MAP_ONE / 2) / MAP_ONE);
-        ry = (int)(((int64_t)map[3] * raw_x + (int64_t)map[4] * raw_y + map[5] + MAP_ONE / 2) / MAP_ONE);
+        rx = (int)(((int64_t)map[0] * from_x + (int64_t)map[1] * from_y + map[2] + MAP_ONE / 2) / MAP_ONE);
+        ry = (int)(((int64_t)map[3] * from_x + (int64_t)map[4] * from_y + map[5] + MAP_ONE / 2) / MAP_ONE);
         if (map[6] != RESTOUCH_ROTATE_180) {   /* another build's: the picture has been turned since */
             rx = w - 1 - rx;
             ry = h - 1 - ry;
@@ -323,7 +364,14 @@ bool touch_at(int *x, int *y) {
     }
     *x = rx < 0 ? 0 : rx >= w ? w - 1 : rx;
     *y = ry < 0 ? 0 : ry >= h ? h - 1 : ry;
-    return now;
+    return true;
+}
+
+/* Where, in the picture's pixels (touch.h). */
+bool touch_at(int *x, int *y) {
+    int rx, ry;
+    bool now = touch_raw(&rx, &ry);
+    return touch_map(rx, ry, x, y) && now;
 }
 
 /* Solves three equations with three unknowns: m's rows, the last number of
@@ -402,6 +450,21 @@ bool touch_learn(const int raw[][2], const int want[][2], int n, int *worst) {
     map[6] = RESTOUCH_ROTATE_180;
     store_set_touch(map);
     return true;
+}
+
+/* For the log (touch.h). */
+void touch_trail(char *out, int cap) {
+    int n = 0;
+    uint32_t have = trailed < TRAIL ? trailed : TRAIL;
+    if (cap > 0)
+        out[0] = '\0';
+    for (uint32_t i = trailed - have; i < trailed && n < cap; i++) {
+        int more = snprintf(out + n, (size_t)(cap - n), "%s%d,%d %d/%d", n ? "  " : "", trail[i % TRAIL].x,
+                            trail[i % TRAIL].y, trail[i % TRAIL].z1, trail[i % TRAIL].z2);
+        if (more < 0)
+            return;
+        n += more;
+    }
 }
 
 /* For the log (touch.h). */

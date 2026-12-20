@@ -231,8 +231,12 @@ static void measure(char got, int x, int y) {
         printf("touch: '%c' wanted, '%c' came - the other layer's\n", want, got);
         return;
     }
-    if (got != want)
+    if (got != want) {
+        char last[150];                  /* what the panel said as it was let go (delivery 90) */
+        touch_trail(last, sizeof last);
         printf("touch: '%c' wanted, '%c' came, at %d, %d - %d, %d off\n", want, got, x, y, x - mx, y - my);
+        printf("touch: its last readings: %s\n", last);
+    }
     if (measured < PRESSES_MAX) {
         off_x[measured] = (int16_t)(want == ' ' ? 0 : x - mx);   /* the bar is wide: where along it does not matter */
         off_y[measured++] = (int16_t)(y - my);
