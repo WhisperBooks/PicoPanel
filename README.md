@@ -18,7 +18,6 @@ deliveries say so still). The timings are still in it.
 | Folder | What it is |
 |---|---|
 | `PicoPanel/` | THE FIRMWARE, in C on the Pico SDK: the link and the card's books, the WiFi's setup, the panel's screens (home, "Settings", the library, pairing) for the Presto's screen or the ResTouch's under a W board - and the timings it began with. `spike/speedtest_c` until delivery 104. |
-| `spike/` | `speedtest.py`: the first timing test, MicroPython, throwaway. |
 | `lib/` | Third-party code, vendored with its licence: `no-OS-FatFS-SD-SDIO-SPI-RPi-Pico` (Carl Kugler's SD driver, without its SDIO half, and ChaN's FatFs - `VENDORED.txt`); `qrcodegen` (Nayuki's QR codes, MIT); `sqlite` (SQLite 3.55.0, public domain - the card's book catalogue, `VENDORED.txt`). |
 | `licenses/` | The licenses of everything in the firmware from elsewhere, for the panel to show one day (since delivery 67): `index.txt` the list, `README.md` how it was made and what is open. NO .uf2 FROM BEFORE DELIVERY 68 IS TO BE GIVEN TO ANYONE: GPL 3 code was in them. |
 | `tools/` | `make_splash.py` (the splash's picture); `make_page.py` (the WiFi setup's page, from its .html); `verify_fill.c` - checks a card filled by the Presto's `/fill` on Windows (notes/spike.md 18; built as `verify_fill.exe`). |
@@ -142,8 +141,12 @@ the timings' own screen, lines and graph, and a touch there goes back to the hom
 screen; "System..." has "About" (version, name, address, books, time up),
 "Factory Reset" (it says what goes, and asks: "Cancel" or "Reset" - no code, the
 panel is in your hand; then ten seconds with "Cancel", as above) and four things drawn as to come: "Licenses", "Account",
-"Update", "Send Log" ("More" shows the rows a page has beyond five). Developer mode: touch About's first line seven times quickly; a line
-there says it is on; seven more turn it off. Nothing depends on it yet. "Back"
+"Update", "Send Log" ("More" shows the rows a page has beyond five). Developer
+mode: touch the About page seven times, anywhere between its title and "Back",
+no more than 3 s apart; from the third touch a line counts them down, then
+"Developer mode is on" stands there; seven more turn it off (since delivery 106
+- the first line alone before, too small a place). Nothing depends on it yet.
+"Back"
 at each foot.
 
 **Pairing on the panel** (since delivery 100, notes/spike.md 57): "Pairings..." in
@@ -210,7 +213,9 @@ delivery 51).
 
 ## The MicroPython test
 
-`spike/speedtest.py`, from Thonny, on Pimoroni's MicroPython (the Presto
+`spike/speedtest.py` - NOT IN THE REPOSITORY SINCE THE MOVE (it went with the
+`spike` folder in 104's commit; `git show a853cda:spike/speedtest.py` has it) -
+ran from Thonny, on Pimoroni's MicroPython (the Presto
 comes with it; the Plus 2 W takes `pico_plus2-v1.29.0-2-...uf2`, the
 Pico 2 W `pico2_w-v1.29.0-2-...uf2`, from `pimoroni-pico`'s releases).
 How to run it is at its top. A third of C's speed (notes/spike.md 4).

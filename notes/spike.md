@@ -4578,3 +4578,21 @@ sizes, looked at. The home bench with the new flow: "System" after "Reset", draw
 whole when the count is over. Both firmwares built, no warnings.
 NOT RUN ANYWHERE: factory_reset and do_update with it - a board's first reset or
 update is their test.
+
+THE OWNER 21:29, with one of 103 - 105 on the Presto: "About doesn't set dev mode".
+WHAT 103 MADE: the seven touches counted on About's first line only - 22 of the
+picture's 240 pixels, 6 mm high on the Presto - and a touch that came down
+anywhere else began the count anew; nothing on the screen or in the log said a
+touch had counted. On the PC it worked, touched at that line's middle. WHICH OF
+THE TWO it was on the panel is not known: nothing was logged.
+DELIVERY 106: ALL OF THE PAGE between the title's rule and "Back" counts; 3 s
+between touches (it was 2); FROM THE THIRD TOUCH A LINE COUNTS THEM DOWN ("4 more:
+developer mode on", "... off" on the way back) where "Developer mode is on"
+stands after; and the log has "settings: About touched, N of 7" for each. menu.c
+alone on the PC, 19 cases; the home bench; both firmwares built, no warnings.
+NOT SEEN: a board.
+
+AND 21:31, "Refresh git (105) and check": GitHub's main (45512bd, "After refactor
+(OK)") IS DELIVERY 105 FILE FOR FILE, the 62 files of PicoPanel/ as renames - but
+spike/speedtest.py is deleted (619a2f7), the spike folder with it. Asked whether
+that was meant; not put back; README and toolchain.md say where git has it.

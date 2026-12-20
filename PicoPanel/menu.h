@@ -21,11 +21,13 @@
    "Back". A NEW THING IS A LINE IN menu.c's `items` (and a value here when
    home.c is to do something for it).
 
-   DEVELOPER MODE: "About"'s first line touched seven times, each within 2 s of
-   the last and nothing else touched between - nothing shows until it is on,
-   then a line there says so (20:56: "only if it is"), and seven more turn it
-   off. Off when the panel starts; NOTHING IS BEHIND IT YET (menu_developer is
-   what will ask).
+   DEVELOPER MODE: "About" touched seven times anywhere between its title and
+   "Back", each within 3 s of the last. From the third touch a line there says
+   how many more it takes ("4 more: developer mode on"); on, "Developer mode is
+   on" stands there (20:56: "only if it is"), and seven more turn it off. Off
+   when the panel starts; NOTHING IS BEHIND IT YET (menu_developer is what will
+   ask). Until delivery 106 the place was the first line alone and nothing
+   showed the count: "About doesn't set dev mode" (the owner 21:29).
 
    The home screen (home.c) puts it on and takes it off, and is what turns the
    screen off and on; while it is on and lit, home_step calls menu_step.

@@ -73,7 +73,8 @@ terminal is open.
 1. Thonny (thonny.org - the Windows installer has its own Python).
 2. Tools > Options > Interpreter: **MicroPython (Raspberry Pi Pico)**,
    the board's COM port.
-3. Open `spike\speedtest.py`, set MODE at its top, **Run current script**
+3. Open `spike\speedtest.py` (not in the repository since the move of
+   2026-12-20: `git show a853cda:spike/speedtest.py`), set MODE at its top, **Run current script**
    (F5): it runs on the board, its prints in Thonny's Shell. Stop (Ctrl+F2)
    before the next.
 

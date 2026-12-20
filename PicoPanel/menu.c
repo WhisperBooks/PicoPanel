@@ -53,15 +53,19 @@ typedef enum {
 /* A page's rows at most. */
 #define ROWS 5
 /* DEVELOPER MODE (the owner 2026-12-20 20:55: "The About page should also have
-   a 7 tap hidden "Enable Developer Mode" function"): "About"'s first line - the
-   version - touched this many times ... */
+   a 7 tap hidden "Enable Developer Mode" function"; 20:56: "The about menu
+   should also say if Dev mode is enabled (only if it is) with another 7 taps to
+   disable it"): "About" touched this many times - ANYWHERE BETWEEN ITS TITLE AND
+   "BACK" since delivery 106; its first line alone before, a strip 6 mm high on
+   the Presto, and a touch beside it began the count anew without a word (the
+   owner 21:29: "About doesn't set dev mode") ... */
 #define SECRET_TAPS 7
-/* ... each within this of the one before, in ms, and nothing else touched
-   between. Nothing shows it until it is on - then a line there says so, and
-   as many touches again turn it off (20:56: "The about menu should also say if
-   Dev mode is enabled (only if it is) with another 7 taps to disable it"). It
-   is off when the panel starts (kept nowhere). */
-#define SECRET_MS 2000u
+/* ... each within this of the one before, in ms. It is off when the panel
+   starts (kept nowhere). */
+#define SECRET_MS 3000u
+/* From this many touches on, a line there says how many more it takes: what is
+   counted can be seen. */
+#define SECRET_HINT 3
 
 /* THE THINGS, page by page in their order - a new one is a line here. ROWS of
    them are shown; a page with more has "More" beside "Back", which shows the
@@ -119,7 +123,7 @@ enum {
     T_MINUS,
     /* As said. */
     T_PLUS,
-    /* "About"'s first line: developer mode's hidden place. */
+    /* "About"'s page, between its title and "Back": developer mode's hidden place. */
     T_SECRET,
     /* A row that leads on: T_ITEM + its row on the page. */
     T_ITEM
@@ -133,6 +137,9 @@ typedef struct {
     int hit;
     /* Developer mode is on. */
     bool dev;
+    /* The touches it still takes to turn it on or off, when that is to be said
+       (SECRET_HINT); 0: nothing said. */
+    int more;
     /* The panel's facts (menu.h). */
     menu_facts_t f;
 } menu_t;
@@ -212,8 +219,8 @@ static box_t place_of(const lay_t *l, const menu_t *m, int what) {
         int w = (foot.w - gap) / 2;
         return (box_t){foot.x + foot.w - w, foot.y, w, foot.h};
     }
-    if (what == T_SECRET && m->page == P_ABOUT)          /* its first line, all the width */
-        return (box_t){l->m, l->row, l->w - 2 * l->m, l->big ? 30 : 22};
+    if (what == T_SECRET && m->page == P_ABOUT)          /* all between the rule and the foot */
+        return (box_t){0, l->rule, l->w, l->foot - l->rule};
     for (int row = 0; row < ROWS; row++) {
         int i = item_of(m->page, m->first + row);
         if (i < 0)
@@ -311,8 +318,13 @@ static void paint(const screen_canvas_t *to) {
     if (shown.page == P_ABOUT) {
         for (int i = 0; i < MENU_ABOUT; i++)
             screen_label_cut(to, l.m, y + i * pitch, text_w, small, shown.f.about[i], i == 0 ? C_TEXT : C_DIM);
-        if (shown.dev)
+        if (shown.more) {                /* the count, where the line that says it is on stands */
+            char text[MENU_LINE];
+            snprintf(text, sizeof text, "%d more: developer mode %s", shown.more, shown.dev ? "off" : "on");
+            screen_label(to, l.m, y + MENU_ABOUT * pitch, small, text, C_DIM);
+        } else if (shown.dev) {
             screen_label(to, l.m, y + MENU_ABOUT * pitch, small, "Developer mode is on", C_TITLE);
+        }
     } else if (shown.page == P_RESET && shown.f.reset_why[0]) {
         screen_label(to, l.m, y, small, "Not now.", C_TEXT);
         screen_label_words(to, l.m, y + pitch, text_w, pitch, small, shown.f.reset_why, C_DIM, 5);
@@ -344,6 +356,7 @@ static void show(void) {
     int y0 = l.h, y1 = 0;
     /* all of it: another page, or a page of the facts and they changed */
     bool all = redraw || now.page != shown.page || now.first != shown.first || now.dev != shown.dev ||
+               now.more != shown.more ||
                (now.page == P_ABOUT && memcmp(now.f.about, shown.f.about, sizeof now.f.about) != 0) ||
                (now.page == P_RESET && strcmp(now.f.reset_why, shown.f.reset_why) != 0);
     /* else what is touched, what was, and the brightness's row */
@@ -351,6 +364,8 @@ static void show(void) {
                            now.f.bright != shown.f.bright ? T_PLUS : T_NONE};
     for (int i = 0; i < 3 && !all; i++) {
         box_t b = place_of(&l, &now, things[i]);
+        if (things[i] == T_SECRET)
+            continue;                    /* the hidden place: nothing shows that it is touched */
         if (b.w > 0 && b.y < y0)
             y0 = b.y;
         if (b.w > 0 && b.y + b.h > y1)
@@ -394,13 +409,16 @@ void menu_redraw(void) {
 /* Each time round (menu.h). */
 menu_want_t menu_step(bool down, int x, int y) {
     menu_want_t want = MENU_NOTHING;
+    uint32_t ms = to_ms_since_boot(get_absolute_time());
     /* a thing is what the finger came down on, nothing once it has left it, and
        counts when it is let go there */
     int at = down ? thing_at(x, y) : T_NONE;
+    if (taps > 0 && (ms - tap_ms > SECRET_MS || now.page != P_ABOUT))
+        taps = 0;                        /* the hidden place's count: over when it was left too long */
     if (down && !was_down) {
         now.hit = at;
         if (at != T_SECRET)
-            taps = 0;                    /* anything else touched between: counted anew */
+            taps = 0;                    /* ... or anything else was touched between */
     } else if (down && at != now.hit) {
         now.hit = T_NONE;
     } else if (!down && was_down && now.hit != T_NONE) {
@@ -413,14 +431,13 @@ menu_want_t menu_step(bool down, int x, int y) {
         else if (what == T_MORE)
             now.first = item_of(now.page, now.first + ROWS) >= 0 ? now.first + ROWS : 0;
         else if (what == T_SECRET) {
-            uint32_t ms = to_ms_since_boot(get_absolute_time());
-            taps = taps > 0 && ms - tap_ms <= SECRET_MS ? taps + 1 : 1;
+            taps++;
             tap_ms = ms;
+            printf("settings: About touched, %d of %d\n", taps, SECRET_TAPS);   /* (106: so /log shows it counts) */
             if (taps >= SECRET_TAPS) {
                 now.dev = !now.dev;
                 taps = 0;
-                printf("settings: developer mode %s - About's first line touched %d times\n", now.dev ? "on" : "off",
-                       SECRET_TAPS);
+                printf("settings: developer mode %s - About touched %d times\n", now.dev ? "on" : "off", SECRET_TAPS);
             }
         }
         else if (what == T_DO) {
@@ -440,6 +457,7 @@ menu_want_t menu_step(bool down, int x, int y) {
             now.first = 0;               /* another page: from its first thing */
     }
     was_down = down;
+    now.more = taps >= SECRET_HINT ? SECRET_TAPS - taps : 0;
     if (want == MENU_NOTHING || want == MENU_DIMMER || want == MENU_BRIGHTER)
         show();                          /* it stays: its picture kept up */
     return want;

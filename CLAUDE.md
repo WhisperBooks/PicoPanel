@@ -5,11 +5,14 @@ up to date with every change. The rules follow fpcBookManager's and
 epubunum's CLAUDE.md (same owner, same conventions); where this file is
 silent, those apply.
 
-## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 - 105 added 2026-12-20, 105 at 21:35)
+## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 - 106 added 2026-12-20, 106 at 21:45)
 
 For a session starting cold: this first, then Rules and Deliveries below, then
 the parts of notes/spike.md it names. It replaces what an older note says where
-they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 - 105.
+they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 - 106.
+GITHUB HAS 105 (45512bd, 21:31, "After refactor (OK)" - the owner's word that it
+builds): looked at, file for file what was delivered, but spike/speedtest.py is
+gone with the spike folder (619a2f7). Asked whether that was meant; not put back.
 
 THE FIRMWARE IS IN PicoPanel/ SINCE DELIVERY 104, AND IS PicoPanel.uf2 /
 PicoPanel.bin (the owner 2026-12-20 21:06: "The app is in a folder called spike
@@ -222,6 +225,10 @@ THE UPDATE, IN SHORT (update.c, update.h; spike.md 45)
 
 NEXT. THE SOUND IS AT A BOOK'S SPEED (97, seen on both), THE HOME SCREEN AND THE
 SCREEN'S OFF AND ON ARE SEEN (98, 99). THE PRESTO IS THE MAIN PANEL.
+00000. 106: "About doesn't set dev mode" (the owner 21:29, with 103 - 105) - THE
+   PLACE WAS TOO SMALL (the first line, 6 mm on the Presto) AND SAID NOTHING: now
+   anywhere on the page, "N more" from the third touch, each touch in /log. If it
+   still does not come on: his /log's "settings: About touched" lines, or none.
 0000. 105, TEN SECONDS WITH "CANCEL" (count.c) before the factory reset erases and
    before new firmware is written, however asked for: NOT SEEN ON A PANEL. To see:
    "Settings" > "System" > "Factory Reset" > "Reset", the count, "Cancel" - and
@@ -2772,4 +2779,24 @@ first if that is not done; it goes onto 95 to 104.
   warnings. NOT RUN: factory.c's and main.c's part. NOT SEEN: a board.
 - NEXT: the handover's 0000; the licenses, then themes.
 
-Last number used: 105
+Delivery 106 (on top of 105, which GitHub has): DEVELOPER MODE'S SEVEN TOUCHES
+COUNT ANYWHERE ON "ABOUT", AND ARE SHOWN. Files: PicoPanel/menu.c, menu.h;
+README.md, notes/spike.md (61's end), notes/toolchain.md, notes/handover.md,
+CLAUDE.md (the handover too), version.h (106). ONLY THESE: GitHub has the moved
+folder, the zip is small again and goes onto 105.
+- WHY: the owner 21:29, "About doesn't set dev mode". On the PC it did - on the
+  first line, a strip 22 of the picture's 240 pixels high, 6 mm on the Presto;
+  a touch that came down beside it began the count anew, and nothing showed
+  either. NOT KNOWN which it was on his panel: no log of it seen.
+- NOW: all of the page between the title's rule and "Back" counts; 3 s between
+  touches (2 before); from the third, "4 more: developer mode on" where "Developer
+  mode is on" then stands; "settings: About touched, N of 7" in the log for each.
+- ALSO: README and toolchain.md say spike/speedtest.py is not in the repository
+  since the move (GitHub's 619a2f7 deleted it; asked whether that was meant).
+- SEEN HERE: menu.c alone, 19 cases (anywhere on the page, its first and last
+  rows, the title between, too slowly, Back, the line that counts and its going);
+  the home bench; the picture; both firmwares built, no warnings. NOT SEEN: a
+  board.
+- NEXT: the handover's 00000; the licenses, then themes.
+
+Last number used: 106
