@@ -18,7 +18,7 @@
    - pairing BY THE READER'S CODE (6): readers heard announcing on 47820
      are listed; the Presto asks one (POST /pair to the reader's server),
      the reader shows a code, the code is typed - FROM THE PC for now
-     (speedtest's /code/NNNNNN; a touch keypad later) - and the Presto
+     (port 8000's /code/NNNNNN; a touch keypad later) - and the Presto
      sends it (POST /pair/confirm): the token the reader answers is kept
      under the reader's id, ON THE CARD (/picopanel-link.txt), with the
      Presto's own id.

@@ -1,5 +1,5 @@
 """The keyboard's letters (delivery 81): a font's plain characters, 32 - 126,
-drawn at four sizes into spike/speedtest_c/font_roboto.h - sixteen shades a
+drawn at four sizes into PicoPanel/font_roboto.h - sixteen shades a
 pixel, two pixels a byte -, and four signs of a keyboard's that are drawn here:
 shift, shift pressed, capitals locked, delete.
 
@@ -16,7 +16,7 @@ import sys
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
 
-TO = "spike/speedtest_c/font_roboto.h"
+TO = "PicoPanel/font_roboto.h"
 # Each size: the name in the code, the em in pixels.
 SIZES = [("font_12", 12), ("font_16", 16), ("font_24", 24), ("font_36", 36)]
 # The signs' codes, before the letters.

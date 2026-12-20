@@ -5,11 +5,18 @@ up to date with every change. The rules follow fpcBookManager's and
 epubunum's CLAUDE.md (same owner, same conventions); where this file is
 silent, those apply.
 
-## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 - 103 added 2026-12-20, 103 at 21:05)
+## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 - 104 added 2026-12-20, 104 at 21:25)
 
 For a session starting cold: this first, then Rules and Deliveries below, then
 the parts of notes/spike.md it names. It replaces what an older note says where
-they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 - 103.
+they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 - 104.
+
+THE FIRMWARE IS IN PicoPanel/ SINCE DELIVERY 104, AND IS PicoPanel.uf2 /
+PicoPanel.bin (the owner 2026-12-20 21:06: "The app is in a folder called spike
+and the code is speedtest_c - it should be PicoPanel"). Everything written
+before - this file's log of deliveries, notes/spike.md - says spike/speedtest_c
+and speedtest.uf2 / speedtest.bin: THE SAME FILES. Nothing else was changed by
+the move (spike.md 60).
 
 WHERE IT STANDS
 - BOTH PANELS TAKE UPDATES OVER THE WIFI (the owner 23:21: "OK, both update"; 23:25:
@@ -151,8 +158,9 @@ WHERE IT STANDS
   of whole books one after another: BY THE CODE, NEVER RUN (spike.md 54's end).
 - A panel today: an SD card of books (.epub, .m4b, .m4a, .mp3) served to
   epubunum's readers over WiFi, streamed and copied; its WiFi set from a phone,
-  or on its own screen; /factory-reset. Still the spike's program
-  (spike/speedtest_c), not the product; its own UI is to be made.
+  or on its own screen; /factory-reset. The spike's program grown: PicoPanel/
+  since 104 (spike/speedtest_c before). Its files still say "NOT product code":
+  the owner has not said otherwise.
 
 | Seen on the owner's panels | Build | spike.md |
 |---|---|---|
@@ -190,7 +198,8 @@ pairing can be, built on them. Not seen: the WiFi's own screens (82, /setup), th
 touched while a book is sent, a pen on the Presto.
 
 THE UPDATE, IN SHORT (update.c, update.h; spike.md 45)
-- `curl.exe -T speedtest.bin http://ADDRESS:8000/update/KEY`, KEY being UPDATE_KEY
+- `curl.exe -T PicoPanel.bin http://ADDRESS:8000/update/KEY` (speedtest.bin until
+  104), KEY being UPDATE_KEY
   in his wifi.cmake; `/update` says what runs. His script, kept outside the
   repository, one a board, sends it and asks /update until the trial is over
   (23:06; put to him with the key read from wifi.cmake).
@@ -213,6 +222,11 @@ THE UPDATE, IN SHORT (update.c, update.h; spike.md 45)
 
 NEXT. THE SOUND IS AT A BOOK'S SPEED (97, seen on both), THE HOME SCREEN AND THE
 SCREEN'S OFF AND ON ARE SEEN (98, 99). THE PRESTO IS THE MAIN PANEL.
+000. 104 MOVED THE FOLDER AND CHANGED NO BEHAVIOUR (but "root" on a book's page): on his PC `git mv
+   spike/speedtest_c PicoPanel` BEFORE the zip, the old build folder deleted,
+   the project imported from PicoPanel\ - and that it built and ran is to be
+   heard. Its first line is "PicoPanel 0.1.104 on ..." (it was "speedtest
+   (PicoPanel ...)"), the WiFi's host name PicoPanel.
 00. 103 ON THE PRESTO: "Settings" and each row; the library with his books - how
    long a row takes to scroll (each asks SQLite, which looks at every book), the
    names as they sort; "Factory Reset" as far as "Cancel"; About's seven touches.
@@ -394,7 +408,7 @@ the product exists yet.
   RPi-Pico with ChaN's FatFs, VENDORED in lib/ (VENDORED.txt: tag,
   commit, what was taken) - notes/spike.md 9. Vendored code is not held
   to this file's rules (ASCII, comments) and is built with the SDK's
-  flags; FatFs's settings are ours (spike/speedtest_c/ffconf.h). ITS
+  flags; FatFs's settings are ours (PicoPanel/ffconf.h). ITS
   crash.c TAKES THE HARDFAULT VECTOR and ends in a breakpoint - a
   locked-up core with no debugger; main.c puts its own crash_isr over it
   in the SRAM vector table at the start (delivery 35) - the vendored
@@ -2701,6 +2715,31 @@ notes/spike.md (59), notes/handover.md, CLAUDE.md (the handover too), version.h
   the SQL against the PC's SQLite; both firmwares built, no warnings. The C heap:
   Presto 12.2 KB, Plus 2 W 35.3. NOT RUN: main.c's part, catalog_sorted on a
   board. NOT SEEN: a board.
-- NEXT: the handover's 00; 104 the licenses shown (the owner 20:58), then themes.
+- NEXT: the handover's 00; the licenses shown (the owner 20:58), then themes.
 
-Last number used: 103
+Delivery 104 (on top of 103): spike/speedtest_c IS PicoPanel/, speedtest IS
+PicoPanel. TO BE DONE FIRST, at the repository's top: `git mv spike/speedtest_c
+PicoPanel` - a zip cannot move a folder. Then the zip: ALL of PicoPanel/ (62
+files, so the folder is right whatever was in it), tools/ (make_splash.py,
+make_page.py, make_font.py, verify_fill.c), lib/*/VENDORED.txt (3), README.md,
+notes/spike.md (60), notes/toolchain.md, notes/handover.md, CLAUDE.md (the
+handover too), version.h (104). It goes onto 95 to 103 once the folder is moved.
+- WHY: the owner 21:06, "Can we refactor this? The app is in a folder called
+  spike and the code is speedtest_c - it should be PicoPanel".
+- NOW: the folder; CMakeLists.txt (project and target PicoPanel - PicoPanel.uf2,
+  .bin, .elf; the paths to lib/, wifi.cmake and version.h one level up, not
+  two; the host name PicoPanel); main.c (the first line "PicoPanel 0.1.N on
+  ...", the details' first line "PicoPanel N", /update's words say
+  PicoPanel.bin, picopanel_time_set); the paths in tools/ and VENDORED.txt.
+  NOTHING ELSE: no file split, no name inside changed, "NOT product code" still
+  at each file's head, notes/spike.md still so named, spike/speedtest.py where
+  it was. An image is known by its own mark, not its file's name: a panel with
+  103 takes 104's PicoPanel.bin. AND ONE WORD (the owner 21:08: "Folder - "the
+  card's top" - shouldn't that be root?"): a book in no folder has "root" on its
+  page (library.c).
+- SEEN HERE: both firmwares configured and built from nothing in PicoPanel/, no
+  warnings; the bench; GitHub's head and 103, each with the folder moved and
+  the zip, are this tree. NOT SEEN: his PC's build after the move; a board.
+- NEXT: the handover's 000.
+
+Last number used: 104

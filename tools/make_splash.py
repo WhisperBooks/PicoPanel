@@ -38,7 +38,7 @@ STRAP_TEXT = 'You\u2019ve seen the Film, now Watch the Book'
 # the spines' colours (ReaderWebOS's)
 SPINES = [(122, 46, 46), (150, 64, 52), (60, 96, 74), (44, 80, 120), (198, 186, 160), (92, 62, 104),
           (176, 120, 60), (70, 70, 90), (140, 150, 120), (210, 200, 182), (110, 40, 60), (48, 110, 120)]
-OUT = 'spike/speedtest_c/'
+OUT = 'PicoPanel/'
 
 
 def shelf(d, f, w_px, shelf_y, hmin, hmax, wmin, wmax, margin, lit_at, seed=7):

@@ -7,7 +7,7 @@ So ONE machine: Windows 10/11 builds, flashes, times and debugs. No Mac,
 no Pi, no WSL.
 
 SEEN HERE (the cloud workspace, Linux): Pico SDK 2.3.1 builds
-spike/speedtest_c for both boards, no warnings - by PICO_SDK_PATH, and
+PicoPanel/ (spike/speedtest_c until delivery 104) for both boards, no warnings - by PICO_SDK_PATH, and
 by the extension's own layout (a .pico-sdk folder as the extension makes
 it, with no PICO_SDK_PATH: the block at the top of its CMakeLists.txt
 found the SDK and the compiler). NOT SEEN: anything on Windows.
@@ -20,12 +20,14 @@ found the SDK and the compiler). NOT SEEN: anything on Windows.
    needed." It downloads the SDK, the Arm toolchain, CMake, Ninja,
    picotool and OpenOCD itself, into `%USERPROFILE%\.pico-sdk`.
 3. The Pico icon (left bar) > **Import Project** > the folder
-   `spike\speedtest_c` of the repository. SDK 2.3.1 when it asks (the
+   `PicoPanel` of the repository (it was `spike\speedtest_c` until delivery
+   104 - AFTER THE MOVE: import the new folder, and delete its `build`
+   folder once, CMake keeps the old path in it). SDK 2.3.1 when it asks (the
    CMakeLists.txt names it: the extension then fetches toolchain
    15_2_Rel1 and picotool 2.3.1 to go with it). Board (Switch Board,
    below): `pimoroni_presto`, `pimoroni_pico_plus2_w_rp2350`,
    `pico2_w`, or `pimoroni_pico_plus2_rp2350` (the Plus 2 - no WiFi).
-4. **Compile** (the status bar). The .uf2: `spike\speedtest_c\build\speedtest.uf2`.
+4. **Compile** (the status bar). The .uf2: `PicoPanel\build\PicoPanel.uf2`.
    For the Presto the build also runs pioasm on `presto_st7701.pio`
    (since delivery 06); the extension brings pioasm with the SDK
    (`%USERPROFILE%\.pico-sdk\tools\2.3.1\pioasm`) - not seen on
@@ -146,7 +148,7 @@ Ethernet if it can be, so its own WiFi is not in the timing.
   wifi.cmake missing.
 - A CHANGED wifi.cmake is taken at the next Compile - but a .uf2 copied
   without compiling is the old one (the board said "joining your-ssid"):
-  compare `Get-Item wifi.cmake, spike\speedtest_c\build\speedtest.uf2`
+  compare `Get-Item wifi.cmake, PicoPanel\build\PicoPanel.uf2`
   times. Since delivery 04 the build stops while wifi.cmake still says
   your-ssid.
 - LINE ENDINGS: `.gitattributes` keeps LF (the extension needs it).
@@ -187,7 +189,7 @@ Ethernet if it can be, so its own WiFi is not in the timing.
 
 The extension's own CMake and Ninja, a folder for each board or trial
 (build-* is git-ignored; leave the extension's own build/ alone). In
-PowerShell, in spike\speedtest_c:
+PowerShell, in PicoPanel:
 
     $cm = (Get-ChildItem "$env:USERPROFILE\.pico-sdk\cmake\*\bin\cmake.exe" | Select-Object -Last 1).FullName
     $nj = (Get-ChildItem "$env:USERPROFILE\.pico-sdk\ninja\*\ninja.exe" | Select-Object -Last 1).FullName

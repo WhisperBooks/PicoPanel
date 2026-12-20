@@ -7,7 +7,7 @@ What: sqlite3.c and sqlite3.h, exactly as in
   as sqlite.org's download page gives it - checked when fetched)
   SQLITE_SOURCE_ID "2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985"
 Not taken: shell.c (the command-line shell), sqlite3ext.h.
-Changed: nothing. The build options are in spike/speedtest_c/CMakeLists.txt.
+Changed: nothing. The build options are in PicoPanel/CMakeLists.txt.
 
 Licence: public domain (https://www.sqlite.org/copyright.html) - no
 notice needs to go with it.
@@ -20,5 +20,5 @@ valid reason is raised at some future date". For that, SQLite3 Multiple
 Ciphers (MIT; https://utelle.github.io/SQLite3MultipleCiphers) replaces
 this sqlite3.c as it is and reads plain databases.
 
-PicoPanel's own port is spike/speedtest_c/sqlport.c (SQLITE_OS_OTHER:
+PicoPanel's own port is PicoPanel/sqlport.c (SQLITE_OS_OTHER:
 its files over FatFs, its memory in PSRAM, its own stack).

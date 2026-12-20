@@ -4487,3 +4487,44 @@ screens asking it. Not begun.
 AND 21:01: "Most of this can live in static, long-term, data along with fonts etc"
 - the licenses' texts and the themes' table as const data in the flash, as
 font_roboto.h's pictures are; nothing of them in RAM or on the card.
+
+## 60. spike/speedtest_c is PicoPanel/ (delivery 104)
+
+THE OWNER 2026-12-20 21:06: "Can we refactor this? The app is in a folder called
+spike and the code is speedtest_c - it should be PicoPanel".
+
+MOVED AND RENAMED, NOTHING ELSE. The folder spike/speedtest_c is PicoPanel/ at
+the repository's top; the program is PicoPanel (CMake's project and target):
+PicoPanel.uf2 to flash, PicoPanel.bin for /update. In CMakeLists.txt the paths
+to lib/, wifi.cmake and version.h go one level up, not two. The WiFi's host
+name is PicoPanel (it was speedtest). main.c: the log's first line is
+"PicoPanel 0.1.N on <board>, N MHz" (it was "speedtest (PicoPanel 0.1.N) on
+..."), the details' first line "PicoPanel N", /update's words name
+PicoPanel.bin, speedtest_time_set is picopanel_time_set. tools/ and the three
+VENDORED.txt name the new folder.
+
+A ZIP CANNOT MOVE A FOLDER: `git mv spike/speedtest_c PicoPanel` first, on the
+owner's PC - git then keeps each file's history, and whatever is in the folder
+and not in git (the build folders, .vscode) goes with it. A build folder made
+before holds the old path: deleted once. The zip has all of PicoPanel/.
+
+NOT CHANGED, AND WHY. Every section above this one, CLAUDE.md's log, the
+handoffs: they say spike/speedtest_c and speedtest.uf2, which is what they were
+then. notes/spike.md keeps its name - it is cited by section everywhere.
+spike/speedtest.py stays: it is the spike. No file was split and nothing
+inside renamed beyond what is listed: main.c is 3300 lines of port 8000, the
+timings and the main loop, and taking it apart is another piece of work, not
+done unasked. "NOT product code" stands at each file's head: whether it still
+does is the owner's to say.
+
+AN UPDATE ACROSS THE NAMES: update.c knows an image by the mark in it and its
+board, not by its file's name - a panel running 103 takes 104's PicoPanel.bin by
+/update. BY THE CODE, NOT TRIED.
+
+ONE WORD BESIDES (the owner 21:08: "Book details : Folder - "the card's top" -
+shouldn't that be root?"): a book in no folder has "root" for its folder on its
+page (library.c); one in a folder its path, "/potter", as before.
+
+SEEN HERE: both firmwares configured and built from nothing in PicoPanel/, no
+warnings, the same sizes of heap as 103; the bench as before. NOT SEEN: the
+owner's VS Code after the move; a board.

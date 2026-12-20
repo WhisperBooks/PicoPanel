@@ -6,15 +6,19 @@ readers, and the server's own screen on the same board. What
 [fpcBookManager](https://github.com/WhisperBooks/fpcBookManager)'s
 `bookmanagerd` + `bookpanel` do on a Raspberry Pi, without Linux.
 
-**Where it is: the spike.** Nothing of the product is written yet. The
-first thing is to measure - how fast a book goes out over the boards'
-WiFi, with the screen still, drawing, or off - before deciding anything
-(notes/spike.md). fpcBookManager's notes/kickstarter.md section 14 is
-where this began.
+**Where it is: the spike's program, grown into the panel's firmware.** It
+began as a measurement - how fast a book goes out over the boards' WiFi, with
+the screen still, drawing, or off (notes/spike.md; fpcBookManager's
+notes/kickstarter.md section 14 is where this began) - and now serves the
+card's books, pairs, and has its own screens. Since delivery 104 it is named
+for what it is: the folder `PicoPanel/`, the program `PicoPanel.uf2` (they were
+`spike/speedtest_c` and `speedtest.uf2`; the older notes and CLAUDE.md's log of
+deliveries say so still). The timings are still in it.
 
 | Folder | What it is |
 |---|---|
-| `spike/` | The timing tests: `speedtest.py` (MicroPython, throwaway) and `speedtest_c/` (the same test in C on the Pico SDK, with the board's screen off, still or drawing: the Presto's, or the ResTouch's under a W board). |
+| `PicoPanel/` | THE FIRMWARE, in C on the Pico SDK: the link and the card's books, the WiFi's setup, the panel's screens (home, "Settings", the library, pairing) for the Presto's screen or the ResTouch's under a W board - and the timings it began with. `spike/speedtest_c` until delivery 104. |
+| `spike/` | `speedtest.py`: the first timing test, MicroPython, throwaway. |
 | `lib/` | Third-party code, vendored with its licence: `no-OS-FatFS-SD-SDIO-SPI-RPi-Pico` (Carl Kugler's SD driver, without its SDIO half, and ChaN's FatFs - `VENDORED.txt`); `qrcodegen` (Nayuki's QR codes, MIT); `sqlite` (SQLite 3.55.0, public domain - the card's book catalogue, `VENDORED.txt`). |
 | `licenses/` | The licenses of everything in the firmware from elsewhere, for the panel to show one day (since delivery 67): `index.txt` the list, `README.md` how it was made and what is open. NO .uf2 FROM BEFORE DELIVERY 68 IS TO BE GIVEN TO ANYONE: GPL 3 code was in them. |
 | `tools/` | `make_splash.py` (the splash's picture); `make_page.py` (the WiFi setup's page, from its .html); `verify_fill.c` - checks a card filled by the Presto's `/fill` on Windows (notes/spike.md 18; built as `verify_fill.exe`). |
@@ -44,25 +48,25 @@ fpcBookManager's `server/` and `common/` (Free Pascal) are the working
 reference - its `server/linktest.lpr` test vectors are this firmware's
 check that its proofs are the same.
 
-## Building the C timing test
+## Building the firmware
 
 The Pico SDK (2.3.1 here) and an Arm toolchain (`arm-none-eabi-gcc`) -
 from Raspberry Pi's VS Code extension, or by hand with `PICO_SDK_PATH`
 set: **notes/toolchain.md** (Windows: VS Code's Raspberry Pi Pico extension). The WiFi: copy
 `wifi.cmake.example` to `wifi.cmake` (git ignores it) and fill it in.
 
-    cd spike/speedtest_c
+    cd PicoPanel
     cmake -B build -DPICO_BOARD=pimoroni_pico_plus2_w_rp2350     # or pimoroni_presto
     cmake --build build
 
-`build/speedtest.uf2`: hold BOOT, plug in, drop it onto the drive.
+`build/PicoPanel.uf2`: hold BOOT, plug in, drop it onto the drive.
 **The WiFi password is compiled into the .uf2** - never pass one on.
 
 **New firmware over the WiFi** (since delivery 85, notes/spike.md 45), once a
 panel runs 85 or later: with `UPDATE_KEY` in `wifi.cmake`, from the folder of
 the build,
 
-    curl.exe -T speedtest.bin http://IP:8000/update/KEY
+    curl.exe -T PicoPanel.bin http://IP:8000/update/KEY
 
 (the `.bin`, not the `.uf2`). It is looked at first - whole, and this board's -,
 then written beside the one that runs, the screen dark meanwhile, and started on

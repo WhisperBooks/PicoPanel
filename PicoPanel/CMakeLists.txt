@@ -1,4 +1,7 @@
-# speedtest - the WiFi timing in C (notes/spike.md). Not product code.
+# PicoPanel - the panel's firmware (notes/spike.md). It began as the spike's
+# WiFi timing test, spike/speedtest_c, and was named for what it is in delivery
+# 104 (the owner 2026-12-20 21:06); the timings are still in it. Not product
+# code.
 #
 #   cmake -B build -DPICO_BOARD=pimoroni_pico_plus2_w_rp2350
 #   cmake --build build
@@ -39,7 +42,7 @@ set(PICO_BOARD pimoroni_presto CACHE STRING "Board type")
 
 include(pico_sdk_import.cmake)
 
-project(speedtest C CXX ASM)
+project(PicoPanel C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 
@@ -48,7 +51,7 @@ pico_sdk_init()
 # The WiFi: -D on the command line, else wifi.cmake at the repository's
 # root (git ignores it; wifi.cmake.example shows it), else the
 # environment's WIFI_SSID and WIFI_PASSWORD.
-set(WIFI_FILE ${CMAKE_CURRENT_LIST_DIR}/../../wifi.cmake)
+set(WIFI_FILE ${CMAKE_CURRENT_LIST_DIR}/../wifi.cmake)
 if ((NOT DEFINED WIFI_SSID OR NOT DEFINED WIFI_PASSWORD) AND EXISTS ${WIFI_FILE})
     include(${WIFI_FILE})
 endif()
@@ -90,7 +93,7 @@ if (PICO_BOARD STREQUAL "pimoroni_presto" OR PICO_BOARD STREQUAL "pimoroni_pico_
     OR PICO_BOARD STREQUAL "pico2_w")
     # Its SDIO half is left out - after GPL 3 code, and not used (delivery 68;
     # licenses/README.md): no_sdio/ has the few names the rest asks for.
-    add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../lib/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico/src
+    add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../lib/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico/src
                      ${CMAKE_BINARY_DIR}/sdcard)
 
     # SQLite 3.55.0, vendored in lib/sqlite (VENDORED.txt) - the card's book
@@ -100,8 +103,8 @@ if (PICO_BOARD STREQUAL "pimoroni_presto" OR PICO_BOARD STREQUAL "pimoroni_pico_
     # FULL auto_vacuum (deleted rows' pages given back - the owner's
     # "it grows"); built for size, the SDK's flags only (vendored code is
     # not held to -Wall -Wextra).
-    add_library(sqlite3 STATIC ${CMAKE_CURRENT_LIST_DIR}/../../lib/sqlite/sqlite3.c)
-    target_include_directories(sqlite3 PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../../lib/sqlite)
+    add_library(sqlite3 STATIC ${CMAKE_CURRENT_LIST_DIR}/../lib/sqlite/sqlite3.c)
+    target_include_directories(sqlite3 PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../lib/sqlite)
     target_compile_definitions(sqlite3 PUBLIC
         SQLITE_OS_OTHER=1 SQLITE_THREADSAFE=0 SQLITE_ENABLE_MEMSYS5
         SQLITE_OMIT_LOAD_EXTENSION SQLITE_OMIT_WAL SQLITE_DEFAULT_MEMSTATUS=0
@@ -125,10 +128,10 @@ option(PICOPANEL_ROTATE_180 "Turn the ResTouch's picture 180 degrees" OFF)
 # The WiFi set from a phone, and kept in the board's flash (delivery 68,
 # setup.h), for the boards with a screen; Nayuki's QR codes (lib/qrcodegen,
 # VENDORED.txt); and what stands for the SD driver's SDIO half (no_sdio/).
-set(QRCODEGEN ${CMAKE_CURRENT_LIST_DIR}/../../lib/qrcodegen)
+set(QRCODEGEN ${CMAKE_CURRENT_LIST_DIR}/../lib/qrcodegen)
 set(SETUP_SOURCES setup.c portal.c store.c factory.c update.c canvas.c keys.c touch.c aim.c touchtest.c wifiui.c home.c menu.c library.c pairui.c no_sdio/no_sdio.c ${QRCODEGEN}/qrcodegen.c)
 
-function(speedtest_firmware name)
+function(picopanel_firmware name)
     add_executable(${name} main.c clock.c)
     if (SPEEDTEST_NO_COPY)
         target_compile_definitions(${name} PRIVATE SPEEDTEST_TX_SINGLE_PBUF=0)
@@ -138,7 +141,7 @@ function(speedtest_firmware name)
         WIFI_SSID=\"${WIFI_SSID}\"
         WIFI_PASSWORD=\"${WIFI_PASSWORD}\"
         BOARD_NAME=\"${PICO_BOARD}\"
-        CYW43_HOST_NAME=\"speedtest\"
+        CYW43_HOST_NAME=\"PicoPanel\"
         UPDATE_KEY=\"${UPDATE_KEY}\"
     )
 
@@ -158,7 +161,7 @@ function(speedtest_firmware name)
     # lwipopts.h here; version.h at the repository's root.
     target_include_directories(${name} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}
-        ${CMAKE_CURRENT_LIST_DIR}/../..
+        ${CMAKE_CURRENT_LIST_DIR}/..
         ${CMAKE_CURRENT_LIST_DIR}/no_sdio
         ${QRCODEGEN}
     )
@@ -237,8 +240,8 @@ function(speedtest_firmware name)
     pico_add_extra_outputs(${name})
 endfunction()
 
-# speedtest.uf2: the test, for every board.
-speedtest_firmware(speedtest)
+# PicoPanel.uf2 (and PicoPanel.bin, for /update): for every board.
+picopanel_firmware(PicoPanel)
 
 # Our own files with all of gcc's usual warnings (the SDK's are built as
 # the SDK builds them): a build with a warning is not delivered.

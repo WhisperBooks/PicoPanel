@@ -8,6 +8,6 @@ Licence: MIT, Project Nayuki - at the head of each file, and in
 licenses/qrcodegen.txt.
 Changed: nothing. Not taken: the demo, the tests, the other languages.
 
-Used by spike/speedtest_c/setup.c: the WiFi setup's two codes, version 4
+Used by PicoPanel/setup.c: the WiFi setup's two codes, version 4
 at most. Third-party code: PicoPanel's own rules (ASCII only, a comment on
 every declaration) are not applied to it.

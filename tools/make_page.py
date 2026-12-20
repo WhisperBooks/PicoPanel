@@ -1,5 +1,5 @@
-"""The WiFi setup's page (delivery 68): spike/speedtest_c/portal_page.html
-made into spike/speedtest_c/portal_page.h, a C string in flash. The page is
+"""The WiFi setup's page (delivery 68): PicoPanel/portal_page.html
+made into PicoPanel/portal_page.h, a C string in flash. The page is
 edited as HTML; this is run after. Comments of the page that begin a line
 and blank lines are left out, and the blanks a line begins with.
 
@@ -8,8 +8,8 @@ Run from the repository root:
 """
 import re
 
-FROM = "spike/speedtest_c/portal_page.html"
-TO = "spike/speedtest_c/portal_page.h"
+FROM = "PicoPanel/portal_page.html"
+TO = "PicoPanel/portal_page.h"
 
 
 def main():

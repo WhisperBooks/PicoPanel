@@ -1,4 +1,8 @@
-/* speedtest - the WiFi timing in C (notes/spike.md). NOT product code.
+/* PicoPanel - the panel's firmware (notes/spike.md). NOT product code.
+   It began as "speedtest", the WiFi timing in C, in spike/speedtest_c; named
+   for what it is in delivery 104 (the owner 2026-12-20 21:06: "The app is in a
+   folder called spike and the code is speedtest_c - it should be PicoPanel").
+   The timings are still here.
 
    The same test as spike/speedtest.py: joins the WiFi, listens on port
    8000, and answers GET /N with N MB of bytes from memory (not the card),
@@ -55,7 +59,7 @@
    page too.
 
    NEW FIRMWARE OVER THE WIFI (delivery 85): PUT /update/KEY with
-   speedtest.bin (update.h); /update says what runs.
+   PicoPanel.bin (update.h); /update says what runs.
 
    HOW SOON LOST DATA IS SENT AGAIN (delivery 64): /resend says TCP's step,
    /resend/N sets it to N ms until a restart - notes/spike.md 31.
@@ -111,7 +115,7 @@
 #define PRESTO_LWIP_SRAM 0
 #endif
 /* 1 when lwIP's buffers are in PSRAM (lwipopts.h): the Presto's
-   speedtest. */
+   build. */
 #define LWIP_IN_PSRAM (SCREEN_PRESTO && !PRESTO_LWIP_SRAM)
 
 #if LWIP_IN_PSRAM
@@ -640,7 +644,7 @@ static int build_status(char lines[][SCREEN_LINE_LEN], const char *doing) {
        32: "speedtest  PicoPanel 30  23:37" was 30 - its last digit cut,
        the owner 23:37) */
     char left[SCREEN_LINE_LEN];
-    snprintf(left, sizeof left, "speedtest PicoPanel %d", PICOPANEL_BUILD);   /* room for 3 digits */
+    snprintf(left, sizeof left, "PicoPanel %d", PICOPANEL_BUILD);   /* "speedtest PicoPanel N" until 104 */
     int room = SCREEN_FIT - (int)strlen(hhmm) - (hhmm[0] ? 1 : 0);
     snprintf(lines[n++], SCREEN_LINE_LEN, "%-*.*s%s%s", room, room, left, hhmm[0] ? " " : "", hhmm);
     snprintf(lines[n++], SCREEN_LINE_LEN, "%.15s:%d", ip_text[0] ? ip_text : "-", PORT);
@@ -2182,7 +2186,7 @@ static err_t __attribute__((noinline)) answer_update(void) {
     const char *why = update_busy();
     if (UPDATE_KEY[0] == '\0' && !why && screen_on) {
         ask_show(ASK_UPDATE, "UPDATE? code");
-        strcat(text, ". Send one within 60 s: curl.exe -T speedtest.bin .../update/CODE (on the screen)");
+        strcat(text, ". Send one within 60 s: curl.exe -T PicoPanel.bin .../update/CODE (on the screen)");
     } else if (why) {
         size_t n = strlen(text);
         snprintf(text + n, sizeof text - n, ". No update now: %.60s", why);
@@ -2234,9 +2238,9 @@ static err_t __attribute__((noinline)) start_update(void) {
     }
     long len = header_number("content-length:");
     if (len <= 0)
-        return answer_text("400 Bad Request", "send the file: curl.exe -T speedtest.bin .../update/KEY");
+        return answer_text("400 Bad Request", "send the file: curl.exe -T PicoPanel.bin .../update/KEY");
     if ((unsigned long)len > UPDATE_MAX)
-        return answer_text("413 Too Large", "too long for a speedtest.bin - the .uf2, perhaps? Send the .bin beside it");
+        return answer_text("413 Too Large", "too long for a PicoPanel.bin - the .uf2, perhaps? Send the .bin beside it");
     printf("update: %ld bytes coming\n", len);
     conn.source = SRC_UPDATE;
     conn.started = true;
@@ -2803,7 +2807,7 @@ static void card_clock_set(unsigned long secs, unsigned long us) {
 /* lwIP's SNTP has the time (lwipopts.h): kept by clock.c against the
    board's count since power-on; said on the serial port the first time
    and when it moved more than a second. */
-void speedtest_time_set(unsigned long secs, unsigned long us) {
+void picopanel_time_set(unsigned long secs, unsigned long us) {
 #if CARD
     card_clock_set(secs, us);            /* the card's files dated (delivery 51) */
 #endif
@@ -2945,7 +2949,7 @@ int main(void) {
     /* Up to 5 s for a terminal on USB serial, so the first lines are seen. */
     for (int i = 0; i < terminal && !stdio_usb_connected(); i++)
         sleep_ms(100);
-    printf("\nspeedtest (PicoPanel %d.%d.%d) on %s, %lu MHz\n", PICOPANEL_MAJOR,
+    printf("\nPicoPanel %d.%d.%d on %s, %lu MHz\n", PICOPANEL_MAJOR,
            PICOPANEL_MINOR, PICOPANEL_BUILD, BOARD_NAME,
            (unsigned long)(clock_get_hz(clk_sys) / 1000000u));
 

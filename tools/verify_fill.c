@@ -3,7 +3,7 @@
    product code.
 
    Every 512-byte block of FILL0000.BIN, FILL0001.BIN, ... is compared
-   with what /fill wrote there (spike/speedtest_c/fill_pattern.h, the one
+   with what /fill wrote there (PicoPanel/fill_pattern.h, the one
    definition both use): its marker, the run's seed, its own number, its
    file and 480 pseudo-random bytes made from them. A block from another
    place on the card - a fake card's wrap - cannot pass, nor an unwritten
@@ -29,7 +29,7 @@
 #include <windows.h>
 #endif
 
-#include "../spike/speedtest_c/fill_pattern.h"
+#include "../PicoPanel/fill_pattern.h"
 
 /* Bytes read at a time. */
 #define READ_BYTES (1024u * 1024u)

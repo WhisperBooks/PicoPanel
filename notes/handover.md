@@ -1,6 +1,6 @@
 # Handover - the older part (written at 65; put right 2026-12-19, delivery 83)
 
-START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 103,
+START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 104,
 what is waiting, what comes next. THIS FILE keeps what is older and still holds:
 the deliveries from 59, the checks on a board not done yet, what the review left,
 how the owner works, what is settled, what is open. Where they differ, CLAUDE.md's
@@ -96,8 +96,9 @@ is right.
 | 101 pairs-used | link.c, link.h, pairui.c: each pairing's row says when it was last used, and the question before ending one its id's beginning - two pairings of one name told apart (58). |
 | 102 backspace | pairui.c: the digits' backspace has the keyboard's sign; "Code on <reader>:" fits the Presto's line (58's end). |
 | 103 settings | menu.c, menu.h, library.c, library.h new; home.c, home.h, main.c, catalog.c, catalog.h, canvas.c, screen.h, CMakeLists.txt: the home screen has one button, "Settings"; its menu - the library (the books by name, scrolling; a book's page), pairing, the brightness, the details, "System" (About with developer mode's seven touches, the factory reset; Licenses, Account, Update, Send Log to come) (59). |
+| 104 rename | spike/speedtest_c is PicoPanel/ (`git mv` first), speedtest.uf2 / .bin are PicoPanel.uf2 / .bin; CMakeLists.txt, main.c, tools/, VENDORED.txt for it. No behaviour changed, but a book in no folder says "root" (60). |
 
-68, 70, 77, 80, 81, 82, 85, 87, 98, 100 and 103 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
+68, 70, 77, 80, 81, 82, 85, 87, 98, 100, 103 and 104 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 
 ## To see on a board, in this order
 

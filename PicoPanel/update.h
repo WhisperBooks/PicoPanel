@@ -14,7 +14,7 @@
    copied to A, the new one to B, and last the table over its own start. A
    .uf2 over USB goes on working after it: the boot ROM puts it into a copy.
 
-   THE IMAGE IS speedtest.bin, whole in PSRAM and looked at before any flash is
+   THE IMAGE IS PicoPanel.bin, whole in PSRAM and looked at before any flash is
    written: this board's, all of it, built from 85 on.
 
    Nothing of it is in the flash's last three sectors (store.h). */

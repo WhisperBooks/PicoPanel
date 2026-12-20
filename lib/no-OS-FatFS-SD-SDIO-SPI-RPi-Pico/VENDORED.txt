@@ -10,7 +10,7 @@ Licences: Apache 2.0 (LICENSE) for the driver; FatFs's own
 NO SDIO (delivery 68): src/sd_driver/SDIO and src/sd_driver/
 rp2040_sdio.pio.h are after ZuluSCSI-firmware, GPL 3, and PicoPanel reads
 its cards by SPI - taken out, with their three lines of src/CMakeLists.txt.
-spike/speedtest_c/no_sdio/ has the names the rest asks for. NEVER PUT BACK
+PicoPanel/no_sdio/ has the names the rest asks for. NEVER PUT BACK
 with a newer version of the library (licenses/README.md).
 
 Otherwise taken as it is - nothing changed but line endings (CRLF in some files
@@ -20,7 +20,7 @@ ffsystem.c, ffunicode.c, 00readme.txt, !ffconf.h), the two licences.
 Left out: the examples, SdFat, ZuluSCSI-firmware, mbed-os, FatFs's
 documents - not built.
 
-NOT this library's FatFs settings: spike/speedtest_c/ffconf.h is found
+NOT this library's FatFs settings: PicoPanel/ffconf.h is found
 first and sets FF_FS_EXFAT 0 (no exFAT, ever - CLAUDE.md) and
 FF_LBA64 0 (FatFs needs exFAT for it).
 

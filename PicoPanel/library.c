@@ -366,7 +366,7 @@ static void open_book(int row) {
         snprintf(now.size, sizeof now.size, "%lu KB", (unsigned long)((b->size + 1023u) >> 10));
     snprintf(now.changed, sizeof now.changed, "%.10s %.5s", b->modified, b->modified + 11);   /* "2026-12-16 10:00" */
     if (file - b->path <= 1)
-        snprintf(now.where, sizeof now.where, "the card's top");
+        snprintf(now.where, sizeof now.where, "root");   /* "the card's top" in 103: the owner 21:08 */
     else
         snprintf(now.where, sizeof now.where, "%.*s", (int)(file - b->path - 1) > 62 ? 62 : (int)(file - b->path - 1),
                  b->path);

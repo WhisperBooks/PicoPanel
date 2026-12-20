@@ -9,7 +9,7 @@
    and by its two arrows, a screen less a row at a time; where it stands is at
    the title's right ("6-10 of 37"). A book touched and let go - not dragged -
    opens ITS PAGE: its name whole, what it is (by its name's end, as the reader
-   knows it), its size, when its file was changed, the folder it is in; "Back"
+   knows it), its size, when its file was changed, the folder it is in ("root": in none); "Back"
    leads to the list where it stood.
 
    WHAT THE CATALOGUE KEEPS IS ALL THERE IS TO SHOW: a path, a size, a date. No

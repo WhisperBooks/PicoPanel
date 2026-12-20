@@ -106,16 +106,16 @@ extern unsigned int tcp_step_ms;
 #define TCP_SND_QUEUELEN            ((4 * (TCP_SND_BUF) + (TCP_MSS - 1)) / (TCP_MSS))
 /* THE TIME BY NTP (delivery 30): lwIP's SNTP client asks pool.ntp.org
    (by DNS) at once after the WiFi is joined, then each hour; the time it
-   gets goes to speedtest_time_set (main.c), which keeps it (clock.c). */
+   gets goes to picopanel_time_set (main.c), which keeps it (clock.c). */
 #define SNTP_SERVER_DNS             1
 /* No random wait before the first ask. */
 #define SNTP_STARTUP_DELAY          0
 /* Asked again every hour (lwIP's default, written down). */
 #define SNTP_UPDATE_DELAY           3600000
 /* main.c's: the time, seconds since 1970 and microseconds. */
-void speedtest_time_set(unsigned long secs, unsigned long us);
+void picopanel_time_set(unsigned long secs, unsigned long us);
 /* lwIP's SNTP hands the time it got to main.c. */
-#define SNTP_SET_SYSTEM_TIME_US(secs, us) speedtest_time_set((secs), (us))
+#define SNTP_SET_SYSTEM_TIME_US(secs, us) picopanel_time_set((secs), (us))
 /* lwIP's timers: its own, one for SNTP and one for TCP's clock (main.c). */
 #define MEMP_NUM_SYS_TIMEOUT        (LWIP_NUM_SYS_TIMEOUT_INTERNAL + 2)
 

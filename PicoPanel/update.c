@@ -309,7 +309,7 @@ const char *update_check(uint32_t len, int *build) {
     const uint32_t *w = (const uint32_t *)(const void *)room;
     checked = 0;
     if (len >= 4 && w[0] == 0x0A324655u)
-        return "that is the .uf2 - send speedtest.bin, from the same folder";
+        return "that is the .uf2 - send PicoPanel.bin, from the same folder";
     if (len < 2 * SECTOR || len > UPDATE_MAX || len % 4u)
         return "not a firmware of PicoPanel's";
     const mark_t *m = mark_find(room, len);

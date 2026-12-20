@@ -35,7 +35,7 @@
 #include "card.h"
 
 #if FF_FS_EXFAT
-#error "exFAT must be off (CLAUDE.md): spike/speedtest_c/ffconf.h was not the ffconf.h found"
+#error "exFAT must be off (CLAUDE.md): PicoPanel/ffconf.h was not the ffconf.h found"
 #endif
 
 #if SCREEN_RESTOUCH
