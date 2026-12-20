@@ -431,3 +431,92 @@ not taken, goes on to this by itself: no error first.
 TO BE CHECKED THERE: that each BookManager answers 6a and shows its code; one
 with the code turned off ("--code-pairing off") is to say so on its row; six
 digits by a TV's remote, as webOS has it.
+
+## 15. Seen on the SHIELD, 2026-12-20 13:41 - 13:44: two boxes, and whose name
+
+THE OWNER, pairing the SHIELD with the ResTouch panel (build 90, nick "ResTouch",
+name "PicoPanel-08ea"), two pictures of the reader:
+- THE READER ASKS (6a): "Pair with ResTouch - ResTouch shows a code of 6 digits now
+  - on its screen, in its window, or in its admin program. Set it here, then Pair."
+  with rows "Digit 1" to "Digit 4" in sight, 5, 6 and Pair below the box's edge.
+  He: "I'll get the layout fixed".
+- THE PANEL ASKS (6; `/pair/1` on its port 8000): "Pair with PicoPanel-08ea - Type
+  this code on PicoPanel-08ea: NNN NNN. It works for 5 minutes. Not you? Refuse."
+  He: "Note the non-nick name".
+
+WHY THE NAME THERE: the panel's call is `POST /pair?client=PicoPanel-08ea&id=<its
+id>` with `X-Link-Client: PicoPanel-08ea` - the name, by which pairings are kept
+(Link-protocol.md 6); its nick goes out in its announcements and /info only (8).
+The reader has the nick already: the id in the call is the id of a BookManager it
+has heard ("ResTouch" in the other box comes from there).
+
+PROPOSED, THE READER'S: in the box of a pairing asked FROM OUTSIDE, show the nick
+of the BookManager heard under the call's id, the name where none is heard or it
+has no nick - as the "Libraries" list does (14). Nothing in the protocol changes.
+OR, should the reader rather be told: the panel can add `&nick=` to the call - a
+word in Link-protocol.md first. Not done; the owner has not chosen (13:45).
+
+"THE READER'S ASK DID NOT REACH THE PANEL" STOOD HERE IN DELIVERY 91 AND WAS WRONG -
+PUT RIGHT IN 92. The owner 13:48: "There is nothing shown in the log when Shield
+tries to pair first", and from that it was concluded that no POST /pair had come.
+The panel's /log, seen whole at 14:21, has it:
+
+    13:37:03 link: NVIDIA+SHIELD+Android+TV at 192.168.1.60 asks to pair - its code
+             is on the panel's screen, 5 minutes
+
+THE SHIELD'S ASK ARRIVED AND WAS ANSWERED. A second asking while that code is good
+(the box of 13:41) is answered the same and was not written into /log until build
+92 - that silence was the panel's, mended there ("asks to pair again - the code on
+the panel's screen stays, N s more"). NOTHING OF THIS IS THE READER'S TO MEND; what
+stopped the pairing at 13:41 was the box's layout, which zip 822 changed, and he
+14:21: "pairing is good now".
+- SMALL, also the panel's and mended in 92: the name came in X-Link-Client with +
+  for its blanks and was shown so; + is a blank there now, as in the address.
+  (Link-protocol.md 5: "URL-encoded name" - %20 or +, both are taken.)
+
+THE DIRECTION, the owner 13:48: "I guess that reader asking to pair with ResTouch
+is the correct way to do things" - 14's: the reader asks, the library shows the
+code, it is typed on the reader.
+
+## 16. A book of sound was "REALLY slow to start" - the panel's /log (2026-12-20 14:18)
+
+THE OWNER 14:21, the SHIELD (zip 822) and the ResTouch panel (build 90): "book
+streaming was REALLY slow to start"; 14:22: "PicoPanel is StreamingFirst - it
+should at least stream fairly well". The book: /potter/Harry_Potter_and_the_
+Deathly_Hallows.epub, 1379 MB, its sound one file of 1372 MB with a 16.1 MB index
+at its end. FROM THE FIRST BLOCK ASKED TO THE SOUND ASKED FROM ITS BEGINNING: 78 s
+AT LEAST (the paste begins at 14:18:06, in the middle of the first blocks).
+
+| When | What the reader asked of the panel | The panel's part |
+|---|---|---|
+| 14:18:05 - :10 | the book's tail (463 KB) and its blocks at 5.0, 0 and 6.5 MB - twice, one after the other | each in 0.3 - 0.9 s, 1.0 - 1.6 MB/s |
+| 14:18:13 - :23 | blocks at 5.5, 6.0, 4.5, 0.5, 1.0 MB, 3 - 5 s apart | the same |
+| 14:18:23 - :44 | NOTHING, 21 s | - |
+| 14:18:44 - 14:19:11 | the tail and the blocks at 6.5, 5.0, 0 a third time; then 6.5, 4.5, 1.0, 0.5 again | 1 - 9 s each: the sound goes first |
+| 14:18:45, :46 | THE SOUND, from 0, then from 1355.9 of 1372.0 MB: its index | 3.1 MB after 5 s, 7.7 after 15, 11.8 after 30 |
+| 14:18:59 - 14:19:34 | ANOTHER BOOK, Harry_Potter_and_The_Goblet_of_Fire.epub: its tail and nine blocks of its first 4.7 MB | 1 - 4.7 s each |
+| 14:19:23 | the sound from 0 again: the index is in, it can play | 38 s after it was first asked |
+| 14:19:34 - :45 | the whole book (the copy, 10 s after the sound) - stopped by the reader after 11 s | crawled, as meant |
+
+WHAT IS THE READER'S IN THAT, for its session to judge:
+1. 39 s PASSED BEFORE THE SOUND WAS ASKED AT ALL: 13 blocks of the book first (the
+   same four twice), then 21 s in which the panel was asked nothing. Was that the
+   owner's own time (a box, a button), or the reader's? Its log of 14:18 says.
+2. THE SAME BLOCKS THREE AND FOUR TIMES in a minute (the tail, 0, 5.0, 6.5 MB) -
+   Link-protocol.md 7 has "the last 32 kept": kept per opening, it seems, and the
+   book is opened several times (5 here was the same, 2026-12-17).
+3. NINE BLOCKS AND THE TAIL OF ANOTHER BOOK while the player waited for its index: with the
+   repeats, some 9 MB of blocks beside 16 MB of index, over one panel's WiFi (1.0
+   - 1.6 MB/s in all, here). Which part of the reader reads a book that is not
+   the one opened, and can it wait until the sound plays?
+4. THE INDEX ITSELF: 16 MB before the first sound, each time the book is opened -
+   a quarter of a minute at this panel's best. Kept on the device between plays
+   (it is the file's last 16.1 MB, and the player asks for exactly that), a book
+   played before would begin at once.
+
+WHAT IS THE PANEL'S, and done or to do there (PicoPanel's spike.md 50):
+- Blocks beside a sound whose player waits had four segments on the way each,
+  the sound fourteen: with two blocks going the sound fell to 0.28 MB/s. Two each
+  since build 92.
+- The sound alone is slower from a panel than a block alone (some 0.65 against 1.0
+  - 1.6 MB/s): the panel's to look into.

@@ -3576,3 +3576,155 @@ SEEN HERE: both firmwares built, -Wall -Wextra, no warnings; 9880 and 120, 9280 
 
 NOT SEEN: a board. TO SEE: `$p/brightness/1` and `$r/brightness/1` - a dim picture
 on both; /30 on both side by side; /5, /10 for a step that can be told.
+
+SEEN SINCE (the two /log of 2026-12-20, 13:01 and 13:15): 89 on both;
+"brightness: 70", "brightness: kept" on the Presto. Of 1, of 30 side by side, of a
+flicker or a hum: nothing said.
+
+## 49. Touch on the panels: the Presto's seen, the ResTouch's proof (delivery 90)
+
+THE FIRST OF EITHER CHIP ON A PANEL, 2026-12-20, build 89, the owner's /log.
+
+THE PRESTO, 12:51 - 13:01, by finger:
+- "the Presto's chip answers at 0x48 - chip 0x64, firmware 0x93, maker 0x11";
+- "52 of 53 characters right at once, 105 s"; "53 presses: the middle one 0.0 mm
+  right and 1.8 mm below of its key's middle, half of them within 5 x 5 pixels, the
+  farthest 14.4 mm"; "1342 readings good, 0 not used; the chip's line low at 1311
+  of them, high at 332" - the line is not low at every touch: not to be waited for;
+- the one wrong: 'u' wanted, 'o' came, 47 pixels off - the middle of 'o', two keys
+  on: a wrong key, not a wrong place. A try before it: 'x' wanted, ' ' came, 13
+  below - the 1.8 mm, on the lowest row of letters.
+- THE KEYS ARE NOT MOVED UP BY THAT 1.8 mm: put to him, and he 13:16 "Presto seemed
+  fine with finger". A pen: not tried.
+- HE ASKED 12:58 whether the test has a timeout - he had gone upstairs half way
+  and found the status again. Two minutes untouched (QUIET_MS, touchtest.c and
+  aim.c): told so, and that it can be longer if he wants.
+
+THE RESTOUCH, 13:06 - 13:14, COULD NOT BE CALIBRATED:
+
+    cross 1 touched at 3441, 736    cross 2 touched at 3307, 771   (the same second)
+    the crosses do not fit one another - 199 pixels off
+    cross 1 ... 3201, 788   2 ... 3416, 3475   3 ... 728, 3283   4 ... 598, 560
+    the crosses fit one another within 3 pixels
+    the proof is 13, 11 pixels off            (then left; over after two minutes)
+    ... fit one another within 7 pixels;  the proof is 159, 106 pixels off
+    ... fit one another within 3 pixels;  the proof is 159, 106 pixels off
+
+and he: "Middle cross is off to right" - it is meant to be: two thirds along and
+down (cross_place), not in the middle, where any fit is at its best. Told so.
+
+WHY. 159 and 106 off the fifth cross at 320, 213 is 479, 319: the corner, where a
+place off the picture is put. The crosses were judged by the middle of all the
+readings of their touch (middle_of), THE PROOF BY THE LAST READING, asked for
+after the pen had gone (touch_at) - and foils give a wrong place as they part,
+steadily enough to pass the seven-readings check (touch.c's APART), with the
+"touched" line still low. 80's made-up panel let go cleanly. And the first try:
+one touch taken for two crosses - foils let go touch once more on the way.
+
+NOW:
+- THE PROOF BY THE MIDDLE OF ITS READINGS, as the crosses (touch_map, new in
+  touch.h: one of the panel's numbers as pixels).
+- A TOUCH COUNTS 400 ms AFTER THE LAST ENDED (AIM_PAUSE_MS), and from untouched.
+- THE KEYS COUNT WHEN LET GO, so the same wrong place would have been theirs: on
+  the ResTouch what touch_at and touch_raw give out is THREE GOOD READINGS OLD
+  (HOLD_BACK; 24 ms), and the last three of a touch are never given out. A touch
+  under 40 ms is not felt. The Presto: none held back.
+- "its last readings:" IN /log after each cross, the proof, and each wrong key of
+  the test: the last six good readings as they came, "x,y z1/z2" in the panel's
+  numbers with the two pressures (touch_trail) - WHAT THE FOILS REALLY SAY AS
+  THEY PART. Three held back is a guess; should more be spoilt, these lines say
+  how many, and whether the pressures tell them apart (then they are the better
+  test: z1 falls, z2 rises as the pen leaves).
+
+SEEN ON THE PC (touch.c and aim.c as they are, over a made-up XPT2046 with the
+panel's own slant: wrong by 30 pixels as the pen lands, the corner for 18 ms as
+it leaves, a second touch 40 ms after): 89 gives "the proof is 159, 106 pixels
+off" each time and takes one touch for two crosses, as on his panel; 90 fits
+within 1, proves at 0, 0, keeps it, and six taps are 0 pixels off when let go.
+With the corner given for 30 ms, not 18, a tap is 449 off again: that is what
+the lines in /log are for. Both firmwares built, -Wall -Wextra, no warnings.
+
+NOT SEEN: a board. TO SEE: `curl.exe $r/touch` - the five crosses once, "the
+calibration is kept"; the lines typed; then `$r/log`, with its "last readings".
+After a restart `/touch` goes straight to the keys.
+
+SEEN SINCE, THE RESTOUCH WITH 90 (the owner's /log, 2026-12-20 13:28 - 13:30; in
+delivery 91, notes only):
+- CALIBRATED AT THE FIRST TRY: "the crosses fit one another within 10 pixels", "the
+  proof is -3, 1 pixels off", "the calibration is kept in the board's flash".
+- THE KEYS: "52 of 52 characters right at once, 111 s"; "the middle one 0.0 mm right
+  and 0.3 mm above of its key's middle, half of them within 9 x 8 pixels, the
+  farthest 3.7 mm"; "1907 readings good, 16 not used; the last one's pressure 171,
+  3741".
+- WHAT THE FOILS SAY AS THEY PART (the "last readings", x,y z1/z2, oldest first):
+
+      cross 1, middle 3128, 806:  3506,651 821/2196 ... 3500,662 722/2436  3473,667 635/2628
+      cross 2, middle 3419, 3556: 3533,3627 1323/3684 ... 3542,3642 1205/3732  3531,3641 1036/3733
+      cross 3, middle 573, 3572:  548,3611 316/3441 ... 536,3615 256/3556  529,3611 204/3651
+      cross 4, middle 561, 651:   516,614 134/1883 ... 512,627 108/2280  528,646 92/2475
+      the proof:                  1416,2742 589/2772 ... 1409,2750 468/3039  0,4095 1/4084
+
+  ONE READING OF NONSENSE, the last (0, 4095), AND ITS PRESSURE SAYS SO: z1 1, z2
+  4084, against hundreds and under 3800 before. Seen at one touch of five: three
+  held back is enough, with room. BESIDE THAT THE PLACE WANDERS in the last 50 ms
+  as the pressure falls (z1 down, z2 up): cross 1 by some 380 of 4096, 3 mm; the
+  others by 30 to 120, under 2 mm. No key was lost to it. z1 differs much from
+  place to place (134 at cross 4, 1323 at cross 2): one threshold for all would not
+  do; a fall from the touch's own most would. NOT CHANGED: it works as it is.
+- THE UPDATE'S TRIAL IN A LOG for the first time: "build 90 runs from copy B, ON
+  TRIAL", then "update: build 90 works - it stays", 15 s after the network.
+- The card still "marked DIRTY".
+
+## 50. A sound's start beside blocks: "StreamingFirst" (delivery 92)
+
+THE OWNER 2026-12-20 14:21, the SHIELD and the ResTouch (build 90): "pairing is
+good now - book streaming was REALLY slow to start"; 14:22: "PicoPanel is
+StreamingFirst - it should at least stream fairly well". THE LOG, 14:18:06 -
+14:19:55 (its table by the clock: notes/handoff-epubunum.md 16): a book of 1379
+MB, its sound's index 16.1 MB at the end; 78 s at least from the first block
+asked to the sound asked from its beginning - 39 before the sound was asked at
+all (the reader's: 16), 38 for the index.
+
+THE INDEX'S 38 s, from "the sound's player still takes all that comes after ...":
+
+| Stretch | The sound | Beside it |
+|---|---|---|
+| 0 - 5 s | 0.63 MB/s | one block through the stream (512 KB in 9.0 s) |
+| 5 - 15 s | 0.45 | blocks through the stream, then another book's beside |
+| 15 - 30 s | 0.28 | both: through the stream 0.08 - 0.15, beside 0.14 - 0.35 |
+| 30 - 37 s | some 0.67 (reckoned: 16.1 MB in all) | one block beside (0.11) |
+
+39's "TO SEE: nearer 1 MB/s" IS ANSWERED: NO. Two things in it:
+1. THE BLOCKS' SHARE. A block had BLOCK_BESIDE_SOUND, four segments, on the way
+   while a player waits (70), and there are two ways a block goes - through the
+   card's stream, and beside it - each with its four: eight against the sound's
+   fourteen, and three places of the card read in turn. NOW TWO EACH. Not one: a
+   reader that gets a single segment waits some 40 ms before it acknowledges it
+   (the whole book beside a sound does 0.02 - 0.04 MB/s so, as it is meant to),
+   and a page's 512 KB would take a quarter of a minute.
+2. THE SOUND ALONE IS SLOW, AND THIS IS NOT MENDED: 0.63 - 0.67 MB/s with next to
+   nothing beside it (0.68 and 0.60 in 39), where a block alone through the
+   stream does 1.0 - 1.6 the same minute. Fourteen segments against a book's
+   sixteen do not explain a half. WHAT MAY: a sound's bytes are read from the
+   card inside the sending (pump_slice: "read from the card here"), some 20 KB at
+   2.2 MB/s, 9 ms and more, each time the reader has acknowledged - the stream's
+   are read ahead by core 1 and lie ready. In flight over (there and back plus
+   the reading) fits the numbers; NOT PROVEN. WHAT WOULD MEND IT: a sound's next
+   bytes read ahead, as the stream's are - the sending's hottest path and lwIP's
+   memory (38), so with 33's bench written again first, not by reading.
+
+ALSO IN 92 (link.c): a reader that asks to pair again while the code is good is
+said in /log ("asks to pair again - the code on the panel's screen stays, N s
+more") - its silence was taken for an asking that never came (handoff-epubunum.md
+15, put right); the + of a name in X-Link-Client is a blank (the SHIELD's came as
+"NVIDIA+SHIELD+Android+TV").
+
+SEEN HERE: both firmwares built, -Wall -Wextra, no warnings. NOT RUN: no bench of
+the link in this workspace - the change is one number, between the four that ran
+on the panels and the one a whole book has there (11 s of it in this log).
+WHAT IT SHOULD DO, reckoned and no more: with two blocks beside, the sound near
+0.45 where it had 0.28; this index in some 30 s, not 38.
+
+NOT SEEN: a board. TO SEE: a book of sound opened from the SHIELD, then `/log`'s
+"the sound's player still takes all that comes after 5 s / 15 s / 30 s" lines and
+the blocks' lines between them; that pages still come (a block in seconds).

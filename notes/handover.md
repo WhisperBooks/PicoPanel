@@ -1,6 +1,6 @@
 # Handover - the older part (written at 65; put right 2026-12-19, delivery 83)
 
-START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 89,
+START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 92,
 what is waiting, what comes next. THIS FILE keeps what is older and still holds:
 the deliveries from 59, the checks on a board not done yet, what the review left,
 how the owner works, what is settled, what is open. Where they differ, CLAUDE.md's
@@ -79,6 +79,9 @@ is right.
 | 87 brightness | store.c, store.h, screen.h, both screens, main.c: /brightness; the USB left properly before a restart (46). |
 | 88 presto-brightness | presto_screen.c: the Presto's backlight by a slow PWM - 87's did nothing on it (47). |
 | 89 brightness-floor | both screens: the percents count up from where each backlight begins to light (48). |
+| 90 restouch-proof | touch.c, touch.h, aim.c, touchtest.c: the calibration's proof by the middle of its readings; the last readings of a touch held back (49). |
+| 91 notes | notes only: handoff-epubunum.md 15 (the SHIELD's pairing, 2026-12-20), the ResTouch's touch seen. |
+| 92 sound-first | link.c: blocks beside a waiting sound two segments, not four; a second ask to pair logged; 15 put right, 16 new (50). |
 
 68, 70, 77, 80, 81, 82, 85 and 87 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 

@@ -89,9 +89,15 @@
    70 also while a block of a book is sent beside it. */
 #define BOOK_BESIDE_SOUND TCP_MSS
 /* The same for a BLOCK of a book - the pages a reader shows - while a
-   player waits: less than a sound's 8 segments, but not a crawl
-   (delivery 70; until then 16, two thirds of the air). */
-#define BLOCK_BESIDE_SOUND (4u * TCP_MSS)
+   player waits: less than a sound's segments, but not a crawl
+   (delivery 70; until then 16, two thirds of the air). TWO SEGMENTS SINCE
+   DELIVERY 92, four until then: the owner 2026-12-20 14:22, "PicoPanel is
+   StreamingFirst - it should at least stream fairly well" - the SHIELD took a
+   16 MB index at 0.63 MB/s with one block beside it and at 0.28 with two (a
+   block through the stream and one beside it, each with its four), 38 s to
+   the first sound. Not one: a reader that gets one segment waits 40 ms to
+   acknowledge it, and a page of 512 KB would take a quarter of a minute. */
+#define BLOCK_BESIDE_SOUND (2u * TCP_MSS)
 /* A SOUND IS FIRST FOR ITS FIRST BYTES ONLY (delivery 71), counted anew at
    each asking: a player goes on loading for as long as it is given more - 45
    MB in 100 s, hours of sound, while the copy crawled. So many where it begins
@@ -1996,7 +2002,7 @@ static void pair_caller(const char *query, char id[ID_LEN + 8]) {
    that is no id, else "a reader". One line. */
 static void pair_name(const lconn_t *c, const char *query, char name[NAME_LEN]) {
     header_value(c->req, "X-Link-Client", name, NAME_LEN);
-    unescape(name, false);
+    unescape(name, true);                /* URL-encoded (Link-protocol.md 5): the SHIELD's blanks came as + (delivery 92) */
     if (!name[0]) {
         query_value(query, "client", name, NAME_LEN);
         if (is_id(name))
@@ -2037,6 +2043,13 @@ static __attribute__((noinline)) err_t do_pair(lconn_t *c, const char *query) {
         /* (never the code itself: it is on the screen) */
         printf("link: %s at %s asks to pair - its code is on the panel's screen, %d minutes\n", offer.name,
                ipaddr_ntoa(&c->pcb->remote_ip), CODE_MINUTES);
+    } else {
+        /* said too (delivery 92): an asking with nothing in /log was taken for one that never came */
+        char who[NAME_LEN];
+        pair_name(c, query, who);
+        printf("link: %s at %s asks to pair again - the code on the panel's screen stays, %lu s more\n", who,
+               ipaddr_ntoa(&c->pcb->remote_ip),
+               (unsigned long)((CODE_MINUTES * 60000u - (now_ms() - offer.made_ms)) / 1000u));
     }
     text_t b = {0};
     text_printf(&b, "{\"ok\":true,\"message\":\"Type the code the screen of %s shows\"}",

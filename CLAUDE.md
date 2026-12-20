@@ -5,19 +5,19 @@ up to date with every change. The rules follow fpcBookManager's and
 epubunum's CLAUDE.md (same owner, same conventions); where this file is
 silent, those apply.
 
-## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 and 89 added 2026-12-20 00:40)
+## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 - 92 added 2026-12-20, 92 at 14:50)
 
 For a session starting cold: this first, then Rules and Deliveries below, then
 the parts of notes/spike.md it names. It replaces what an older note says where
-they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 and 89.
+they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 - 92.
 
 WHERE IT STANDS
 - BOTH PANELS TAKE UPDATES OVER THE WIFI (the owner 23:21: "OK, both update"; 23:25:
   86, the number alone new, "gives me a way to verify update with no code changes
   (it did)" - ONE WITH NO CODE IN IT IS WORTH SENDING FOR THAT). They go onto power
   supplies (23:28), off the PC's USB: what they print is had by /log. FROM NOW ON A DELIVERY NEEDS NO USB CABLE: he builds and runs his script.
-- GITHUB'S HEAD (7fb7ff6 "Brightness", 2026-12-19 23:44) IS DELIVERY 87: 88 was made
-  on a clone of it.
+- GITHUB'S HEAD (a45043b "Brightness fixed", 2026-12-20 00:44) IS DELIVERY 89, file
+  for file (looked 12:46): 90 was made on it.
 - 83, 84 and 86 are notes only; 84 the Pico 2 W given up; 85 the update; 87 (this)
   the brightness, the USB left properly, and this handover.
 - 88: THE PRESTO'S BRIGHTNESS DID NOTHING IN 87 (the owner 23:44: "/brightness/NNN
@@ -26,7 +26,29 @@ WHERE IT STANDS
   wants a slow PWM: 114 Hz now, not Pimoroni's 24 kHz (spike.md 47). IT DIMS (00:20).
 - 89: BOTH BACKLIGHTS ARE DARK BELOW A SHORTEST PULSE (the owner 00:32, the first N
   that showed a picture: "Presto = 3, ResTouch = 24"). The percents count up from
-  just over it now, so that 1 is a dim picture on both (spike.md 48). Not seen.
+  just over it now, so that 1 is a dim picture on both (spike.md 48). On both
+  panels (their logs, 13:01 and 13:15); of 1, 30 and a flicker nothing said yet.
+- 90: THE PRESTO'S TOUCH IS SEEN, by finger: 52 of 53 keys right (13:01; 13:16:
+  "Presto seemed fine with finger"). THE RESTOUCH COULD NOT BE CALIBRATED (13:15):
+  the fifth cross was judged by the last reading, which foils give wrong as they
+  part - the corner, twice. By the middle of its readings now; the last three
+  readings of a touch are held back from the keys too; a pause between crosses
+  (spike.md 49). SEEN ON THE RESTOUCH 13:28: calibrated at the first try, 52 of 52
+  keys right; one reading of nonsense as the foils part, the last.
+- 91, NOTES ONLY: that, and for the reader's session notes/handoff-epubunum.md 15 -
+  THE SHIELD'S ASK TO PAIR DID NOT REACH THE PANEL (13:48: "nothing shown in the log
+  when Shield tries to pair first"), its box asked for digits all the same; asked
+  from the panel (/pair/1) the reader's box names the panel, not its nick. Both
+  the reader's to mend. HE 13:48: "reader asking to pair with ResTouch is the
+  correct way to do things". THE FIRST OF THOSE WAS WRONG (the ask had come, 13:37:03
+  in /log; a second one was not logged): put right in 92's handoff. THE READER'S
+  SESSION HAD NOT READ 15 (its notes/picopanel.md, 14:14); pairing works since its
+  zip 822 (14:21: "pairing is good now").
+- 92: A BOOK OF SOUND "REALLY slow to start" (14:21), and 14:22: "PICOPANEL IS
+  STREAMINGFIRST - it should at least stream fairly well". 78 s to the sound: 39 the
+  reader's before it asked (handoff-epubunum.md 16), 38 for a 16 MB index at 0.28 -
+  0.63 MB/s beside blocks. Blocks beside a waiting sound have two segments now,
+  not four (spike.md 50). THE SOUND ALONE IS STILL HALF A BLOCK'S SPEED - NEXT, 1.
 - A panel today: an SD card of books (.epub, .m4b, .m4a, .mp3) served to
   epubunum's readers over WiFi, streamed and copied; its WiFi set from a phone,
   or on its own screen; /factory-reset. Still the spike's program
@@ -40,20 +62,24 @@ WHERE IT STANDS
 | New firmware over the WiFi, on both - his word, no log of it seen | 85 | 45 |
 | /brightness/N on the ResTouch ("ResTouch works"): dark below 24 | 87 | 46 |
 | /brightness/N on the Presto: it dims; dark at 1 and 2 | 88 | 47 |
+| /brightness/70 set and kept, the Presto (/log) | 89 | 48 |
+| The update kept the network, on both (/log: "1 networks kept") | 89 | 45 |
+| Touch and the keyboard on the Presto, by finger: 52 of 53 right | 89 | 49 |
+| The ResTouch calibrated, its keys 52 of 52; the update's trial in a log | 90 | 49 |
+| A reader pairs itself (6a) from the SHIELD; a sound's index at 0.63, not near 1 | 90 | 50 |
 
-| MADE, ON BOTH PANELS (89 when he sends it), NOTHING HEARD OF IT YET | Build | spike.md |
+| MADE, ON BOTH PANELS, NOTHING HEARD OF IT YET | Build | spike.md |
 |---|---|---|
-| An .m4b's index at full speed ("still takes all ... after 5 s" near 1 MB/s) | 76 | 39 |
+| A sound's index beside blocks: "still takes all ... after 5 s / 15 s / 30 s" | 92 | 50 |
 | An Android phone told "Sign in to network", not given the second code | 78 | 41 |
-| Touch on both screens, the ResTouch's calibration: /touch | 80 | 42 |
-| The keyboard, a phone's, in the same test | 81 | 43 |
+| The ResTouch touched while a book is sent; a pen on the Presto | 80 | 42 |
 | The WiFi chosen and typed on the panel: /setup, the code touched | 82 | 44 |
 | /brightness/1 a dim picture on both; 30 alike on both; a flicker, a hum (Presto) | 89 | 48 |
 | Windows still knowing a panel on its USB after many restarts | 87 | 46 |
 
-NOTHING OF EITHER TOUCH CHIP HAS BEEN SEEN TO WORK: 80 - 82 were tried with a
-made-up finger only. ASK FOR THE TWO /touch LOGS BEFORE BUILDING ON THEM - both
-panels have it on board now: `curl.exe $p/touch`, then `$p/log`, the same with $r.
+TOUCH AND THE KEYBOARD ARE SEEN ON BOTH PANELS (49): the home screen and the pairing
+can be built on them. Not seen: the WiFi's own screens (82, /setup), the ResTouch
+touched while a book is sent, a pen on the Presto.
 
 THE UPDATE, IN SHORT (update.c, update.h; spike.md 45)
 - `curl.exe -T speedtest.bin http://ADDRESS:8000/update/KEY`, KEY being UPDATE_KEY
@@ -77,10 +103,17 @@ THE UPDATE, IN SHORT (update.c, update.h; spike.md 45)
 - HE ASKED (22:27) whether it wears the device: the flash is good for some 100,000
   erasures a block by its kind's data sheets, an update is one - told so.
 
-NEXT, as put to him at 18:22 ("continue"; the numbers are seven up since)
-1. 90, A HOME SCREEN: its name, books, WiFi, what is being sent; a menu. Put to
+NEXT. THE OWNER 2026-12-20 14:22: "PicoPanel is StreamingFirst - it should at least
+stream fairly well" - SO THE SOUND COMES BEFORE THE SCREENS:
+1. THE SOUND ALONE AT A BLOCK'S SPEED (spike.md 50, 2): 0.65 MB/s where a block has
+   1.0 - 1.6. Likely its bytes read from the card inside the sending; a read-ahead
+   would mend that. PUT TO HIM 14:50, NOT ANSWERED: the link's bench written again
+   first (lwIP in made-up time, 33's), then the change - not by reading alone.
+   And what 92 did on the panel: ask for the /log of a book of sound opened.
+THEN, as put to him 2026-12-19 18:22 ("continue"; the numbers are ten up since)
+1. 93, A HOME SCREEN: its name, books, WiFi, what is being sent; a menu. Put to
    him, not answered: covers on it, or plain facts only?
-2. 91, PAIRING ON THE PANEL (his 18:22: "picopanel has a UI to do yet and that
+2. 94, PAIRING ON THE PANEL (his 18:22: "picopanel has a UI to do yet and that
    will have pairing"), both ways round: a reader's 6a code shown large, with
    Refuse; and the readers heard, one touched, the code IT shows typed on digits.
    What /readers, /pair/N and /code/NNNNNN do from a PC now. Who is paired, and
@@ -139,6 +172,9 @@ LEARNED THE HARD WAY, 67 - 85
 - A BACKLIGHT HAS A SHORTEST PULSE THAT LIGHTS IT (the Presto's some 93 us, the
   ResTouch's some 65): asked of the panel, not reckoned - 87 and 88 began at a
   hundredth of the time, dark on both (48).
+- FOILS GIVE A WRONG PLACE AS THEY PART, AND GIVE IT STEADILY: the last reading of
+  a touch is not where it was - the middle of its readings is (49). A made-up
+  panel that lets go cleanly proves nothing of that: 80's did.
 
 THE READER (epubunum; another session works on it - MAKE NO ZIP FOR IT)
 - notes/handoff-epubunum.md 10 - 14 are for it and not in its repository when last
@@ -153,8 +189,10 @@ THE READER (epubunum; another session works on it - MAKE NO ZIP FOR IT)
 
 THE PANELS, as last known
 - The Presto: reset 16:25, so a new id; PicoPanel-6ca5, nick "presto", 9 books.
-- The Presto: build 88 (00:20). The ResTouch: 87 or 88 - the same but for the number.
-  89 sent to him after.
+- The ResTouch: build 90 (its log, 14:19; paired with the SHIELD). The Presto: 89 at
+  13:01; whether it has 90 was not said. GITHUB'S HEAD 35a8fa3 "Pair again" (13:53)
+  IS 90: 91 was not on it at 14:25, and 92's zip has all of 91's files. THE RESTOUCH'S CARD WAS
+  "marked DIRTY" at its start (13:05): taken out of a PC without ejecting - told so.
 - The ResTouch: PicoPanel-08ea, nick "ResTouch", 8 books, 2 pairings (as at 15:08).
   Its card is often marked DIRTY: not ejected in Windows, harmless.
 
@@ -2270,5 +2308,60 @@ notes/handover.md, CLAUDE.md (the handover too), version.h (89). No CMakeLists.t
   ResTouch. spike.md 48.
 - SEEN HERE: both firmwares built, -Wall -Wextra, no warnings; the new numbers in
   both .elf. NOT SEEN: a board. NEXT: 90, a home screen; 91, pairing.
+- SEEN SINCE: 89 on both (their logs); /brightness/70 set and kept on the Presto.
 
-Last number used: 89
+Delivery 90 (on top of 89): THE RESTOUCH'S CALIBRATION, AND WHAT FOILS SAY AS THEY
+PART. Files: spike/speedtest_c/ touch.c, touch.h, aim.c, touchtest.c;
+notes/spike.md (49 new), notes/handover.md, CLAUDE.md (the handover too),
+version.h (90). No CMakeLists.txt.
+- WHY: the owner 2026-12-20 13:15, the ResTouch's /log: the four crosses fit within
+  3 pixels, "the proof is 159, 106 pixels off" twice (the corner), 13, 11 once; at
+  the first try one touch was taken for crosses 1 and 2. "Middle cross is off to
+  right": it is meant to be, two thirds along - told so.
+- FOUND: the proof was read from the last reading, after the pen had gone
+  (touch_at); the crosses from the middle of theirs.
+- NOW: the proof by the middle of its readings (touch_map, new); a touch counts
+  400 ms after the last ended; on the ResTouch what is given out is three good
+  readings old (HOLD_BACK), so the last of a touch never reach a key; "its last
+  readings" in /log after each cross, the proof and each wrong key (touch_trail).
+  The Presto's reading is as it was, but for that line.
+- SEEN HERE: aim.c and touch.c as they are, over a made-up panel that gives the
+  corner as it is let go and touches once more on the way up - 89 fails as his
+  did, both ways; 90 is calibrated and its taps are right when let go. Both
+  firmwares built, -Wall -Wextra, no warnings. NOT SEEN: a board - above all how
+  many readings the real foils spoil. NEXT: 91, a home screen; 92, pairing.
+- SEEN SINCE, the ResTouch 13:28 - 13:30: calibrated at the first try (the proof
+  -3, 1 off), 52 of 52 keys right; one reading of nonsense at the end of one touch
+  of five, its pressure next to none (spike.md 49's end).
+
+Delivery 91 (on top of 90): NOTES ONLY. Files: notes/handoff-epubunum.md (15 new),
+notes/spike.md (49's end), notes/handover.md, CLAUDE.md (the handover), version.h
+(91). No code: nothing to build or send to a panel for it.
+- WHY: the owner 2026-12-20 13:48 "Is handoff already there?" - what the SHIELD
+  showed and did at 13:41 - 13:44 is the reader's session's to act on, and was in
+  no delivery.
+- IN IT: handoff-epubunum.md 15 (the reader's ask to pair did not reach the panel;
+  whose name the reader's box shows; the direction, his word); the ResTouch's
+  result with 90.
+- NEXT: 92, a home screen - still not answered: covers on it, or plain facts
+  only?; 93, pairing on the panel.
+- WRONG IN IT, put right in 92: handoff-epubunum.md 15's "the reader's ask did not
+  reach the panel".
+
+Delivery 92 (on top of 91; all of 91's files are in its zip): THE SOUND BEFORE
+BLOCKS; A SECOND ASK TO PAIR SAID. Files: spike/speedtest_c/link.c;
+notes/handoff-epubunum.md (15 put right, 16 new), notes/spike.md (50 new),
+notes/handover.md, CLAUDE.md (the handover too), version.h (92). No CMakeLists.txt.
+- WHY: the owner 2026-12-20 14:21 "book streaming was REALLY slow to start", 14:22
+  "PicoPanel is StreamingFirst - it should at least stream fairly well"; the
+  ResTouch's /log of 14:18.
+- FOUND: 78 s to the sound - 39 before the reader asked for it, 38 for a 16.1 MB
+  index at 0.63 MB/s with one block beside and 0.28 with two. And 15's mistake: the
+  SHIELD's first ask to pair is in the log, 13:37:03.
+- NOW: BLOCK_BESIDE_SOUND two segments (four); "asks to pair again" in /log; + a
+  blank in X-Link-Client. The reader's part to its session (16).
+- NOT MENDED: the sound alone, 0.65 MB/s (spike.md 50, 2) - NEXT, 1.
+- SEEN HERE: both firmwares built, -Wall -Wextra, no warnings. NOT RUN: no bench
+  of the link here; one number changed. NOT SEEN: a board.
+
+Last number used: 92
