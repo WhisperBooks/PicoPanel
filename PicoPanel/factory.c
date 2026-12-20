@@ -7,13 +7,11 @@
 #include "factory.h"
 #include "card.h"
 #include "catalog.h"
+#include "count.h"
 #include "link.h"
 #include "screen.h"
 #include "store.h"
 
-/* Seconds counted down (the owner 2026-12-19 00:23: "a Resetting message with
-   a 5 seconds countdown then a blank screen"). */
-#define COUNT_S 5
 /* The last word stays on the screen this long when the flash could not be
    written, in ms: the panel restarts after it all the same. */
 #define SAID_MS 5000u
@@ -34,18 +32,6 @@ static void wait_for(uint32_t ms) {
         factory_tick();
 }
 
-/* The countdown on the screen: left seconds to go. Static lines: core 0's
-   stack is 4 KB. */
-static void show_count(int left) {
-    static char lines[SCREEN_LINES][SCREEN_LINE_LEN];
-    snprintf(lines[1], SCREEN_LINE_LEN, "          RESETTING");
-    snprintf(lines[3], SCREEN_LINE_LEN, "        in %d second%s", left, left == 1 ? "" : "s");
-    snprintf(lines[5], SCREEN_LINE_LEN, "WiFi, name and pairings go.");
-    snprintf(lines[6], SCREEN_LINE_LEN, "The books stay.");
-    snprintf(lines[8], SCREEN_LINE_LEN, "To stop it: pull the plug.");
-    screen_show(SCREEN_STILL, lines, SCREEN_LINES);
-}
-
 /* Does it (factory.h). THE CARD FIRST: it can be gone, or refuse - then
    nothing of the flash is touched, and a panel stopped half way is one that
    still joins its WiFi. */
@@ -54,17 +40,18 @@ const char *factory_reset(void) {
     link_set_down(true);                 /* the readers told; nothing of theirs is open after */
     link_poll();
     screen_set_graph(NULL, NULL, 0, NULL, NULL);
-    for (int left = COUNT_S; left > 0; left--) {
-        show_count(left);
-        wait_for(1000);
-    }
+    /* TEN SECONDS WITH "CANCEL" (count.h, delivery 105; five and "To stop it: pull
+       the plug" before - the owner 2026-12-19 00:23, and 2026-12-20 21:10) */
     const char *why = NULL;
-    if (card_watch() || !card_mounted())   /* another may be there now, or none */
+    if (!count_run("Factory Reset", "The WiFi networks, the panel's name and its pairings go. The books stay.",
+                   COUNT_SECONDS, factory_tick))
+        why = "Cancelled at the panel";
+    else if (card_watch() || !card_mounted())   /* another may be there now, or none */
         why = "The card was taken out";
     else if (!link_erase_settings())
         why = "The card could not be written";
     if (why) {
-        printf("factory reset: STOPPED - %s; the networks are as they were\n", why);
+        printf("factory reset: STOPPED - %s; nothing was erased\n", why);
         link_set_down(was_down);
         return why;
     }

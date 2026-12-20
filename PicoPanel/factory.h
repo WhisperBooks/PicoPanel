@@ -19,8 +19,9 @@
    the card nor the radio: may be called inside lwIP's callbacks. */
 const char *factory_refused(void);
 
-/* Does it: the readers told goodbye, "RESETTING" on the screen with 5 seconds
-   counted down - nothing is erased until they are over -, the card's part,
+/* Does it: the readers told goodbye, TEN SECONDS COUNTED DOWN ON THE SCREEN WITH
+   "CANCEL" (count.h, delivery 105; five and no way to stop it before) - nothing
+   is erased until they are over, and "Cancel" is a way it stops -, the card's part,
    the screen dark, the flash's part, the restart. Core 0's main loop or the
    setup; never inside lwIP.
    COMES BACK ONLY WHEN IT STOPPED, the networks then as they were: why is

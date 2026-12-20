@@ -136,6 +136,7 @@
 #include "sqlport.h"
 #if SCREEN
 #include "factory.h"
+#include "count.h"
 #include "home.h"
 #include "menu.h"
 #include "touch.h"
@@ -2270,8 +2271,8 @@ static err_t __attribute__((noinline)) update_here(void) {
     }
     printf("update: build %d is here and whole - written now\n", build);
     update_due = true;
-    snprintf(text, sizeof text, "build %d is here and whole. The screen goes dark while it is written, then the panel "
-             "restarts; ask /update in a minute", build);
+    snprintf(text, sizeof text, "build %d is here and whole. The panel counts %d s (Cancel is on its screen), "
+             "goes dark while it is written, then restarts; ask /update in a minute", build, COUNT_SECONDS);
     return answer_text("200 OK", text);
 }
 
@@ -2308,6 +2309,18 @@ static void __attribute__((noinline)) do_update(void) {
     link_set_down(true);
     link_poll();
     screen_set_graph(NULL, NULL, 0, NULL, NULL);
+    /* TEN SECONDS WITH "CANCEL" FIRST (count.h, delivery 105; the owner 2026-12-20
+       21:10) - the image stays where it is and is not written; this firmware goes
+       on, and another may be sent */
+    if (!count_run("Update",
+                   "New firmware is written. The screen goes dark for half a minute then: do not pull the plug.",
+                   COUNT_SECONDS, factory_tick)) {
+        printf("update: CANCELLED at the panel - not written; this firmware goes on\n");
+        link_set_down(was_down);
+        update_going = false;
+        show_status("update cancelled at the panel");
+        return;
+    }
     screen_show(SCREEN_STILL, lines, (int)(sizeof lines / sizeof lines[0]));
     absolute_time_t until = make_timeout_time_ms(UPDATE_WAIT_MS);
     while (!time_reached(until))
@@ -3192,8 +3205,8 @@ int main(void) {
                                             the panel sees it - no code is asked, as /factory-reset's is */
                 if (panel_factory_why() == NULL) {
                     printf("factory reset: asked for at the panel (Settings, System, Factory Reset)\n");
-                    home_to_details();   /* its count-down and what comes of it are the details' screen's */
-                    factory_due = true;
+                    factory_due = true;  /* its ten seconds with "Cancel" (count.h) come first; cancelled or
+                                            stopped, "Settings" is drawn again, at "System" (show_status) */
                     factory_at = make_timeout_time_ms(300);
                 }
                 break;

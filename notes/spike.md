@@ -4528,3 +4528,53 @@ page (library.c); one in a folder its path, "/potter", as before.
 SEEN HERE: both firmwares configured and built from nothing in PicoPanel/, no
 warnings, the same sizes of heap as 103; the bench as before. NOT SEEN: the
 owner's VS Code after the move; a board.
+
+AND AT THE OWNER'S PC, 21:16: "git mv spike/speedtest_c PicoPanel / fatal: renaming
+'spike/speedtest_c' failed: Permission denied" - Windows will not rename a folder
+that a program has open: VS Code with the project imported from it, a terminal
+or an Explorer window in it. Told: close them, and again; the old build folder
+deleted first if it still refuses.
+
+## 61. Ten seconds, with "Cancel" (delivery 105)
+
+THE OWNER 2026-12-20 21:10: "For factory reset and update there should be a 10
+second countdown with a Cancel button".
+
+count.c, count.h (new): count_run(title, words, seconds, tick) - the title, the
+seconds left large in the middle, what happens when they are over, and "Cancel",
+all of the foot. TRUE when the seconds are over; FALSE when "Cancel" was touched
+and let go there, or is under the finger as they run out. A touch that was on
+the panel when it began does nothing until it has left; it comes back with no
+finger on the panel. A panel with no touch chip, or not calibrated, has no
+"Cancel" and says "No touch here: pull the plug to stop it". It draws by
+screen_paint (a dark screen is lit by it); tick is the main loop's least
+(factory_tick), so the watchdog, lwIP and the radio go on.
+
+WHO WAITS IN IT, HOWEVER ASKED FOR.
+- THE FACTORY RESET (factory.c: "Settings", /factory-reset/NNNN, the setup's
+  page). Its own five seconds - "RESETTING ... To stop it: pull the plug", the
+  owner 2026-12-19 00:23 - are gone. Cancelled: nothing erased, the readers told
+  the link is back, "Cancelled at the panel" is what it stopped for, the log
+  "factory reset: STOPPED - Cancelled at the panel; nothing was erased".
+- NEW FIRMWARE (main.c's do_update), after the image is here, whole and this
+  board's, before "UPDATING" and the dark. Cancelled: not written, "update:
+  CANCELLED at the panel - not written; this firmware goes on"; another may be
+  sent. /update's answer to the sender names the ten seconds. HIS SCRIPT asks
+  /update until the trial is over: the restart is 8 s later than it was.
+- "Settings" > "System" > "Factory Reset" > "Reset" leads into it (103 put the
+  details' screen on first; no more). The menu goes to "System" as "Reset" is
+  let go: a cancelled count leaves "System" on the screen, not the question -
+  whose "Reset" lies under the right half of where "Cancel" was.
+- "Update" in "System" is to come still; when it is there it waits in the same.
+
+SEEN ON THE PC. count.c itself with a made-up screen, touch and clock (24 cases):
+untouched - over at 10.000 s, a picture a second; "Cancel" at 3 s; a finger there
+from before the count, held to the end and let go and put down anew; slid off,
+slid on, elsewhere; under the finger at the end, let go a second after and never
+(3 s waited); let go in the last millisecond; no chip; not calibrated; the screen
+busy for 2.5 s; the clock's wrap in the middle; the wide screen. Six faults put
+in: five fail a case, one never ends across the clock's wrap. The pictures, both
+sizes, looked at. The home bench with the new flow: "System" after "Reset", drawn
+whole when the count is over. Both firmwares built, no warnings.
+NOT RUN ANYWHERE: factory_reset and do_update with it - a board's first reset or
+update is their test.

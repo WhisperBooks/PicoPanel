@@ -5,11 +5,11 @@ up to date with every change. The rules follow fpcBookManager's and
 epubunum's CLAUDE.md (same owner, same conventions); where this file is
 silent, those apply.
 
-## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 - 104 added 2026-12-20, 104 at 21:25)
+## SESSION HANDOVER (2026-12-19 23:45, with delivery 87; 88 - 105 added 2026-12-20, 105 at 21:35)
 
 For a session starting cold: this first, then Rules and Deliveries below, then
 the parts of notes/spike.md it names. It replaces what an older note says where
-they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 - 104.
+they differ. The session of 2026-12-19 made 67 - 87; another, 2026-12-20, 88 - 105.
 
 THE FIRMWARE IS IN PicoPanel/ SINCE DELIVERY 104, AND IS PicoPanel.uf2 /
 PicoPanel.bin (the owner 2026-12-20 21:06: "The app is in a folder called spike
@@ -222,10 +222,18 @@ THE UPDATE, IN SHORT (update.c, update.h; spike.md 45)
 
 NEXT. THE SOUND IS AT A BOOK'S SPEED (97, seen on both), THE HOME SCREEN AND THE
 SCREEN'S OFF AND ON ARE SEEN (98, 99). THE PRESTO IS THE MAIN PANEL.
+0000. 105, TEN SECONDS WITH "CANCEL" (count.c) before the factory reset erases and
+   before new firmware is written, however asked for: NOT SEEN ON A PANEL. To see:
+   "Settings" > "System" > "Factory Reset" > "Reset", the count, "Cancel" - and
+   "System" stands again; an /update sent, the count, cancelled (the log: "update:
+   CANCELLED"), and one let run. HIS UPDATE SCRIPT WAITS 8 S LONGER FOR THE
+   RESTART, and sends PicoPanel.bin now (104).
 000. 104 MOVED THE FOLDER AND CHANGED NO BEHAVIOUR (but "root" on a book's page): on his PC `git mv
    spike/speedtest_c PicoPanel` BEFORE the zip, the old build folder deleted,
    the project imported from PicoPanel\ - and that it built and ran is to be
-   heard. Its first line is "PicoPanel 0.1.104 on ..." (it was "speedtest
+   heard (21:16: "fatal: renaming 'spike/speedtest_c' failed: Permission denied"
+   - Windows, the folder open in VS Code or a terminal: closed, and again; told).
+   Its first line is "PicoPanel 0.1.104 on ..." (it was "speedtest
    (PicoPanel ...)"), the WiFi's host name PicoPanel.
 00. 103 ON THE PRESTO: "Settings" and each row; the library with his books - how
    long a row takes to scroll (each asks SQLite, which looks at every book), the
@@ -2742,4 +2750,26 @@ handover too), version.h (104). It goes onto 95 to 103 once the folder is moved.
   the zip, are this tree. NOT SEEN: his PC's build after the move; a board.
 - NEXT: the handover's 000.
 
-Last number used: 104
+Delivery 105 (on top of 104): TEN SECONDS WITH "CANCEL" BEFORE THE FACTORY RESET
+AND THE UPDATE. Files: PicoPanel/count.c, count.h (new); factory.c, factory.h,
+main.c, menu.c, CMakeLists.txt; README.md, notes/spike.md (61),
+notes/handover.md, CLAUDE.md (the handover too), version.h (105). The zip has
+all of 104's too (the whole of PicoPanel/): `git mv spike/speedtest_c PicoPanel`
+first if that is not done; it goes onto 95 to 104.
+- WHY: the owner 21:10, "For factory reset and update there should be a 10 second
+  countdown with a Cancel button".
+- NOW: count_run - the title, the seconds large, what happens, "Cancel" all of
+  the foot (a panel with no touch says so). factory_reset waits in it (its own
+  five seconds and "To stop it: pull the plug" are gone): cancelled, nothing is
+  erased, "Cancelled at the panel". do_update waits in it before its "UPDATING"
+  and the dark: cancelled, nothing is written. From "Settings" the reset no
+  longer puts the details on; "System" stands after a cancel. /update's answer
+  says the ten seconds.
+- SEEN HERE: the count on the PC (24 cases: untouched, "Cancel" let go, held
+  from before, slid off and on, elsewhere, under the finger at the end, no
+  chip, not calibrated, the screen busy, the clock's wrap, the wide screen),
+  its pictures, six faults put in; the home bench; both firmwares built, no
+  warnings. NOT RUN: factory.c's and main.c's part. NOT SEEN: a board.
+- NEXT: the handover's 0000; the licenses, then themes.
+
+Last number used: 105

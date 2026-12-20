@@ -68,8 +68,10 @@ the build,
 
     curl.exe -T PicoPanel.bin http://IP:8000/update/KEY
 
-(the `.bin`, not the `.uf2`). It is looked at first - whole, and this board's -,
-then written beside the one that runs, the screen dark meanwhile, and started on
+(the `.bin`, not the `.uf2`). It is looked at first - whole, and this board's -;
+the panel then counts ten seconds down with "Cancel" on its screen (since
+delivery 105: cancelled, nothing is written and the firmware that runs goes on);
+then it is written beside the one that runs, the screen dark meanwhile, and started on
 trial: it stays once it has been on the network for 15 seconds; until then any
 restart is the old one's again. `/update` says what runs; built without
 `UPDATE_KEY`, it puts a code on the panel's screen, used in place of KEY. A
@@ -113,8 +115,9 @@ panel, choose the network, type its password on the panel's own keyboard.
 `/factory-reset` (since delivery 77, notes/spike.md 40) puts a code on the
 panel's screen, and `/factory-reset/NNNN` with it makes the panel a new one:
 its networks, time zone, id, name, nick and pairings erased, the books kept,
-the setup first after. Five seconds are counted down before anything is
-erased. The setup's page has it too.
+the setup first after. TEN SECONDS ARE COUNTED DOWN ON THE SCREEN, WITH
+"CANCEL", before anything is erased (since delivery 105; five and no way to
+stop it before). The setup's page has it too, and "Settings" > "System".
 `/brightness` (since delivery 87, notes/spike.md 46) says how bright the screen is,
 `/brightness/N` sets it, 1 to 100, kept in the panel (the Presto's since 88, 47) -
 written to its flash when the screen next rests dark, no reader about (since 98, 99).
@@ -138,7 +141,7 @@ touch a book for its page (what it is, its size, its date, its folder);
 the timings' own screen, lines and graph, and a touch there goes back to the home
 screen; "System..." has "About" (version, name, address, books, time up),
 "Factory Reset" (it says what goes, and asks: "Cancel" or "Reset" - no code, the
-panel is in your hand) and four things drawn as to come: "Licenses", "Account",
+panel is in your hand; then ten seconds with "Cancel", as above) and four things drawn as to come: "Licenses", "Account",
 "Update", "Send Log" ("More" shows the rows a page has beyond five). Developer mode: touch About's first line seven times quickly; a line
 there says it is on; seven more turn it off. Nothing depends on it yet. "Back"
 at each foot.

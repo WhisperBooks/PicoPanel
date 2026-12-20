@@ -423,8 +423,11 @@ menu_want_t menu_step(bool down, int x, int y) {
                        SECRET_TAPS);
             }
         }
-        else if (what == T_DO)
-            want = MENU_FACTORY;
+        else if (what == T_DO) {
+            want = MENU_FACTORY;         /* asked and answered: "System" is what stands when the count is
+                                            cancelled - not this question, "Reset" under where "Cancel" was */
+            now.page = pages[now.page].back;
+        }
         else if (what == T_MINUS)
             want = MENU_DIMMER;
         else if (what == T_PLUS)
