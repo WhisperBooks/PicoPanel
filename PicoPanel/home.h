@@ -1,6 +1,6 @@
 /* home.h - the panel's home screen (delivery 98; notes/spike.md 55): what the
    panel is and does, in plain words - its name, the time, its books, its WiFi,
-   its readers, who is sent what and what was sent last -, and one long button,
+   its readers, what is playing on which reader and what was played last -, and one long button,
    "Settings" (menu.c, since delivery 103): pairing (pairui.c, 100), the
    brightness and the spike's own screen ("Details" - the timings' lines and
    the speed graph, main.c's show_status) are in there. NOT product code.
@@ -15,10 +15,20 @@
      (SCREEN_OFF: no PIO, no DMA beside the WiFi's), the ResTouch's keeps its
      picture unlit and nothing goes over the SPI its card is on;
    - BACK when no reader has been sent anything for HOME_LINGER_MS;
-   - DARK AGAIN after HOME_IDLE_MS with nothing touched and nothing sent;
-   - A TOUCH LIGHTS IT, always, and does nothing else: for HOME_IDLE_MS, or
-     while a reader is sent something for HOME_SERVED_MS (a touch from before
-     the reader came does not count: dark at once, since 99);
+   - DARK AGAIN when nothing was touched and nothing sent for as long as "Screen
+     Blank" in "Settings" says (home_blank; 2 minutes until it is set - for
+     every panel until delivery 112);
+   - A TOUCH LIGHTS IT, always, and does nothing else: for that long, or while
+     a reader is sent something for HOME_SERVED_MS. On the home screen a touch
+     from before the reader came does not count - dark at once, since 99. WITH
+     A PAGE OPEN ("Settings" and all under it) IT DOES, since 112: who touched
+     it is at the panel still (the owner 2026-12-21 10:20, "I could swear it
+     turned off just after I interacted with it by touch ... touch should
+     reset timeout" - /log 10:01:29 "paired with ...", 10:01:33 "dark - a
+     reader is sent something": the reader he had just paired began to look
+     through the library, four seconds after his last digit);
+   - NEVER DARK when "Screen Blank" is at "Never": not by the time, not for a
+     reader either;
    - LIT, whatever else, while a code is to be read off it, and through a
      timing of port 8000's (whose screen mode is what it measures).
    Dark, the panel is read for a touch and nothing more: no picture is drawn,
@@ -36,8 +46,6 @@
 #include "link.h"
 #include "screen.h"
 
-/* Nothing touched and nothing sent for this long: dark, in ms. */
-#define HOME_IDLE_MS 120000u
 /* How long a touch lights it while a reader is sent something, in ms. */
 #define HOME_SERVED_MS 20000u
 /* No reader sent anything for this long: lit again, in ms - a reader that
@@ -85,9 +93,14 @@ typedef enum {
     HOME_DETAILS,
     /* "Refuse" was touched: the reader's code is to go (link_pair_refuse). */
     HOME_REFUSE,
-    /* "Reset" under "Settings", "System", "Factory Reset" was touched (menu.c,
-       delivery 103): the factory reset is to be done (factory.h). */
-    HOME_FACTORY
+    /* "Reset" under "Factory Reset" was touched (menu.c, delivery 103): the
+       factory reset is to be done (factory.h). */
+    HOME_FACTORY,
+    /* "Screen Blank" a step sooner ... */
+    HOME_SOONER,
+    /* ... or later (delivery 112): the main loop keeps it (store.h) and says
+       it back (home_blank). */
+    HOME_LATER
 } home_want_t;
 
 /* Starts it: the touch chip looked for, the home screen lit. Once, when the
@@ -124,8 +137,21 @@ void home_to_details(void);
    dark): the picture is drawn again - or the screen made dark again. */
 void home_redraw(void);
 
-/* Something is to be seen: lit as after HOME_LINGER_MS, for HOME_IDLE_MS -
-   not while a reader is sent something. touched: as a touch does, then too. */
+/* Something is to be seen: lit as after HOME_LINGER_MS, for as long as
+   untouched - not while a reader is sent something. touched: as a touch does,
+   then too. */
 void home_wake(bool touched);
+
+/* How long the screen stays lit untouched, in minutes; 0: it is never made
+   dark. 2 until this says otherwise. The main loop's, with the facts. */
+void home_blank(int minutes);
+
+/* NEW FIRMWARE HAS PROVED ITSELF (delivery 112; the owner 2026-12-21 10:20:
+   "After an update make the message more detailed "updated" is a little
+   minimal - we could make it something like ... updated system to PicoPanel v
+   x.x.x / [What is new - scrollable if needed]"): the page of text with the
+   version and whatsnew.h's words is put on, over whatever was. "Back" leaves
+   it for the home screen; "System", "What's New" has it again. */
+void home_updated(void);
 
 #endif

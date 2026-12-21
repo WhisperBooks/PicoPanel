@@ -69,6 +69,25 @@ typedef struct {
 /* The first word of a brightness. */
 #define BRIGHT_MAGIC 0x54475242u
 
+/* How long the screen stays lit untouched, behind the brightness (delivery
+   112), as that is behind the calibration: firmware from before does not read
+   it and writes it back as it found it. */
+typedef struct {
+    /* BLANK_MAGIC. */
+    uint32_t magic;
+    /* Minutes, 0 to STORE_BLANK_MAX; 0: for ever. */
+    uint32_t minutes;
+    /* 1: nothing of the owner's networks or zone was ever kept (store_emptied). */
+    uint32_t alone;
+    /* All before it added up. */
+    uint32_t sum;
+} blank_kept_t;
+
+/* The first word of one. */
+#define BLANK_MAGIC 0x4B4E4C42u
+/* What it is when none is kept, in minutes. */
+#define BLANK_DEFAULT 2
+
 /* An image as it is written: whole flash pages. */
 typedef union {
     /* What is in them. */
@@ -79,12 +98,14 @@ typedef union {
         touch_kept_t touch;
         /* The brightness. */
         bright_kept_t bright;
+        /* The screen's time. */
+        blank_kept_t blank;
     };
     /* Its bytes, with the rest of the last page. */
     uint8_t bytes[IMAGE_BYTES];
 } pages_t;
 
-_Static_assert(offsetof(pages_t, bright) + sizeof(bright_kept_t) <= IMAGE_BYTES, "more than what is written");
+_Static_assert(offsetof(pages_t, blank) + sizeof(blank_kept_t) <= IMAGE_BYTES, "more than what is written");
 
 /* What is in memory. */
 static pages_t kept;
@@ -233,14 +254,25 @@ static bool bright_good(void) {
            kept.bright.percent <= 100;
 }
 
-/* Nothing but a calibration or a brightness was ever kept in this board. */
+/* The screen's time: its sum. */
+static uint32_t blank_sum(void) {
+    return BLANK_MAGIC + kept.blank.minutes + kept.blank.alone;
+}
+
+/* One is kept. */
+static bool blank_good(void) {
+    return kept.blank.magic == BLANK_MAGIC && kept.blank.sum == blank_sum() && kept.blank.minutes <= STORE_BLANK_MAX;
+}
+
+/* Nothing but a calibration, a brightness or the screen's time was ever kept
+   in this board. */
 static bool alone(void) {
     return store_count() == 0 && (sector_now < 0 || (touch_good() && kept.touch.alone) ||
-                                  (bright_good() && kept.bright.alone));
+                                  (bright_good() && kept.bright.alone) || (blank_good() && kept.blank.alone));
 }
 
 /* Something of the owner's is kept, or was and is taken out: the board is no
-   longer one with a calibration or a brightness alone. */
+   longer one with a calibration, a brightness or the screen's time alone. */
 static void not_alone(void) {
     if (touch_good() && kept.touch.alone) {
         kept.touch.alone = 0;
@@ -249,6 +281,10 @@ static void not_alone(void) {
     if (bright_good() && kept.bright.alone) {
         kept.bright.alone = 0;
         kept.bright.sum = bright_sum();
+    }
+    if (blank_good() && kept.blank.alone) {
+        kept.blank.alone = 0;
+        kept.blank.sum = blank_sum();
     }
 }
 
@@ -290,6 +326,22 @@ void store_set_bright(int percent) {
     kept.bright.sum = bright_sum();
 }
 
+/* ---- the screen's time ----------------------------------------------------- */
+
+/* How long it stays lit (store.h). */
+int store_blank(void) {
+    return blank_good() ? (int)kept.blank.minutes : BLANK_DEFAULT;
+}
+
+/* Sets it (store.h). */
+void store_set_blank(int minutes) {
+    bool was = alone();
+    kept.blank.magic = BLANK_MAGIC;
+    kept.blank.minutes = (uint32_t)(minutes < 0 ? 0 : minutes > STORE_BLANK_MAX ? STORE_BLANK_MAX : minutes);
+    kept.blank.alone = was;
+    kept.blank.sum = blank_sum();
+}
+
 /* ---- the networks and the zone -------------------------------------------- */
 
 /* How many are kept (store.h): they stand without gaps. */
@@ -310,6 +362,7 @@ bool store_emptied(void) {
 void store_clear(void) {
     not_alone();
     memset(&kept.bright, 0, sizeof kept.bright);
+    memset(&kept.blank, 0, sizeof kept.blank);
     memset(kept.image.nets, 0, sizeof kept.image.nets);
     memset(kept.image.zone, 0, sizeof kept.image.zone);
 }

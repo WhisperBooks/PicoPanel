@@ -19,10 +19,11 @@ deliveries say so still). The timings are still in it.
 |---|---|
 | `PicoPanel/` | THE FIRMWARE, in C on the Pico SDK: the link and the card's books, the WiFi's setup, the panel's screens (home, "Settings", the library, pairing) for the Presto's screen or the ResTouch's under a W board - and the timings it began with. `spike/speedtest_c` until delivery 104. |
 | `lib/` | Third-party code, vendored with its licence: `no-OS-FatFS-SD-SDIO-SPI-RPi-Pico` (Carl Kugler's SD driver, without its SDIO half, and ChaN's FatFs - `VENDORED.txt`); `qrcodegen` (Nayuki's QR codes, MIT); `sqlite` (SQLite 3.55.0, public domain - the card's book catalogue, `VENDORED.txt`). |
-| `licenses/` | The licenses of everything in the firmware from elsewhere, for the panel to show one day (since delivery 67): `index.txt` the list, `README.md` how it was made and what is open. NO .uf2 FROM BEFORE DELIVERY 68 IS TO BE GIVEN TO ANYONE: GPL 3 code was in them. |
-| `tools/` | `make_splash.py` (the splash's picture); `make_page.py` (the WiFi setup's page, from its .html); `verify_fill.c` - checks a card filled by the Presto's `/fill` on Windows (notes/spike.md 18; built as `verify_fill.exe`). |
+| `licenses/` | The licenses of everything in the firmware from elsewhere (since delivery 67), WHICH THE PANEL SHOWS since delivery 112 ("Settings" > "System" > "Licenses..."): `index.txt` the list, `README.md` how it was made and what is open. After a change there, `python3 tools/make_licenses.py` makes `PicoPanel/licenses_data.h` anew. NO .uf2 FROM BEFORE DELIVERY 68 IS TO BE GIVEN TO ANYONE: GPL 3 code was in them. |
+| `tools/` | `make_splash.py` (the splash's picture); `make_page.py` (the WiFi setup's page, from its .html); `make_font.py` (the screens' letters); `make_licenses.py` (the licenses the panel shows, from `licenses/`); `verify_fill.c` - checks a card filled by the Presto's `/fill` on Windows (notes/spike.md 18; built as `verify_fill.exe`). |
 | `notes/` | `spike.md` - the boards, the questions, the order, the results; `toolchain.md` - VS Code's Pico extension, Thonny and the Debug Probe, on Windows; `code-review.md` - the review of build 50 and what delivery 51 fixed; `wifi-network.md` - which WiFi networks, names and passwords the panel takes, and which not. `customer-support.md` - what a panel can be brought back from, and with what: questions and what is known, nothing built (since 2026-12-20). |
 | `version.h` | The build number: the delivery that last changed the repository. |
+| `whatsnew.h` | What is new in that build, in plain words: the panel shows it after an update and under "System" > "What's New" (since delivery 112). Written anew with every delivery that changes what the panel does. |
 | `wifi.cmake.example` | The WiFi for C builds: copied to `wifi.cmake`, which git ignores. |
 
 ## The boards
@@ -124,12 +125,18 @@ written to its flash when the screen next rests dark, no reader about (since 98,
 
 **The home screen** (since delivery 98, notes/spike.md 55) is what a panel shows
 once it is on the WiFi: its name and the time, its books, its address and
-signal, how many readers are paired, who is sent what - or what was sent last -,
-and a code when one is to be read; one button, "Settings". THE
+signal, how many readers are paired, WHAT IS PLAYING ON WHICH READER (and who
+copies a whole book) - or what was played last - (since delivery 112,
+notes/spike.md 65; "who is sent what" before, a reader looking through the
+library too), and a code when one is to be read; one button, "Settings". THE
 SCREEN IS DARK WHILE A READER IS SENT ANYTHING - a book, a page, a sound - and
-comes back 3 seconds after; it goes dark after two minutes untouched too. A
-touch lights it (and does nothing else): for two minutes, or for 20 seconds
-while a reader is sent something. A code keeps it lit, and a `/N/...` timing
+comes back 3 seconds after; it goes dark when it was not touched for as long as
+"Screen Blank" in "Settings" says, too (2 minutes until that is set). A touch
+lights it (and does nothing else): for that long, or for 20 seconds while a
+reader is sent something - and with "Settings" or a page under it open, the 20
+seconds count from the last touch whenever it was, so a reader that begins to
+fetch does not darken a page being used (since 112). "Screen Blank" at "Never":
+never dark, for a reader neither. A code keeps it lit, and a `/N/...` timing
 puts its own screen on in the mode asked. `/grab` of a dark screen is refused
 and lights it: ask again. `/log` says each time the screen is lit or made dark,
 and why - its lines begin "screen:" (since delivery 99, notes/spike.md 56).
@@ -137,12 +144,17 @@ and why - its lines begin "screen:" (since delivery 99, notes/spike.md 56).
 **"Settings"** (since delivery 103, notes/spike.md 59) is the panel's menu:
 "Library..." lists the card's books by name - drag the list or use its arrows,
 touch a book for its page (what it is, its size, its date, its folder);
-"Paired Readers..." is pairing, below; minus and plus set the brightness; "Details" is
-the timings' own screen, lines and graph, and a touch there goes back to the home
-screen; "System..." has "About" (version, name, address, books, time up),
-"Factory Reset" (it says what goes, and asks: "Cancel" or "Reset" - no code, the
-panel is in your hand; then ten seconds with "Cancel", as above) and four things drawn as to come: "Licenses", "Account",
-"Update", "Send Log" ("More" shows the rows a page has beyond five). Developer
+"Paired Readers..." is pairing, below; minus and plus set the brightness, and
+"Screen Blank" - how long the screen stays lit untouched: 1, 2, 5, 10, 30
+minutes, or "Never" - (both kept in the panel; written when the screen next
+rests dark, or a minute after the last change); "System..." has "About"
+(version, name, address, books, time up), "What's New" (below), "Licenses..."
+(below), "Device..." and "Send Log", drawn as to come; "Device" has "Details"
+(the timings' own screen, lines and graph - a touch there goes back to the home
+screen), "Factory Reset" (it says what goes, and asks: "Cancel" or "Reset" - no
+code, the panel is in your hand; then ten seconds with "Cancel", as above) and,
+to come, "Account" and "Update". (Since delivery 112, notes/spike.md 65: until
+then "Details" was in "Settings" and "Device"'s rows in "System".) Developer
 mode: touch the About page seven times, anywhere between its title and "Back",
 no more than 3 s apart; from the third touch a line counts them down, then
 "Developer mode is on" stands there; seven more turn it off (since delivery 106
@@ -152,14 +164,30 @@ at each foot.
 
 **Pairing on the panel** (since delivery 100, notes/spike.md 57; one list since
 107, 62): "Paired Readers..." in "Settings" lists who is paired, each with the
-time its reader last asked for something ("unused": not since the panel started -
-to tell two of one name apart); touch one and "End it" - that reader gets no
+time its reader last asked for something ("not seen": not since the panel
+started - the reader may be off, or not open; "unused" until delivery 113 - to
+tell two of one name apart); touch one and "End it" - that reader gets no
 books until it is paired again. A READER TO BE PAIRED IS LISTED THERE TOO, FIRST,
-with "Pair" at its row's end, while its link panel is open ("Get books from
-BookManager"): touch it, and type the code IT shows on the panel's digits. A reader that asks for a code itself (an LG TV's) has it on the home
+with "Pair" at its row's end, while its link panel is open (on the reader:
+Menu -> Library -> Private): touch it, and type the code IT shows on the panel's
+digits. The page says so itself in six lines (since delivery 111, notes/spike.md
+64): under the list while it has no row or one, else behind "Help" at the foot's
+right - a page of its own, "Back" returns to the list. A reader that asks for a code itself (an LG TV's) has it on the home
 screen as before, now with "Refuse". From a PC, `/readers`, `/pair/N` and
 `/code/NNNNNN` work as they did. THE PRESTO IS THE MAIN PANEL, the ResTouch the
 backup (the owner 2026-12-20): the screens are drawn for the Presto first.
+A reader asked from the panel has 30 seconds to show its code (since 112; 10
+before, too few for a Fire Stick).
+
+**Licenses and what is new** (since delivery 112, notes/spike.md 65): "System" >
+"Licenses..." lists whose code and letters are in the firmware, from
+`licenses/index.txt`; touch one for its own words on a page that scrolls - under
+the finger, by its two arrows a screen at a time, and on while an arrow is held.
+AFTER AN UPDATE the same kind of page says "Updated system to PicoPanel v..." and
+what is new in that build (`whatsnew.h`); "Back" leads to the home screen, whose
+box says "Updated to PicoPanel v..." too; "System" > "What's New" has the page
+again.
+
 `/touch` (since delivery 80, notes/spike.md 42) tries the touch panel out - the
 ResTouch's is calibrated first - with the panel's own keyboard, a phone's
 (since 81, 43); `/touch/stop` ends it.

@@ -1,6 +1,6 @@
 # Handover - the older part (written at 65; put right 2026-12-19, delivery 83)
 
-START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 110,
+START WITH CLAUDE.md'S "SESSION HANDOVER": where things stand after delivery 115,
 what is waiting, what comes next. THIS FILE keeps what is older and still holds:
 the deliveries from 59, the checks on a board not done yet, what the review left,
 how the owner works, what is settled, what is open. Where they differ, CLAUDE.md's
@@ -103,8 +103,13 @@ is right.
 | 108 updating | count.c, count.h, main.c, factory.c: after the count, "Updating" on the count's own page for the 2 s before the dark (the timings' text lines before); the reset's one message after its count too (61's end). |
 | 109 caps | main.c: "DO NOT PULL THE PLUG." in capitals on the update's two pages; toolchain.md: a delivery unpacked with `tar -xmf` is always compiled. |
 | 110 handover | No code: CLAUDE.md's handover written anew at the session's end; notes/customer-support.md new; the portrait question (63). |
+| 111 pair-help | pairui.c, pairui.h: how a reader is paired in the owner's six lines - under the list's rows with none or one, else on a "Help" page (foot's right) with "Back" to the list (64). |
+| 112 screens | textui.c, textui.h, licenses.c, licenses.h, licenses_data.h (made by tools/make_licenses.py, new), whatsnew.h new; home.c, home.h, menu.c, menu.h, pairui.c, link.c, link.h, store.c, store.h, main.c, CMakeLists.txt: a reader has 30 s to show its code; "Screen Blank" kept in flash, a touch counts with a page open; the home screen says what is playing where; "Device" under "System", "Details" in it; the licenses listed and shown; after an update the version and what is new (65). |
+| 113 not-seen | pairui.c, pairui.h, link.c, link.h: a pairing whose reader has not asked since the panel started says "not seen" in its row ("unused" before - it read as never used, and after a restart every pairing said it), and "Not seen / Last seen / Seen since ..." on the page before ending one (66). whatsnew.h. |
+| 114 notes | Notes only: Screen Blank and the reader rule written for the FAQ (customer-support.md 3); the Zero 2 W's limits read from fpcBookManager's code and PicoPanel's screens listed for its UI (handoff-fpcBookManager.md 5, 6); three at once (spike.md 66's end). |
+| 115 handover | Notes only: the session's handover at CLAUDE.md's head (2026-12-21); a board of our own, WiFi 5 and the antenna (spike.md's end); the Pi 3B+ and compute modules (handoff-fpcBookManager.md 5). |
 
-68, 70, 77, 80, 81, 82, 85, 87, 98, 100, 103, 104 and 105 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
+68, 70, 77, 80, 81, 82, 85, 87, 98, 100, 103, 104, 105 and 112 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 
 ## To see on a board, in this order
 

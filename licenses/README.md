@@ -2,8 +2,16 @@
 
 Started in delivery 67 (the owner 2026-12-19 00:25: "We should start a
 licenses folder for when the UI will need the ability to display them for
-legal reasons later"). Nothing reads it yet. Not a lawyer's work: what the
-licenses say, as read.
+legal reasons later"). THE PANEL SHOWS IT SINCE DELIVERY 112: "Settings" >
+"System" > "Licenses..." lists index.txt's lines, the `may` ones too, and a
+touch shows a license's files in the order index.txt names them, under its
+name and kind. Not a lawyer's work: what the licenses say, as read.
+
+AFTER ANYTHING HERE HAS CHANGED: `python3 tools/make_licenses.py` at the
+repository's top - it makes PicoPanel/licenses_data.h, which is what the
+firmware has (each file in it once, byte for byte; kept in the repository as
+the other made headers are). A license of more than two files wants
+textui.h's TEXTUI_PARTS raised: the tool says so.
 
 - `index.txt` - one line for each: whether it must be shown (`must`) or only
   may be, the name, the license, its files. `|` between, `#` a comment. A
@@ -11,9 +19,11 @@ licenses say, as read.
 - The other files are the licenses' own words: whole files as they came, or
   notices copied from the heads of the sources with the comment marks off.
   NOT TO BE EDITED OR SHORTENED. They may hold an e-mail address or a letter
-  beyond ASCII (a name in lwip.txt): the panel's 8 x 8 font has ASCII alone.
-- newlib.txt is 78 KB of the 101: a page for a phone, or a QR code to one,
-  more than a 240-pixel screen.
+  beyond ASCII (a name in lwip.txt): the panel's fonts have ASCII alone, and
+  its page writes a "?" for such a letter - the bytes kept are the file's.
+- newlib.txt is 78 KB of the 101: some 370 screens of the Presto's (305 of the
+  ResTouch's) - all there, an arrow held runs through it in about a minute. A
+  page for a phone, or a QR code to one, would still be kinder.
 
 THE RULE: whatever is added to the firmware from elsewhere gets its text and
 its line here in the same delivery.

@@ -57,8 +57,8 @@ bool store_forget(const char *ssid);
 
 /* Something was kept once and no network is now: the board after a factory
    reset (delivery 77), or with its last network forgotten - the setup comes
-   first. Never true of a board nothing but a calibration or the brightness was
-   ever kept in. */
+   first. Never true of a board nothing but a calibration, the brightness or
+   the screen's time was ever kept in. */
 bool store_emptied(void);
 
 /* Takes every network and the zone out, in memory (the factory reset). */
@@ -79,6 +79,15 @@ void store_no_touch(void);
 int store_bright(void);
 /* Sets it, in memory. */
 void store_set_bright(int percent);
+
+/* How long the screen stays lit untouched, in minutes; 0: for ever. 2 when
+   nothing is kept (delivery 112: "Screen Blank" in "Settings"; two minutes for
+   every panel before). A factory reset forgets it. */
+int store_blank(void);
+/* Sets it, in memory: 0 to STORE_BLANK_MAX. */
+void store_set_blank(int minutes);
+/* The longest that is kept, in minutes. */
+#define STORE_BLANK_MAX 240
 
 /* The time zone's rule ("" : none set). */
 const char *store_zone(void);

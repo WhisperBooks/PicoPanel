@@ -8,10 +8,14 @@
 
 #include "home.h"
 #include "library.h"
+#include "licenses.h"
 #include "menu.h"
 #include "pairui.h"
 #include "screen.h"
+#include "textui.h"
 #include "touch.h"
+#include "version.h"
+#include "whatsnew.h"
 
 /* Colours: wifiui.c's. */
 #define C_BACK 0x101D38
@@ -62,6 +66,37 @@ static bool menu;
 static bool pairing;
 /* The card's books are on (library.c), over "Settings": since delivery 103. */
 static bool library;
+/* A page of text is on (textui.c; delivery 112): a license's, over "Settings",
+   or what is new - over "Settings" too, or over the home screen after an
+   update. */
+static bool reading;
+/* Nothing touched and nothing sent for this long: dark, in ms; 0: never dark
+   (home_blank). */
+static uint32_t idle_ms = 120000u;
+
+/* A number as its digits, in a text. */
+#define DIGITS_(n) #n
+/* As said, of what a name stands for. */
+#define DIGITS(n) DIGITS_(n)
+/* The version, as "About" has it. */
+#define VERSION "PicoPanel v" DIGITS(PICOPANEL_MAJOR) "." DIGITS(PICOPANEL_MINOR) "." DIGITS(PICOPANEL_BUILD)
+/* WHAT IS NEW (whatsnew.h), under its first line: after an update (the owner's
+   words for it, 2026-12-21 10:20: "updated system to PicoPanel v x.x.x") ... */
+static const char news_updated[] = "Updated system to " VERSION "\n\n";
+/* ... and when it is asked for in "System". */
+static const char news_asked[] = VERSION "\n\n";
+/* Its words. */
+static const char news_text[] = PICOPANEL_NEWS;
+
+/* Puts what is new on: its first line, its words. */
+static void news_open(bool updated) {
+    const textui_part_t parts[2] = {
+        {updated ? news_updated : news_asked, (uint32_t)(updated ? sizeof news_updated : sizeof news_asked) - 1u},
+        {news_text, (uint32_t)sizeof news_text - 1u},
+    };
+    textui_open(updated ? "Updated" : "What's New", parts, 2);
+    reading = true;
+}
 /* All of the picture is to be drawn. */
 static bool redraw;
 /* Another had the screen: what is here is to be put back. */
@@ -238,8 +273,11 @@ static void paint_fact(const screen_canvas_t *to, const lay_t *l, int i, const c
     label_cut(to, l->value, y, l->w - l->m - l->value - room, small, is, C_TEXT);
 }
 
-/* The box: a code to be read, large; else who is sent what - a book, and under
-   it who has it how -, or that nothing is, and what was sent last. */
+/* The box: a code to be read, large; else WHAT IS PLAYING ON WHICH READER - a
+   book, and under it the reader -, or that nothing is, and what was played
+   last (delivery 112; "who is sent what" and "Last sent" before, a block of a
+   book too: the owner 2026-12-21 10:20, "The details shown here are pointless
+   ... Far more useful would be currently playing on which reader"). */
 static void paint_box(const screen_canvas_t *to, const lay_t *l) {
     const home_facts_t *f = &shown;
     const screen_font_t *small = l->big ? FONT_16 : FONT_12;
@@ -260,10 +298,10 @@ static void paint_box(const screen_canvas_t *to, const lay_t *l) {
         label_cut(to, x, l->line + line++ * l->line_pitch, w, small, f->link.to[i].how, C_DIM);
     }
     if (f->link.n == 0) {
-        label_cut(to, x, l->line, w, small, f->doing[0] ? f->doing : "Nothing is being sent",
+        label_cut(to, x, l->line, w, small, f->doing[0] ? f->doing : "Nothing is playing",
                   f->doing[0] ? C_TEXT : C_DIM);
         if (f->link.last_what[0] && l->lines >= 5) {
-            screen_label(to, x, l->line + 2 * l->line_pitch, small, "Last sent", C_DIM);
+            screen_label(to, x, l->line + 2 * l->line_pitch, small, "Last played", C_DIM);
             label_cut(to, x, l->line + 3 * l->line_pitch, w, small, f->link.last_what, C_TEXT);
             label_cut(to, x, l->line + 4 * l->line_pitch, w, small, f->link.last_how, C_DIM);
         }
@@ -376,6 +414,7 @@ void home_start(void) {
     menu = false;
     pairing = false;
     library = false;
+    reading = false;
     redraw = true;
     stale = false;
     armed = false;
@@ -416,12 +455,36 @@ void home_to_details(void) {
         pairui_close();
     pairing = false;
     library = false;
+    reading = false;
     menu = false;
     details = true;
     lit = true;
     stale = false;
     hit = T_NONE;
     back_ms = details_ms = to_ms_since_boot(get_absolute_time());
+}
+
+/* How long it stays lit (home.h). */
+void home_blank(int minutes) {
+    idle_ms = minutes > 0 ? (uint32_t)minutes * 60000u : 0u;
+}
+
+/* New firmware has proved itself (home.h): what is new, over whatever was -
+   lit for it as for anything to be seen (the caller's show_status wakes it). */
+void home_updated(void) {
+    if (!started)
+        return;
+    if (pairing)
+        pairui_close();
+    pairing = false;
+    library = false;
+    menu = false;
+    details = false;
+    news_open(true);
+    redraw = true;
+    was_down = false;
+    hit = T_NONE;
+    printf("screen: what is new (after the update)\n");
 }
 
 /* Another had the screen (home.h). */
@@ -474,10 +537,13 @@ home_want_t home_step(bool served, bool hold) {
     if (hold)
         back_ms = ms;                    /* and from when a code has gone, a timing has ended */
     bool since_touch = touched && (int32_t)(touched_ms - back_ms) > 0;
-    bool touched_busy = busy && touched && (int32_t)(touched_ms - busy_ms) >= 0;
-    bool want_lit = hold ? true
+    /* a page is open: who touched it last is at the panel still, and a reader
+       that comes does not take the screen from under the finger (delivery 112) */
+    bool at_a_page = menu || pairing || library || reading;
+    bool touched_busy = busy && touched && (at_a_page || (int32_t)(touched_ms - busy_ms) >= 0);
+    bool want_lit = hold || idle_ms == 0 ? true
                   : busy ? touched_busy && ms - touched_ms < HOME_SERVED_MS
-                  : !can_touch || ms - (since_touch ? touched_ms : back_ms) < HOME_IDLE_MS;
+                  : !can_touch || ms - (since_touch ? touched_ms : back_ms) < idle_ms;
     if (want_lit && !lit) {
         /* WHY, IN THE LOG (delivery 99): each time the screen is lit or made dark */
         char words[120];                 /* the touch's tally here too (100): what it read while it was dark */
@@ -506,10 +572,11 @@ home_want_t home_step(bool served, bool hold) {
     } else if (!want_lit && lit) {
         if (!ready() || !screen_post(SCREEN_OFF, NULL, 0))
             return want;                 /* the picture before is being drawn: the next time round */
-        char words[120];
+        char words[120], why[64];
         touch_words(words, sizeof words);
+        snprintf(why, sizeof why, "nothing touched, nothing sent for %lu min", (unsigned long)(idle_ms / 60000u));
         printf("screen: dark - %s; touch: %s\n",
-               !busy ? "nothing touched, nothing sent for 2 min"
+               !busy ? why
                : touched_busy ? "a reader is sent something, 20 s after the touch"
                : "a reader is sent something", words);
         woke = 0;
@@ -517,12 +584,13 @@ home_want_t home_step(bool served, bool hold) {
         stale = false;
         hit = T_NONE;
         was_down = false;
-        if (!busy) {                     /* left alone for two minutes: the home screen at the next light -
+        if (!busy) {                     /* left alone for its time: the home screen at the next light -
                                             pairing is over, what was typed wiped */
             if (pairing)
                 pairui_close();
             pairing = false;
             library = false;
+            reading = false;
             menu = false;
         }
     }
@@ -561,13 +629,30 @@ home_want_t home_step(bool served, bool hold) {
     /* "SETTINGS" (menu.c; delivery 103) AND, OVER IT, PAIRING (pairui.c; 100) OR
        THE CARD'S BOOKS (library.c; 103) have the screen: their own steps - until
        they are left, or a code is to be read, which the home screen shows */
-    if ((menu || pairing || library) && now.code[0]) {
+    if ((menu || pairing || library || reading) && now.code[0]) {
         if (pairing)
             pairui_close();
-        pairing = library = menu = false;
+        pairing = library = reading = menu = false;
         redraw = true;
         armed = !raw;
         down = false;
+    } else if (reading) {
+        /* A PAGE OF TEXT (textui.c; delivery 112): a license's or what is new,
+           over "Settings" - or what is new over the home screen, after an update */
+        if (redraw)
+            textui_redraw();
+        redraw = false;
+        if (textui_step(down, x, y))
+            return want;
+        printf("screen: text left\n");
+        reading = false;
+        if (menu) {                      /* back to the page it was opened from */
+            menu_redraw();
+            return want;
+        }
+        redraw = true;                   /* the home screen, drawn below */
+        down = false;
+        was_down = false;
     } else if (pairing) {
         if (redraw)
             pairui_redraw();
@@ -616,6 +701,23 @@ home_want_t home_step(bool served, bool hold) {
             return HOME_DIMMER;
         case MENU_BRIGHTER:
             return HOME_BRIGHTER;
+        case MENU_SOONER:
+            return HOME_SOONER;
+        case MENU_LATER:
+            return HOME_LATER;
+        case MENU_NEWS:
+            printf("screen: what is new (touched)\n");
+            news_open(false);
+            return want;
+        case MENU_LICENSE: {
+            const license_t *l = licenses_at(menu_license());
+            if (l) {
+                printf("screen: license %d (touched)\n", menu_license() + 1);
+                textui_open(l->name, l->parts, l->n);
+                reading = true;
+            }
+            return want;
+        }
         case MENU_BACK:
             printf("screen: settings left\n");
             menu = false;

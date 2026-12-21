@@ -137,8 +137,12 @@
 #define RANGE_MAX (16u * 1024u * 1024u)
 /* Bytes of a reader's answer kept, as bookmanagerd caps a stranger's. */
 #define ANSWER_MAX 2048
-/* A pairing step given up after this long, in ms. */
-#define STEP_TIMEOUT_MS 10000
+/* A pairing step given up after this long, in ms: 30 s since delivery 112 (10
+   before - the owner 2026-12-21 10:20, his Fire Stick asked from the panel:
+   "the reader took slightly over 10s to respond"; /log 10:00:56 "the reader did
+   not answer in 10 s", and its code shown at the next asking). A reader that
+   is slow to put its code up is not gone. */
+#define STEP_TIMEOUT_MS 30000
 /* A connection with nothing come in or acknowledged for this long is
    given up, in ms (delivery 35: a reader gone without a word - reloaded,
    asleep, out of reach - held the card's one stream for good). */
@@ -405,8 +409,12 @@ static struct {
     /* How long it took, in s. */
     double secs;
 } ended;
-/* WHAT WAS LAST SENT, FOR THE HOME SCREEN (delivery 98): written when a book's,
-   a block's or a sound's connection ends (free_conn). */
+/* WHAT WAS LAST PLAYED, FOR THE HOME SCREEN: written when a sound's connection
+   ends (free_conn). Until delivery 112 what was last SENT, a block of a book
+   too - after a reader had looked through the library it named the last book
+   it had asked a piece of (the owner 2026-12-21 10:20: "The details shown here
+   are pointless - took me a while to work out what it referred to ... Who
+   needs to know what?"). */
 static struct {
     /* The book ("" : nothing since the start). */
     char what[LINK_HOME_WHAT];
@@ -1219,8 +1227,9 @@ static void heard_words(const reader_t *r, char *out, size_t cap) {
 
 /* Frees a connection's slot (its pcb already let go of). */
 static void free_conn(lconn_t *c) {
-    /* what it sent is the last sent, for the home screen (delivery 98) */
-    const char *sent = c->book || c->aside ? c->book_path : c->part && c->sound ? c->sound->path : NULL;
+    /* a sound it sent is what was last played, for the home screen (delivery 98;
+       a sound alone since 112 - not a block, not a copy) */
+    const char *sent = c->part && !c->aside && c->sound ? c->sound->path : NULL;
     if (sent && sent[0]) {
         book_words(sent, last_sent.what, sizeof last_sent.what);
         reader_words(c->part_id, NULL, last_sent.who, sizeof last_sent.who);
@@ -2686,7 +2695,7 @@ static err_t step_poll(void *arg, struct tcp_pcb *pcb) {
     (void)arg;
     (void)pcb;
     if (now_ms() - step.started_ms > STEP_TIMEOUT_MS)
-        step_end(false, "the reader did not answer in 10 s");
+        step_end(false, "the reader did not answer in 30 s");
     return ERR_OK;
 }
 
@@ -2765,7 +2774,7 @@ int link_pairs_rows(link_row_t *rows, int cap) {
         if (pairs[i].used_us) {
             char hhmm[24];
             clock_format(pairs[i].used_us, false, hhmm, sizeof hhmm);   /* "18:58:07"; "" while the time is not known */
-            snprintf(rows[n].when, sizeof rows[n].when, "%.5s", hhmm[0] ? hhmm : "used");
+            snprintf(rows[n].when, sizeof rows[n].when, "%.5s", hhmm[0] ? hhmm : "seen");
         }
         n++;
     }
@@ -3060,11 +3069,12 @@ bool link_serving(void) {
     return false;
 }
 
-/* Adds who is sent the book at path, and how, to the home screen's entries -
-   once for a reader and a book: what is said first of the two stays. whos keeps
-   each entry's reader for that ("SHIELD" is not "SHIELD 2"). */
+/* Adds who is sent the book at path, and how - before the reader's name, and
+   after it -, to the home screen's entries: once for a reader and a book, what
+   is said first of the two stays. whos keeps each entry's reader for that
+   ("SHIELD" is not "SHIELD 2"). */
 static void home_add(link_home_t *out, char whos[LINK_HOME_TO][LINK_HOME_WHO], const char *path, const char *id,
-                     const ip_addr_t *addr, const char *how) {
+                     const ip_addr_t *addr, const char *before, const char *after) {
     char what[LINK_HOME_WHAT], who[LINK_HOME_WHO];
     book_words(path, what, sizeof what);
     reader_words(id, addr, who, sizeof who);
@@ -3077,7 +3087,7 @@ static void home_add(link_home_t *out, char whos[LINK_HOME_TO][LINK_HOME_WHO], c
     }
     memcpy(whos[out->n], who, sizeof who);
     snprintf(out->to[out->n].what, sizeof out->to[out->n].what, "%s", what);
-    snprintf(out->to[out->n].how, sizeof out->to[out->n].how, "%s %s", who, how);
+    snprintf(out->to[out->n].how, sizeof out->to[out->n].how, "%s%s%s", before, who, after);
     out->n++;
 }
 
@@ -3107,7 +3117,11 @@ void link_home(link_home_t *out) {
         snprintf(out->code, sizeof out->code, "%s", offer.code);
         plain_words(offer.name, NULL, out->code_for, sizeof out->code_for);
     }
-    /* who listens, then who copies a book, then who reads one */
+    /* WHAT IS PLAYING ON WHICH READER, then who copies a book (delivery 112: the
+       owner 2026-12-21 10:20, "Far more useful would be currently playing on
+       which reader"). A reader that asks blocks of a book - reading it, or
+       looking through the library for its covers: the link cannot tell which -
+       is not named any more: it was "SHIELD is reading" for every book in turn. */
     char whos[LINK_HOME_TO][LINK_HOME_WHO];
     for (int i = 0; i < SLICES_MAX; i++) {
         const sound_t *s = &sounds[i];
@@ -3117,29 +3131,24 @@ void link_home(link_home_t *out) {
         for (int j = 0; j < CONNS_MAX; j++)
             if (conns[j].pcb && conns[j].sound == s)
                 addr = &conns[j].pcb->remote_ip;
-        home_add(out, whos, s->path, s->id, addr, "is listening");
+        home_add(out, whos, s->path, s->id, addr, "playing on ", "");
     }
     for (int i = 0; i < CONNS_MAX; i++) {
         const lconn_t *c = &conns[i];
         if (!c->pcb || !c->book || !c->whole)
             continue;
-        char how[LINK_HOME_HOW];
+        char how[32];
         uint64_t have = c->acked > c->head_len ? c->acked - c->head_len : 0;
-        snprintf(how, sizeof how, "copies it: %lu of %lu MB", (unsigned long)(have >> 20),
+        snprintf(how, sizeof how, ": %lu of %lu MB", (unsigned long)(have >> 20),
                  (unsigned long)(c->body_total >> 20));
-        home_add(out, whos, c->book_path, c->part_id, &c->pcb->remote_ip, how);
-    }
-    for (int i = 0; i < CONNS_MAX; i++) {
-        const lconn_t *c = &conns[i];
-        if (c->pcb && ((c->book && !c->whole) || c->aside))
-            home_add(out, whos, c->book_path, c->part_id, &c->pcb->remote_ip, "is reading");
+        home_add(out, whos, c->book_path, c->part_id, &c->pcb->remote_ip, "copying to ", how);
     }
     if (last_sent.what[0]) {
         char hhmm[24];
         clock_format(last_sent.us, false, hhmm, sizeof hhmm);   /* "16:19:20"; "" before the time is known */
         hhmm[5] = '\0';
         snprintf(out->last_what, sizeof out->last_what, "%s", last_sent.what);
-        snprintf(out->last_how, sizeof out->last_how, "to %.25s%s%.5s", last_sent.who, hhmm[0] ? ", " : "", hhmm);
+        snprintf(out->last_how, sizeof out->last_how, "on %.25s%s%.5s", last_sent.who, hhmm[0] ? ", " : "", hhmm);
     }
 }
 

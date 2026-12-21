@@ -10,17 +10,30 @@
    website at some point"; 20:55: "The About page should also have a 7 tap hidden
    "Enable Developer Mode" function"). NOT product code.
 
-   PAGES OF ROWS: "Settings" - "Library..." (library.c), "Paired Readers..."
-   (pairui.c; "Pairings..." until delivery 107 - the owner 21:49: "I guess the
-   Settings menu should read "Paired Readers""), the brightness (minus, its figure, plus, set where it stands),
-   "Details" (the spike's own screen), "System..."; "System" - "About" (a page
-   of facts), "Factory Reset" (a page that says what goes, with "Cancel" and
-   "Reset"), and TO COME, shown and not to be touched: "Licenses" (20:58:
-   "Licenses should also be in System - this will allow license complicance" -
-   licenses/ shown, the next delivery), "Account", "Update", "Send Log". "Back"
-   at each page's foot; five rows are shown, a page with more has "More" beside
-   "Back". A NEW THING IS A LINE IN menu.c's `items` (and a value here when
-   home.c is to do something for it).
+   PAGES OF ROWS, AS THEY ARE SINCE DELIVERY 112 (the owner 2026-12-21 10:20:
+   "Add a Screen Blank menu item like the brightness one"; "Details now needs
+   moving"; "Settings is a little on the long side so add a "Device" submenu.
+   That can then contain Details, Account, Update and Factory Reset"; "Licenses
+   - add them to the button - a submenu if needed"):
+   - "SETTINGS": "Library..." (library.c), "Paired Readers..." (pairui.c;
+     "Pairings..." until 107), "Brightness" and "Screen Blank" - each minus, what
+     it is at, plus, set where it stands: how bright, and how long the screen
+     stays lit untouched (1, 2, 5, 10, 30 min, "Never") -, "System...".
+   - "SYSTEM": "About" (a page of facts), "What's New" (the page an update
+     shows, again - home.c, textui.c), "Licenses..." (2026-12-20 20:58:
+     "Licenses should also be in System - this will allow license complicance"),
+     "Device...", and "Send Log", to come: shown and not to be touched.
+   - "DEVICE": "Details" (the spike's own screen), "Factory Reset" (a page
+     that says what goes, with "Cancel" and "Reset"), and to come: "Account",
+     "Update".
+   - "LICENSES": whose there are, from licenses/index.txt (licenses.h) - these
+     rows are not `items`'; one touched, home.c shows its text (textui.c).
+   Until 112 "Details" was in "Settings" and all of "Device" in "System", six
+   rows there. "DEVICE" IS UNDER "SYSTEM", NOT BESIDE IT: "Settings" would have
+   six rows with it, and no page of `items` has more than the five shown now.
+   "Back" at each page's foot; a page with more than five rows - "Licenses" -
+   has "More" beside it. A NEW THING IS A LINE IN menu.c's `items` (and a value
+   here when home.c is to do something for it).
 
    DEVELOPER MODE: "About" touched seven times anywhere between its title and
    "Back", each within 3 s of the last. From the third touch a line there says
@@ -63,13 +76,25 @@ typedef enum {
     /* "Details": the spike's own screen. */
     MENU_DETAILS,
     /* "Reset" under "Factory Reset": to be done (factory.h). */
-    MENU_FACTORY
+    MENU_FACTORY,
+    /* The screen dark a step sooner when untouched ... */
+    MENU_SOONER,
+    /* ... or later (delivery 112, "Screen Blank"). */
+    MENU_LATER,
+    /* "What's New": the page an update shows, again. */
+    MENU_NEWS,
+    /* A license was touched in "Licenses": its text is wanted (menu_license). */
+    MENU_LICENSE
 } menu_want_t;
 
 /* What its pages show of the panel: main.c writes it (home_fill). */
 typedef struct {
     /* How bright the screen is, 1 to 100. */
     int bright;
+    /* How long the screen stays lit untouched, in minutes; 0: for ever. */
+    int blank;
+    /* That is the shortest there is to choose, or the longest. */
+    bool blank_least, blank_most;
     /* "About"'s lines, "" for none. */
     char about[MENU_ABOUT][MENU_LINE];
     /* Why the factory reset cannot be done now; "" when it can. */
@@ -81,6 +106,10 @@ menu_facts_t *menu_facts(void);
 
 /* Developer mode is on ("About", above). */
 bool menu_developer(void);
+
+/* Which license was touched, when menu_step answered MENU_LICENSE: its place
+   in licenses.h's list. */
+int menu_license(void);
 
 /* Puts it on, at "Settings". Drawn whole by the next step. */
 void menu_open(void);

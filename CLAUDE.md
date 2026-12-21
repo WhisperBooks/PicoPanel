@@ -5,14 +5,138 @@ up to date with every change. The rules follow fpcBookManager's and
 epubunum's CLAUDE.md (same owner, same conventions); where this file is
 silent, those apply.
 
-## SESSION HANDOVER (written 2026-12-20 23:25 with delivery 110, which is this text and no code)
+## SESSION HANDOVER (written 2026-12-21 15:34 with delivery 115, which is this text and no code)
 
-For a session starting cold: this first, then Rules and Deliveries below, then
-the parts of notes/spike.md it names. It replaces what an older note says where
-they differ. The session of 2026-12-19 made 67 - 87; the one of 2026-12-20 made
-88 - 110 and wrote this at its end (the owner 23:17: "Write session handover").
+For a session starting cold: THIS FIRST, then "THE LAST DAY IN ONE PAGE" below
+(the 2026-12-20 handover, kept: where it differs, this is right), then Rules and
+Deliveries, then the parts of notes/spike.md named. The session of 2026-12-21
+made 111 - 115 and wrote this at its end (the owner 15:34: "write session
+handover").
 
-THE LAST DAY IN ONE PAGE (2026-12-20, deliveries 98 - 110)
+GITHUB'S main WAS 110 STILL (e976b1c "Update countdown with cancel") WHEN 115
+WAS MADE (fetched 15:34): 111 - 115 are delivered and not pushed, so 115's zip
+has ALL of their files and goes onto 110, 111, 112, 113 or 114. `git fetch`
+FIRST, ALWAYS; the zip is what differs from origin/main. THIS CLONE holds all of
+it uncommitted (`git status`), NEVER A COMMIT OR A PUSH.
+
+THE DAY, DELIVERY BY DELIVERY (each in the log below and notes/spike.md 64 - 66)
+- 111: "Paired Readers" - how a reader is paired in HIS SIX LINES ("Open a
+  Reader then select... / Menu -> Library -> Private / ..."), under the rows
+  with none or one, else "Help" at the foot's right, a page of its own, "Back".
+- 112: SEVEN THINGS IN ONE MESSAGE (10:20), one delivery - a reader asked from
+  the panel has 30 s to show its code; after an update the page "Updated"
+  ("Updated system to PicoPanel v0.0.N" and whatsnew.h's words) and "System" >
+  "What's New"; the home screen's box says WHAT PLAYS ON WHICH READER ("<book>
+  / playing on <reader>", "copying to ...", "Nothing is playing", "Last
+  played") - blocks no longer named; "Screen Blank" in "Settings" (1, 2, 5, 10,
+  30 min, Never; kept in flash); "Device" under "System" (Details, Account,
+  Update, Factory Reset); "Licenses..." - the fourteen texts, each on a page
+  that scrolls (textui.c; licenses_data.h made by tools/make_licenses.py).
+  DECIDED FOR HIM AND SAID: "Device" under "System", not beside it; "Never" is
+  never (lit for readers too); the home screen keeps 99's dark-at-once; "Last
+  played" kept for sounds.
+- 113: a pairing not seen since the panel started said "unused" (13:28: "The
+  "unused" reader is actually just offline or specifically not open") - "not
+  seen" now; "Not seen / Last seen / Seen since ..." before ending one. The
+  times are still in memory only.
+- 114, NOTES: "Screen Blank has no effect" WAS THE READER RULE (a Fire Stick
+  still playing) - his 14:08: "makes sense and there is a good reason for it";
+  FOR THE FAQ: notes/customer-support.md 3. The Zero 2 W's limits from
+  fpcBookManager's code; PicoPanel's screens listed for bookpanel
+  (handoff-fpcBookManager.md 5, 6).
+- 115, NOTES: this; the hardware questions of the afternoon (below).
+- NEW RULE WITH 112: whatsnew.h WRITTEN ANEW by every delivery that changes what
+  the panel does (Rules, VERSIONS); notes alone leave it. After any change in
+  licenses/: `python3 tools/make_licenses.py`.
+
+SEEN ON HIS PRESTO TODAY (his logs and pictures; nothing of the ResTouch today)
+- 111 updated and kept; a Fire Stick paired from the panel's list (the first ask
+  timed out at 10 s - 112's 30 s), ended at the panel, 401, paired again; dark at
+  once for a reader; dark 2 min after the last touch (spike.md 65).
+- 112 RUNS (copy B, 111 the other); with two pairings "Help" at the foot, the six
+  lines gone (13:22 - 13:26; spike.md 66).
+- THREE READERS, A SOUND EACH, AT ONCE (Fire Stick, SHIELD, MONSTER) WITH A WHOLE
+  COPY TO THE SHIELD AND A READER'S BLOCKS BESIDE THEM (13:33; "it was for a
+  photo"): nomem 0, no player waited a second (751 ms), the sound first - a
+  sound's index 0.81 MB/s while the copy fell to 0.02; the SHIELD's sound beside
+  its own book's copy 0.42; one 503 (a second whole copy - one at a time).
+  "Seventh Gate ... sounded great". "3 AT ONCE IS FINE and we're leaving some
+  head-room for the Pico": SLICES_MAX STAYS 3 (spike.md 66's end).
+- 112's "dark 20 s after the touch" while readers play, on the home screen; Screen
+  Blank holds with nothing playing (his word, 14:08).
+- NOT HEARD YET: the update's trial and the page "Updated" (112's and 113's own
+  coming); "What's New"; "Licenses..." (newlib's 370 screens, an arrow held);
+  Screen Blank kept over a restart; "Device"; 113 on a panel at all; the ResTouch
+  with 111 - 115. Item 10 of "TO BE HEARD" below has the list.
+
+WHAT IS TO BE MADE NEXT, IN THIS ORDER UNLESS HE SAYS OTHERWISE
+1. 116: THE CARD'S CHECK AND "EJECT CARD" - as planned in item 1 of "THE LAST DAY"
+   below (read-only FAT check, the dirty mark cleared only when nothing is wrong,
+   the row only while the mounted card is marked dirty, then the card let go;
+   tried on a card image on the PC with faults put in, first on a card he can
+   fill again). Its row: "System" was said, "Device" exists since 112 - ask, or
+   put it in "Device" and say so. NOTHING OF IT IS WRITTEN.
+2. THEMES (one const table of colours; the same #defines in seven files today).
+3. "ACCOUNT", "UPDATE", "SEND LOG": his to say what each does.
+4. Which of port 8000's endpoints get a row; what developer mode shows.
+
+OPEN, HIS TO SAY (today's; the older ones are in "OPEN" below)
+- "Device" beside "System" in "Settings" (six rows then) rather than under it.
+- Whether "Never" should still go dark while a reader plays.
+- Whether "Last played" is wanted at all; "marked pair" or "Pair" (111).
+- A pairing's last call kept on the card by the day, so a restart does not forget
+  it and "not seen" can say "20 Dec" (113).
+
+THE AFTERNOON'S QUESTIONS - ANSWERED AS NOTES, NOTHING BUILT ("just asking")
+- How many sounds at once: by the WiFi dozens; by memory the cap is 3 by choice -
+  six would want some 10 KB more for connections, all the Presto's free heap,
+  unless conns go to PSRAM; the START (each index read first) is what slows
+  (spike.md 66's end).
+- The Pi Zero 2 W: bookmanagerd sets no limit of its own (a thread a connection,
+  read at fpcBookManager 1ec56fc); its 2.4 GHz WiFi's ~2.5 MB/s shared is. Faster
+  than a Pico (3.13 against 2.00 by curl) by its 4-bit SDIO to the same radio
+  family, not its CPU. A Pi 3B+: 5 GHz and Ethernet, NOT MEASURED; wired is the
+  bigger gain. Compute modules: the same Raspberry Pi OS; CM0 a Zero 2 W to
+  solder (2.4 GHz only), CM4, CM5 (dual band, an outside antenna, eMMC so the
+  card holds books only). All in handoff-fpcBookManager.md 5, 6.
+- The Pico 2 W with PSRAM added: the memory goes; its 4 MB flash does not take
+  update.c's two 3 MB copies (the build refuses) - the Pico Plus 2 W IS that
+  board with the parts added.
+- A BOARD OF OUR OWN FOR THE KICKSTARTER (spike.md's last lines): the Plus 2 W's
+  spec runs this firmware unchanged and the RM2 brings its certification; WIFI 5
+  has no radio with a driver for the RP2350 (Elecrow's Pico W5 is dual-band
+  802.11n through a second processor - a rewrite of the network side) and would
+  give compatibility with 5 GHz-only networks, not much speed, less range through
+  walls. AN ANTENNA: NONE CAN BE ATTACHED - the RM2's is on the module, certified
+  so; another maker's CYW43439 module with an antenna pin (same driver) and a
+  listed antenna, or the RM2 at the case's edge. Worth settling before the
+  board's layout. Whether the Presto's radio is an RM2: not looked at.
+
+THE WORKSPACE (not in the repository; goes with it)
+- The repository at /home/claude/picopanel; the toolchain and SDK 2.3.1 at
+  /home/claude/tc (build-pimoroni_presto, build-pimoroni_pico_plus2_w_rp2350;
+  PICO_SDK_PATH=/home/claude/tc/pico-sdk).
+- THE BENCHES: /home/claude/bench (pairui.c and canvas.c, 248 checks; pic.c draws
+  the list and the end page) and /home/claude/bench2 (home.c, menu.c, pairui.c,
+  textui.c, licenses.c, canvas.c - 306 checks; bench_blank.c the owner's Screen
+  Blank case, 324; tbench.c textui's lines over every license, 531,329; sbench.c
+  store.c's kept time; bbench.c main.c's blank steps cut out). Faults put in, one
+  at a time, are in their mut/ folders.
+- fpcBookManager read-only at /home/claude/whisperbooks/fpcbookmanager (1ec56fc):
+  public, cloned through the proxy; MAKE NO ZIP FOR IT (as for epubunum).
+- THE C HEAP: the Presto 11.6 KB, the Plus 2 W 34.7 (112 - 115 alike). The Presto
+  .bin 1.23 MB of its 3.
+
+HOW HE WORKED TODAY
+- Logs and /grabs with a line or seven things at once; a delivery for each, said
+  in his order with what was decided for him.
+- From 13:53 questions rather than changes - each answered and written as a note,
+  no code ("WHEN HE IS 'JUST ASKING', A NOTE IS WHAT HE WANTS").
+- He reads the "SEEN HERE / NOT SEEN" lines: say once what was built and benched,
+  and what only a board shows.
+
+THE LAST DAY IN ONE PAGE (2026-12-20, deliveries 98 - 110; THE HANDOVER OF 2026-12-20 23:25, KEPT -
+where it differs from the one above, the one above is right)
 
 WHERE THE CODE IS. The firmware is in PicoPanel/ since 104 and is PicoPanel.uf2 /
 PicoPanel.bin (the owner 21:06: "The app is in a folder called spike and the code
@@ -29,21 +153,34 @@ differs from origin/main.
 
 WHAT THE PANEL SHOWS NOW (the Presto first; all of it drawn for both sizes)
 - THE HOME SCREEN (home.c, 98): name, time, books, address and signal, readers,
-  who is sent what; ONE BUTTON, "Settings" (103). Dark while a reader is sent
-  anything, back 3 s after; dark after 2 min untouched; a touch lights it.
-- "SETTINGS" (menu.c, 103): "Library...", "Paired Readers...", the brightness
-  (minus, figure, plus), "Details" (the timings' own screen), "System...". A row
-  is a line in menu.c's `items`; five are shown, "More" turns the rest.
+  WHAT IS PLAYING ON WHICH READER and what was played last (112; who was sent
+  what before, blocks too); ONE BUTTON, "Settings" (103). Dark while a reader is
+  sent anything, back 3 s after; dark after "Screen Blank"'s time untouched (2
+  min unless set); a touch lights it - and with a page open, a reader that
+  comes leaves it lit till 20 s after the last touch (112).
+- "SETTINGS" (menu.c, 103; AS IT IS SINCE 112): "Library...", "Paired
+  Readers...", "Brightness" and "Screen Blank" (each minus, what it is at, plus;
+  the second is how long the screen stays lit untouched - 1 to 30 min, "Never";
+  both kept in flash), "System...". A row is a line in menu.c's `items`; five
+  are shown, and since 112 no page of them has more.
 - "LIBRARY" (library.c, 103): the card's books by the name shown (catalog_sorted
   - two SQL questions, every book looked at for each row scrolled), five rows,
   dragged or by two arrows; a book's page (kind, size, date, folder - "root").
 - "PAIRED READERS" (pairui.c, 100; ONE LIST since 107): the readers heard that
   are not paired first ("Pair": touched, asked, the code typed on digits), then
-  the pairings with when last used (touched: "End it").
-- "SYSTEM": "About" (facts; SEVEN TOUCHES ANYWHERE ON IT turn developer mode on,
-  seven more off, a line counts from the third - 106; NOTHING IS BEHIND IT YET),
-  "Factory Reset" (asked, "Cancel" / "Reset"), and FOUR ROWS THAT ARE ONLY DRAWN,
-  "to come": "Licenses", "Account", "Update", "Send Log".
+  the pairings with when last seen - "not seen": not since the panel started,
+  113 (touched: "End it"). HOW A READER IS PAIRED,
+  in his six lines (111): under the rows with none or one, else "Help" at the
+  foot's right - a page of its own, "Back" to the list.
+- "SYSTEM" (as it is since 112): "About" (facts; SEVEN TOUCHES ANYWHERE ON IT
+  turn developer mode on, seven more off, a line counts from the third - 106;
+  NOTHING IS BEHIND IT YET), "What's New" (whatsnew.h's words under the
+  version), "Licenses..." (licenses/index.txt's fourteen, each one's text on a
+  page that scrolls - textui.c), "Device...", and "Send Log", ONLY DRAWN, "to
+  come". "DEVICE": "Details" (the timings' own screen), "Factory Reset" (asked,
+  "Cancel" / "Reset"), and "Account", "Update", to come.
+- AFTER AN UPDATE (112): the page "Updated" by itself - "Updated system to
+  PicoPanel v0.0.N" and what is new; "Back" to the home screen.
 - THE COUNT (count.c, 105, 108): ten seconds with "Cancel" before the factory
   reset erases and before new firmware is written, however asked for; then
   "Updating ... DO NOT PULL THE PLUG." (109) for two seconds, and the dark.
@@ -59,7 +196,9 @@ mode's touches with 106, the one list of 107, 108's and 109's pages on the
 Presto, "More", a book's page.
 
 WHAT IS TO BE MADE NEXT, IN THIS ORDER UNLESS HE SAYS OTHERWISE
-1. THE CARD'S CHECK AND "EJECT CARD" (the next delivery with code, 111). HE CHOSE
+1. THE CARD'S CHECK AND "EJECT CARD" (the next delivery with code - 113, since
+   111 and 112 were what he asked for first; its row goes in "Device" or
+   "System" - his to say, "System" was said before "Device" was). HE CHOSE
    (22:17, asked with two questions): CHECK FIRST - a read-only check of the FAT
    (each file's and folder's chain, cross-links, lost clusters, the two FATs
    alike), THE DIRTY MARK MADE CLEAN ONLY WHEN NOTHING IS WRONG - and THE ROW ONLY
@@ -77,7 +216,9 @@ WHAT IS TO BE MADE NEXT, IN THIS ORDER UNLESS HE SAYS OTHERWISE
    while it is still in the slot. TO BE TRIED ON A CARD IMAGE ON THE PC, with
    faults put in, before a board - AND FIRST ON A CARD HE CAN FILL AGAIN: it is
    the first raw write the panel makes outside FatFs. Told him so.
-2. THE LICENSES ON THE PANEL (20:58: "this will allow license complicance"): the
+2. THE LICENSES ON THE PANEL - MADE, 112 (spike.md 65: the list and the texts
+   made at build time by tools/make_licenses.py, const in flash, a page that
+   scrolls). As it was planned: (20:58: "this will allow license complicance"): the
    row is there. licenses/ has the texts and index.txt since 67 - 104 KB, 78 of
    them newlib's; its README: the screen is made from index.txt, not from a list
    in code. So: the list made at build time, each text to scroll through; 21:01:
@@ -356,6 +497,34 @@ THE SOUND IS AT A BOOK'S SPEED (97), THE HOME SCREEN AND THE DARK ARE SEEN (98,
 8. TWO READERS, TWO BOOKS, BEGUN TOGETHER (his 16:33): never run. Both logs'
    "after ..." lines; if the shared start is too slow, core 1's reading ahead is
    for one sound only (sound_ahead) - that is where to look.
+   SEEN 2026-12-21 13:33, THE PRESTO (a picture, then its /log; spike.md 66's
+   end; "it was for a photo" - not a listening test): THREE READERS WITH A
+   SOUND EACH (a Fire Stick, the SHIELD, MONSTER), A WHOLE BOOK COPIED TO THE
+   SHIELD BESIDE THEM AND A READER'S BLOCKS OF FOUR MORE. Nomem 0; no player
+   waited a second (751 ms the longest); a sound's index beside all that 0.81
+   MB/s (1.12 alone), the copy and the blocks at 0.02 meanwhile - the sound
+   first, as meant; THE SHIELD'S SOUND BESIDE ITS OWN BOOK'S COPY 0.42 MB/s
+   (core 0's card reads 35 ms each behind the copy's). ONE 503: MONSTER's whole
+   copy of another book, held 5 s - one copy at a time, the reader's to try
+   again. NOT IN IT: the Fire Stick's lines; two indexes asked in the same
+   seconds; from a key to the sound. 112's "20 s after the touch" seen on the
+   home screen.
+9. 111, "Paired Readers": his six lines under one row (his Pixel's); a second
+   row - the lines gone, "Help" at the foot's right; its page, "Back" to the
+   list; whether "above" and "on the list" read as he meant. (111 ran on the
+   Presto 10:00 - 10:07 and paired a Fire Stick; of these nothing was said.)
+10. 112: a Fire Stick asked from the panel - its code within the 30 s, "Asking"
+   and its second line meanwhile; "Screen Blank" set, kept over a restart
+   ("settings: ... kept" in /log, a blink a minute after the last change when
+   the screen is lit); "Never" while a book plays; a page open as a reader
+   begins to fetch - lit, dark 20 s after the last touch ("screen: dark - a
+   reader is sent something, 20 s after the touch"); the home screen touched
+   while a book plays - "<book> / playing on <reader>", and "Last played" after;
+   "System" > "Licenses..." - a short one and newlib's, an arrow held, the
+   finger; AND FIRST OF ALL, as 112 itself comes over the WiFi: some 15 s after
+   it has joined, "update: build 112 works - it stays", the page "Updated" with
+   "Updated system to PicoPanel v0.0.112" and what is new, "Back" to the home
+   screen and its box's "Updated to PicoPanel v0.0.112".
 The three times are home.h's #defines (two minutes, 20 s, 3 s).
 
 TWO BOARDS: THE PRESTO AND THE PLUS 2 W. The owner 22:02: "OK, scrap pico2w" -
@@ -364,7 +533,9 @@ else, and 6.2 KB of C heap were left in 82. It is not built, not tested and not
 reckoned with any more. Its code is still there, unbuilt (SQL_PSRAM 0, CARD_SLOTS
 3, CONNS_MAX 4, the small found bitmap): out when a file is worked on anyway, not
 for its own sake. Notes older than this that weigh its memory no longer bind.
-THE C HEAP THAT IS LEFT (__HeapLimit less end, from the .elf), 110: THE PRESTO 11.7
+THE C HEAP THAT IS LEFT (__HeapLimit less end, from the .elf), 112: THE PRESTO 11.6
+KB, the Plus 2 W 34.7 (the text page's `now` and `shown`; the licenses' 103 KB
+are const, in flash - the .bin is 1.23 MB of its 3). 110 and 111: THE PRESTO 11.7
 KB, the Plus 2 W 34.8 (103: 12.2 and 35.3 - the menu, the library; 107: the one
 list's four more rows). 100: the Presto 14.5 KB, the Plus 2 W 37.6 (85: 17.4 and 40.6; 97: the Presto 17.0 - the home screen's
 facts, kept twice, are 1.3, the pairing page's 1.1; A NEW SCREEN'S `now` AND
@@ -543,7 +714,9 @@ the product exists yet.
   same delivery (licenses/README.md). Look at the license of EACH FILE taken,
   not only the repository's: the SD driver says Apache 2.0, and its SDIO
   files were after GPL 3 code (taken out in 68). Those texts are not ASCII-only and may hold
-  e-mail addresses: never edited.
+  e-mail addresses: never edited. SINCE 112 THE PANEL SHOWS THEM: after any
+  change in licenses/, `python3 tools/make_licenses.py` (PicoPanel/
+  licenses_data.h is made from them and kept in the repository).
 - NOTHING ASKS THE RADIO FROM INSIDE LWIP'S CALLBACKS, nor from the screen's
   code (delivery 70; notes/spike.md 34).
 - NOTHING ON A BOARD IS SEEN HERE: the cloud workspace builds (below) but
@@ -620,7 +793,12 @@ the product exists yet.
   epubunum's notes/Link-protocol.md first.
 - No absolute paths, user names, machine names, e-mail addresses or
   WiFi names in tracked files.
-- VERSIONS: every delivery sets PICOPANEL_BUILD in version.h.
+- VERSIONS: every delivery sets PICOPANEL_BUILD in version.h. AND EVERY DELIVERY
+  THAT CHANGES WHAT THE PANEL DOES WRITES whatsnew.h ANEW (delivery 112, the
+  owner 2026-12-21 10:20: "A small changelog of only the latest modifications
+  could be displayed"): that delivery's changes alone, plain words for who uses
+  a panel, a "- " and a line each, ASCII - the panel shows it after the update
+  and under "System" > "What's New". A delivery of notes alone leaves it.
 - NO BOARD SWITCHES (the owner 2026-12-19 00:36): "There are no board
   switches - each has its own pico-build-<board>.ps1 script". Each script
   passes -DPICO_BOARD itself, so a delivery with CMakeLists.txt changes
@@ -2975,4 +3153,134 @@ to 109.
   version.h is other than 109's).
 - NEXT: 111, the card's check and "Eject Card"; then the licenses, then themes.
 
-Last number used: 110
+Delivery 111 (on top of 110, which GitHub has): HOW A READER IS PAIRED, IN HIS
+WORDS; "HELP". Files: PicoPanel/pairui.c, pairui.h; README.md, notes/spike.md
+(64), notes/handover.md, CLAUDE.md (the handover too), version.h (111). No
+CMakeLists.txt.
+- WHY: the owner 2026-12-21 09:21, "On the paired readers menu change the
+  instructions to..." - six lines - "The full text will only fit when there are
+  less than 1 paired readers so add a Help button on the bottom right that
+  repeats these instructions when they won't fit on the screen / The Help screen
+  should obviously have a Back button that returns to the calling menu"; 09:26,
+  ""on this list" change to "above" / On the Help screen make the text "on the
+  list"".
+- NOW: 107's line ("To pair one: open "Get books from BookManager" ...") is gone.
+  His six lines under the list's rows where all have room ("The reader will
+  appear above / marked pair."); where not, "Help" at the foot's right and a page
+  "Help" with them ("... appear on / the list marked pair.") and "Back" to the
+  list at the rows it showed. Room is reckoned from the layout (help_fits): NONE
+  OR ONE ROW on both panels, "Help" from two - one more than his "less than 1".
+  A reader heard, to be paired, is a row as a pairing is. link.c, home.c, menu.c
+  as they were; the heap as 110's.
+- SEEN HERE: pairui.c and canvas.c on the PC, both sizes, 248 checks under the
+  address checker (0 to 8 rows, the page, "Back", the second page of seven, a
+  reader coming and going, the screen busy; pairing, "Keep", "End it" as
+  before), eight faults put in caught; the pictures looked at; both firmwares
+  built, no warnings. NOT RUN: home.c with it (its calls of pairui are not
+  changed). NOT SEEN: a board.
+- NEXT: 112, the card's check and "Eject Card"; then the licenses, then themes.
+
+Delivery 112 (on top of 110 or 111 - GitHub had 110, so the zip has 111's files
+too): A SLOW READER'S PAIRING; "SCREEN BLANK"; WHAT PLAYS WHERE; "DEVICE"; THE
+LICENSES; WHAT IS NEW AFTER AN UPDATE. Files: PicoPanel/textui.c, textui.h,
+licenses.c, licenses.h, licenses_data.h (all new; the last made by
+tools/make_licenses.py, new), whatsnew.h (new, at the top); PicoPanel/home.c,
+home.h, menu.c, menu.h, pairui.c, link.c, link.h, store.c, store.h, main.c,
+CMakeLists.txt (textui.c and licenses.c added: cmake configures again by
+itself); README.md, licenses/README.md, notes/spike.md (65), notes/handover.md,
+CLAUDE.md (the handover and two rules too), version.h (112).
+- WHY: the owner 2026-12-21 10:20, the Presto's /log of 111 and a /grab - seven
+  things in one message; spike.md 65 has each in his words, and what his log
+  shows as SEEN (111 kept; a reader paired from the panel's list, ended, 401,
+  paired again; dark at once for a reader; dark 2 min after the last touch).
+- NOW, IN HIS ORDER: (1) a reader asked from the panel has 30 s to show its
+  code (10), the page 35 (15) and a line that says it may take half a minute.
+  (2) After an update the page "Updated": "Updated system to PicoPanel v0.0.N"
+  and whatsnew.h's words, scrolling; the home screen's box "Updated to
+  PicoPanel v0.0.N" ("updated"); "System" > "What's New" again. (3) The home
+  screen's box: "<book> / playing on <reader>", "copying to <reader>: N of M
+  MB"; blocks not named; "Nothing is playing", "Last played" - a sound only.
+  (4) "Screen Blank" in "Settings": 1, 2, 5, 10, 30 min, "Never" (never dark,
+  for a reader neither); kept in flash behind the brightness; both written when
+  the screen rests dark or a minute after the last change. A TOUCH FROM BEFORE
+  A READER CAME COUNTS WHEN A PAGE IS OPEN (20 s from it) - what he saw at
+  10:01:33 was 99's dark-at-once on the pairing page; on the home screen 99's
+  rule stands. (5) "Device" under "System": Details, Account, Update, Factory
+  Reset; "Settings" and "System" five rows each. (6) "Licenses...": the
+  fourteen of index.txt, each one's text on a page that scrolls (textui.c).
+- DECIDED FOR HIM, AND SAID: "Device" under "System", not beside it; "Never" is
+  never; the home screen keeps dark-at-once; "Last played" kept for sounds.
+- SEEN HERE: the bench of home.c, menu.c, pairui.c, textui.c, licenses.c and
+  canvas.c, both sizes, 306 checks under the address checker; textui.c's lines
+  over every license at both widths, 531,329 checks (nothing lost, nothing too
+  wide, back as forth, each file byte for byte in the firmware's data);
+  store.c's kept time on the PC; main.c's steps cut out; twenty-one faults put
+  in, each caught; the pictures looked at; both firmwares built, no warnings;
+  the heap 11.6 and 34.7 KB.
+- NOT RUN: link.c (the 30 s; the box's words), main.c's part (the late write,
+  home_updated after the trial). NOT SEEN: a board.
+- NEXT: what he sees of it; 113, the card's check and "Eject Card"; then themes.
+- SEEN SINCE, the Presto 13:22 - 13:26 (his log and picture; spike.md 66): 112
+  runs from copy B; "Settings" and "Paired Readers" opened; two pairings, "Help"
+  at the foot. Of the rest nothing said yet.
+
+Delivery 113 (on top of 110, 111 or 112 - GitHub had 110 still, so the zip has
+111's and 112's files too): "NOT SEEN", NOT "UNUSED". Files: PicoPanel/pairui.c,
+pairui.h, link.c, link.h; whatsnew.h; README.md, notes/spike.md (66),
+notes/handover.md, CLAUDE.md (the handover too), version.h (113). No
+CMakeLists.txt of its own (112's is in the zip).
+- WHY: the owner 2026-12-21 13:28, a picture of the Presto's "Paired Readers" -
+  "Amazon AFTCUD6595 unused" - and: "The "unused" reader is actually just
+  offline or specifically not open".
+- FOUND: a pairing's last use is kept in memory (101); after a restart every
+  pairing had none, and the row's word for that read as "never used".
+- NOW: the row says "not seen"; the page before ending a pairing "Not seen
+  since the panel started.", "Last seen 13:26.", "Seen since the panel started."
+  (the time not known: link.c's word "seen"). The times are in memory still.
+- SEEN HERE: 111's bench of pairui.c again (248 checks), 112's of the pages
+  again; the list as his picture and the three sentences drawn, both sizes,
+  looked at; both firmwares built, no warnings. NOT RUN: link.c's one word. NOT
+  SEEN: a board.
+- NEXT: 114, the card's check and "Eject Card"; then themes. His to say: the
+  last call's day kept on the card.
+- SEEN SINCE (13:33 - 14:08, the Presto's log and his words; spike.md 66's end):
+  three sounds and a copy at once, nomem 0; Screen Blank stays lit with
+  nothing playing.
+
+Delivery 114 (on top of 110 - 113; GitHub had 110 still, so the zip has 111's -
+113's files too): NOTES ONLY - SCREEN BLANK FOR THE FAQ; HOW MANY AT ONCE.
+Files: notes/customer-support.md (3 new), notes/handoff-fpcBookManager.md (5, 6
+new), notes/spike.md (66's end: three at once, its log; Screen Blank; how many
+sounds), notes/handover.md, CLAUDE.md (the handover too), version.h (114).
+whatsnew.h as 113's (notes alone).
+- WHY: the owner 2026-12-21 13:53 "Changing the Screen Blank as no effect" and
+  "What is the theoretical limit on simultaneous streams?"; 14:08 "Screen Blank
+  makes sense and there is a good reason for it ... Add a note to
+  customer-support.md regarding this as it should be mentioned in FAQ", "3 at
+  once is fine and we're leaving some head-room for the Pico. What are the
+  limits for the Pi Zero 2W (needs it's UI bringing in line with PicoPanel)".
+- FOUND: his steps on the PC bench (1 min, raised to 30 by Settings' plus) stay
+  lit 30 min - no fault; while a reader is sent anything, Screen Blank is not
+  used (99, 112). fpcBookManager's bookmanagerd (read at 1ec56fc, not run) caps
+  neither sounds nor downloads.
+- SEEN HERE: both firmwares built with 114 in them, no warnings (no source but
+  version.h other than 113's). NOT SEEN: a board.
+- NEXT: 115, the card's check and "Eject Card"; then themes.
+
+Delivery 115 (on top of 110 - 114; GitHub had 110 still, so the zip has 111's -
+114's files too): THE SESSION'S HANDOVER, NOTES ONLY. Files: CLAUDE.md (the
+handover of 2026-12-21 at its head), notes/spike.md (the end: a board of our
+own, WiFi 5, the antenna), notes/handoff-fpcBookManager.md (5: the Pi 3B+,
+compute modules), notes/handover.md, version.h (115). whatsnew.h as 113's.
+- WHY: the owner 15:34 "write session handover"; 14:24 - 15:24 his questions -
+  "How would a Pi 3+ do", "how about compute modules? What OS do they use?",
+  "For the Pico 2W ... if PSRAM were added", "spec the same as a Pico Plus 2w
+  with WiFi 5?", "wifi antenna. I can't see an obvious way to attach one to the
+  Presto or Plus 2W".
+- LOOKED UP, NOT TRIED: Raspberry Pi's RM2 product brief (its antenna on the
+  module, modular certification); CM5 and CM0; Elecrow's Pico W5.
+- SEEN HERE: both firmwares built with 115 in them, no warnings (no source but
+  version.h other than 113's). NOT SEEN: a board.
+- NEXT: 116, the card's check and "Eject Card"; then themes.
+
+Last number used: 115

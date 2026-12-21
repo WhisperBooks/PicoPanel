@@ -126,17 +126,18 @@ typedef struct {
     int n;
     /* Readers sent something that have no entry. */
     int more;
-    /* A book ("Order of the Phoenix") and who has it how ("SHIELD is
-       listening"). */
+    /* A book ("Order of the Phoenix") and who has it how: "playing on SHIELD"
+       for a sound, "copying to SHIELD: 120 of 797 MB" for a whole book. Blocks
+       of a book are not named (delivery 112). */
     struct {
         /* The book. */
         char what[LINK_HOME_WHAT];
-        /* Who, and how. */
+        /* How, and who. */
         char how[LINK_HOME_HOW];
     } to[LINK_HOME_TO];
-    /* The book that was last sent ("" : none since the start) ... */
+    /* The book that was last played ("" : none since the start) ... */
     char last_what[LINK_HOME_WHAT];
-    /* ... and to whom, and until when ("to SHIELD, 16:19"). */
+    /* ... and on which reader, and until when ("on SHIELD, 16:19"). */
     char last_how[LINK_HOME_HOW];
 } link_home_t;
 
@@ -205,9 +206,11 @@ typedef struct {
     /* A reader heard: it is paired already. */
     bool paired;
     /* A pairing: when its reader last asked for something with it - "18:58",
-       "used" while the time is not known, "" not since the panel started
+       "seen" while the time is not known, "" not since the panel started
        (delivery 101: two pairings of one name - the same reader twice, each
-       with an id of its own - could not be told apart). */
+       with an id of its own - could not be told apart). KEPT IN MEMORY: after
+       a restart every pairing has "" until its reader asks again - the row
+       says "not seen", not "unused" (delivery 113). */
     char when[8];
     /* A pairing: the first eight digits of its reader's id. */
     char id8[9];

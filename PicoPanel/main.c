@@ -1456,10 +1456,18 @@ static err_t answer_setup(void) {
    blink at who has just set it; before a /reset as ever. Since 99 not while it
    is dark for a reader, nor in the seconds after one. */
 #define BRIGHT_SAVE_MS 3000u
-/* A brightness set is not written yet. */
+/* ... AND AT THE LATEST THIS LONG AFTER IT WAS SET, the screen lit or not
+   (delivery 112): "Screen Blank" can keep it lit for half an hour, or for
+   good, and what was set is not to be lost to a plug pulled meanwhile. The
+   screen blinks once then, a minute after the last touch of a minus or plus. */
+#define SETTING_LATE_MS 60000u
+/* A brightness set - or, since 112, the screen's time ("Screen Blank") - is
+   not written yet. */
 static bool bright_due;
 /* When it may be. */
 static absolute_time_t bright_at;
+/* When it is, whatever the screen shows. */
+static absolute_time_t bright_late_at;
 
 /* /brightness says how bright the screen is; /brightness/N sets it, 1 to 100
    (delivery 87). */
@@ -1475,6 +1483,7 @@ static err_t __attribute__((noinline)) answer_brightness(void) {
             store_set_bright((int)n);
             bright_due = true;
             bright_at = make_timeout_time_ms(BRIGHT_SAVE_MS);
+            bright_late_at = make_timeout_time_ms(SETTING_LATE_MS);
             printf("brightness: %lu\n", n);
         }
         screen_set_brightness((int)n);
@@ -1489,7 +1498,9 @@ static void __attribute__((noinline)) bright_save(void) {
     bright_due = false;
     screen_mode_t was = screen_mode;
     screen_show(SCREEN_OFF, NULL, 0);
-    printf(store_save(false) ? "brightness: kept\n" : "brightness: NOT KEPT - good until a restart\n");
+    printf(store_save(false) ? "settings: brightness %d, screen blank %d min - kept\n"
+                             : "settings: brightness %d, screen blank %d min - NOT KEPT, good until a restart\n",
+           store_bright(), store_blank());
     screen_mode = was;
 #if HOME
     home_redraw();                       /* dark as it was, or (before a /reset) its picture again */
@@ -1518,7 +1529,39 @@ static void __attribute__((noinline)) bright_step(bool up) {
     screen_set_brightness(to);
     bright_due = true;
     bright_at = make_timeout_time_ms(BRIGHT_SAVE_MS);
+    bright_late_at = make_timeout_time_ms(SETTING_LATE_MS);
     printf("brightness: %d (touched)\n", to);
+}
+
+/* "SCREEN BLANK" (delivery 112; the owner 2026-12-21 10:20: "Add a Screen Blank
+   menu item like the brightness one. It's a little too quick to time out ATM
+   for dev purposes"): how long the screen stays lit untouched, in minutes, a
+   step each - and after the longest, never dark at all (0). */
+static const uint8_t blank_steps[] = {1, 2, 5, 10, 30, 0};
+
+/* Where the time kept stands among them: the step it is, or the next longer. */
+static int blank_at(void) {
+    int is = store_blank();
+    for (int i = 0; i < (int)sizeof blank_steps - 1; i++)
+        if (is != 0 && is <= blank_steps[i])
+            return i;
+    return (int)sizeof blank_steps - 1;
+}
+
+/* Its two buttons: a step sooner or later; kept as the brightness is. */
+static void __attribute__((noinline)) blank_step(bool later) {
+    int at = blank_at(), to = at + (later ? 1 : -1);
+    if (to < 0 || to >= (int)sizeof blank_steps)
+        return;
+    store_set_blank(blank_steps[to]);
+    home_blank(store_blank());
+    bright_due = true;
+    bright_at = make_timeout_time_ms(BRIGHT_SAVE_MS);
+    bright_late_at = make_timeout_time_ms(SETTING_LATE_MS);
+    if (store_blank())
+        printf("screen: dark after %d min untouched (touched)\n", store_blank());
+    else
+        printf("screen: never made dark (touched)\n");
 }
 #endif
 
@@ -2350,7 +2393,19 @@ static void __attribute__((noinline)) trial_step(uint32_t now) {
         watchdog_hw->scratch[1] = 0;
     }
     printf("update: build %d %s\n", PICOPANEL_BUILD, good ? "works - it stays" : "could not be confirmed - again in 1 s");
-    show_status(good ? "updated" : "waiting");
+    if (good) {
+        /* which version, and what is new: its own page (home.h; delivery 112 -
+           "updated" in the home screen's box before, "a little minimal") */
+        char said[SCREEN_LINE_LEN];
+        snprintf(said, sizeof said, "Updated to PicoPanel v%d.%d.%d", PICOPANEL_MAJOR, PICOPANEL_MINOR,
+                 PICOPANEL_BUILD);
+#if HOME
+        home_updated();
+#endif
+        show_status(said);
+    } else {
+        show_status("waiting");
+    }
 }
 
 /* While no network is joined yet: a trial that finds none is over. */
@@ -2756,6 +2811,10 @@ static void __attribute__((noinline)) home_fill(void) {
     uint32_t up_min = to_ms_since_boot(get_absolute_time()) / 60000u;
     memset(m, 0, sizeof *m);
     m->bright = store_bright();
+    m->blank = store_blank();
+    m->blank_least = blank_at() == 0;
+    m->blank_most = blank_at() == (int)sizeof blank_steps - 1;
+    home_blank(store_blank());
     snprintf(m->about[0], MENU_LINE, "PicoPanel %d.%d.%d", PICOPANEL_MAJOR, PICOPANEL_MINOR, PICOPANEL_BUILD);
     snprintf(m->about[1], MENU_LINE, "%.39s", f->link.name);
     snprintf(m->about[2], MENU_LINE, "%.39s", BOARD_NAME);
@@ -3055,8 +3114,10 @@ int main(void) {
         signal_take();                   /* the first; the main loop's from here on */
 #endif
 #if HOME
-    if (screen_on)
+    if (screen_on) {
         home_start();                    /* the home screen from here (delivery 98): the loop's first step draws it */
+        home_blank(store_blank());       /* how long it stays lit untouched ("Screen Blank", delivery 112) */
+    }
 #endif
     show_status("waiting");
 
@@ -3196,6 +3257,12 @@ int main(void) {
             case HOME_BRIGHTER:
                 bright_step(true);
                 break;
+            case HOME_SOONER:            /* "Screen Blank" (delivery 112) */
+                blank_step(false);
+                break;
+            case HOME_LATER:
+                blank_step(true);
+                break;
             case HOME_REFUSE:            /* a reader's code, refused at the panel (delivery 100) */
                 link_pair_refuse();
                 break;
@@ -3222,7 +3289,7 @@ int main(void) {
             /* no blink at who set it (98) - and not in the 3 s before the screen comes
                back after a reader (99: the owner's ResTouch stayed dark then, the one
                time this was written just before) */
-            && (reset_due || (home_resting() && !link_serving()))
+            && (reset_due || ((home_resting() || time_reached(bright_late_at)) && !link_serving()))
 #endif
         )
             bright_save();

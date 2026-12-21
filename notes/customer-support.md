@@ -72,3 +72,38 @@ TO BE SETTLED BEFORE ANYONE ELSE RUNS EITHER:
   Pascal was not looked at.
 
 NOT DECIDED: whether to make either. The owner was asking.
+
+## 3. "Screen Blank does nothing" - for the FAQ
+
+The owner 2026-12-21 13:53: "Changing the Screen Blank has no effect. I've set
+it to 30 and it still blanks"; 14:08, once play had stopped and it stayed lit:
+"Screen Blank makes sense and there is a good reason for it ... Add a note to
+customer-support.md regarding this as it should be mentioned in FAQ".
+
+WHAT HAPPENS (home.c; delivery 99, 112):
+- No reader playing or fetching: the screen goes dark after the time set in
+  Settings > Screen Blank (1, 2, 5, 10 or 30 minutes untouched), or never.
+- WHILE ANY READER IS BEING SENT SOMETHING - a book playing, a download, a
+  reader looking through the library - Screen Blank is not used: the screen
+  goes dark at once on the home screen, and 20 seconds after the last touch
+  on any other page. A touch lights it for those 20 seconds. Some 3 seconds
+  after the last reader stops, it comes back and Screen Blank counts again.
+- "Never" is the one setting that keeps it lit while readers play too.
+- WHY: the panel's two processors are shared by the screen, the card and the
+  WiFi; while someone listens nobody is usually looking at the panel (the
+  owner 2026-12-20 16:09 and 16:30). A reader in another room that is still
+  playing keeps the panel in that mode - and so does a player standing paused
+  while its connection stays open (link_serving counts it; the panel keeps a
+  paused player up to 30 minutes, delivery 62).
+
+FOR THE FAQ, IN PLAIN WORDS (a draft):
+  Q. I set Screen Blank to 30 minutes but the screen still goes dark quickly.
+  A. While any of your readers is playing or downloading a book from the
+     panel, the screen turns off 20 seconds after you last touched it, to
+     leave the panel's power for the readers. Touch it to see it again.
+     Screen Blank applies when nothing is playing. Choose "Never" to keep the
+     screen on all the time.
+
+TO CHECK ON A PANEL: /log's "screen: dark - ..." line says which it was -
+"nothing touched, nothing sent for N min" (Screen Blank) or "a reader is sent
+something" (the rule above).

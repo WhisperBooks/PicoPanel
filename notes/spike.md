@@ -4699,3 +4699,372 @@ with "More". NOT ANSWERED.
 
 THE DAY'S END, 23:17: "Write session handover" - CLAUDE.md's, at its head, written
 anew; delivery 110, no code.
+
+## 64. How a reader is paired, in his words; "Help" (delivery 111)
+
+THE OWNER 2026-12-21 09:21: "On the paired readers menu change the instructions
+to... / Open a Reader then select... / Menu -> Library -> Private / The reader
+will appear on / this list marked pair. / Tap on it and enter the / code shown on
+the reader / The full text will only fit when there are less than 1 paired
+readers so add a Help button on the bottom right that repeats these instructions
+when they won't fit on the screen / The Help screen should obviously have a Back
+button that returns to the calling menu". 09:26: ""on this list" change to
+"above" / On the Help screen make the text "on the list"".
+
+NOW (pairui.c; nothing else). 107's line under the rows ("To pair one: open "Get
+books from BookManager" on the reader. It is listed here while that is open.",
+with three rows or fewer) is gone. In its place HIS SIX LINES, each a line of its
+own as he wrote them, on both panels:
+- UNDER THE LIST'S ROWS, where all six have room: "Open a Reader then select...
+  / Menu -> Library -> Private / The reader will appear above / marked pair. /
+  Tap on it and enter the / code shown on the reader". With no row, "No reader
+  is paired." stands over them as before.
+- WHERE THEY HAVE NO ROOM, nothing of them is under the rows and "Help" is at the
+  foot's right ("Back" left, "More" in the middle past five rows, as before).
+  It leads to A PAGE OF ITS OWN, titled "Help", with the six lines - there "The
+  reader will appear on / the list marked pair." - and "Back" at the foot's
+  left, which returns to the list AT THE ROWS IT SHOWED (the second page of a
+  long list stays the second page), read anew.
+WHEN THEY FIT is reckoned from the layout, not a number written down (help_fits):
+the last line and what hangs under it clear of the foot's buttons. BY THE TWO
+LAYOUTS THAT IS WITH NO ROW OR ONE, on the Presto and on the ResTouch alike; from
+two rows on, "Help". (His "less than 1": by the picture one row leaves the room
+- the sixth line stands 19 pixels over the buttons on the Presto. Told him.) A
+ROW IS ANY ROW: a reader heard and not paired, with "Pair", counts as a pairing
+does - so with one pairing, the lines go and "Help" comes the moment the reader
+to be paired is listed.
+One text in the code, two wordings of its third and fourth lines (help_lines).
+The words are his, kept as written: "pair" small, though the row's word is
+"Pair"; no stop at the end. No new memory: `now` and `shown` are as large as
+they were.
+
+SEEN ON THE PC: pairui.c and canvas.c as they are over a made-up screen (drawn in
+strips, as the ResTouch's), clock and link, under the address checker, both
+sizes, 248 checks: for 0 to 8 rows the lines under the rows or "Help", never
+both, never neither; the foot's right does nothing while the lines are under the
+rows; "Help", its page, a touch on its text and on its foot's right (nothing),
+the list changed behind it, "Back" (the list, not "Settings"); "Help" and "Back"
+from the second page of seven; a reader that comes and goes while the list is
+on, "Help" gone from under the finger, the finger slid off it; the screen busy
+when "Help" is let go; and, after it, pairing by a code, "Keep", "End it",
+"Back" out - as before. Eight faults put into the new code, one at a time, each
+caught. The pictures of both sizes looked at: every line whole on the Presto
+(the longest, "The reader will appear above", well inside its 224 pixels).
+Both firmwares built, no warnings; the C heap as 110's (the Presto 11.7 KB, the
+Plus 2 W 34.8). NOT SEEN: a board.
+
+## 65. 111 on the Presto; a slow reader, the screen's time, what plays where, the menus, the licenses, what is new (delivery 112)
+
+THE OWNER 2026-12-21 10:20, the Presto's /log of 10:00 - 10:07 and a /grab of its
+home screen ("updated / Last sent / The Hobbit [0008433844] / to Amazon AFTSS,
+10:02"), build 111 on it:
+- "When pairing with a Fire Stick the reader took slightly over 10s to respond"
+- "After an update make the message more detailed "updated" is a little minimal -
+  we could make it something like ... updated system to PicoPanel v x.x.x / [What
+  is new - scrollable if needed] / A small changelog of only the latest
+  modifications could be displayed"
+- "The details shown here are pointless - took me a while to work out what it
+  referred to. That is the result of a library scan where the last data sent was
+  about The Hobbit. Who needs to know what? / Far more useful would be currently
+  playing on which reader (maybe it'll do this if I try?)"
+- "Add a Screen Blank menu item like the brightness one. It's a little too quick
+  to time out ATM for dev purposes. Also when does the timer restart? I could
+  swear it turned off just after I interacted with it by touch recently (i.e.
+  touch should reset timeout)"
+- "Details now needs moving / Settings is a little on the long side so add a
+  "Device" submenu. That can then contain Details, Account, Update and Factory
+  Reset / Licenses - add them to the button - a submenu if needed"
+
+SEEN IN THAT LOG, THE PRESTO (much of 107's and 100's "nothing heard yet"):
+- 111 came over the WiFi and stayed (10:00:27 "update: build 111 works - it stays").
+- A READER ASKED FROM THE PANEL'S LIST, ITS CODE TYPED ON THE DIGITS, PAIRED
+  (10:01:29 "paired with Amazon AFTSS - kept on the card") - after the first
+  asking was given up (10:00:56 "the reader did not answer in 10 s"); the code was
+  shown at the next (10:01:08; and again 10:01:15 - asked twice, by the log).
+- THE READER THEN LOOKED THROUGH THE LIBRARY: four or five blocks of each of nine
+  books, 10:01:33 - 10:02:15, 0.14 - 1.27 MB/s; the screen DARK AT ONCE (10:01:33,
+  "a reader is sent something"), lit 3 s after the last block (10:02:18).
+- A PAIRING ENDED AT THE PANEL (10:03:32 "ended at the panel - 0 left, kept on the
+  card"); the reader's next call refused, 401 "not paired" (10:03:44); paired
+  again, the code up six seconds after "Paired Readers" was opened (10:04:30).
+- DARK two minutes after the last touch (10:04:59 "settings left", 10:06:59
+  "dark - nothing touched, nothing sent for 2 min"), lit by a touch (10:07:02).
+Of 111's "Help" and its six lines: nothing said.
+
+WHAT EACH WAS, AND IS NOW
+
+1. THE SLOW READER. link.c gave a pairing step up after 10 s (STEP_TIMEOUT_MS),
+the page after 15. NOW 30 s and 35; while it waits the page says, under "Asking
+...", "It shows a code when it has heard. Some readers take half a minute." Why
+a Fire Stick takes that long is the reader's to say - a later asking had its
+code up within six seconds (10:04:24 - 10:04:30).
+
+2. "IT TURNED OFF JUST AFTER I INTERACTED". It did, by 99's rule: the screen is
+dark at once when a reader is sent something, and a touch FROM BEFORE the reader
+came did not keep it lit (99 took that out - the owner's Presto "appears to take
+a lot longer" to go dark than his ResTouch, touched within the 20 s before). At
+10:01:29 he had typed the code's last digit; the reader he had just paired began
+to fetch four seconds later, and the pairing's page went dark under his hand.
+The time to dark by itself did restart with every touch, then as now (the log's
+10:04:59 and 10:06:59). NOW: WITH A PAGE OPEN - "Settings" and everything under
+it - THE TOUCH FROM BEFORE COUNTS: 20 s from the last touch, whenever the reader
+came. ON THE HOME SCREEN 99's rule stands (nobody is at the panel's buttons
+there; a reader that starts to play darkens it at once).
+
+3. "SCREEN BLANK", in "Settings" under "Brightness", made the same way: minus,
+what it is at, plus - 1, 2, 5, 10, 30 min, "Never"; 2 min until it is set, as it
+was for every panel. KEPT IN THE BOARD'S FLASH behind the brightness
+(blank_kept_t, as the brightness is behind the calibration: image_t is as it
+was, older firmware writes it back untouched), forgotten by a factory reset.
+"NEVER" IS NEVER: not dark by the time, and not for a reader either - his to
+say if the screen should still go dark for a reader then. WRITTEN, with the
+brightness, when the screen next rests dark - OR A MINUTE AFTER THE LAST CHANGE,
+the screen blinking once for it (new: a screen lit for half an hour or for good
+would never have written either; main.c's SETTING_LATE_MS).
+
+4. THE HOME SCREEN'S BOX. "Last sent" named the last book any connection had
+ended for - a block of a book too, so after a reader had looked through the
+library, the last book it had asked a piece of. And while something was sent:
+"<reader> is listening", "copies it: N of M MB", "is reading" - the last for
+every block. NOW: A SOUND IS "<book> / playing on <reader>", a whole book
+"<book> / copying to <reader>: N of M MB"; BLOCKS ARE NOT NAMED (the link cannot
+tell a reader that reads from one that looks through the library for covers).
+With nothing playing: "Nothing is playing" and, when a sound was played since
+the start, "Last played / <book> / on <reader>, 10:42". HIS "maybe it'll do this
+if I try?": it did, as "... is listening" - but the screen is dark while it
+plays; a touch lights it for 20 s, and then it says so.
+
+5. THE MENUS. "Settings": Library..., Paired Readers..., Brightness, Screen
+Blank, System... "System": About, What's New, Licenses..., Device..., Send Log
+(to come). "Device": Details, Account and Update (to come), Factory Reset.
+"DEVICE" IS UNDER "SYSTEM", NOT BESIDE IT IN "SETTINGS" - beside it "Settings"
+would have six rows, and its being too long is why he asked; now no page of
+menu.c's rows has more than the five shown ("More" is left to "Licenses"). His
+to say if it should be the other way: a row is a line in menu.c. After "Reset"
+or its "Cancel", "Device" stands.
+
+6. THE LICENSES (the plan of 2026-12-20, CLAUDE.md's handover 2; licenses/README.md).
+"System" > "Licenses..." lists index.txt's fourteen lines, five a page, "More";
+one touched shows its page: its name over it, then its name and kind, then its
+files in index.txt's order, a blank line between two. THE LIST AND THE TEXTS ARE
+MADE AT BUILD TIME: tools/make_licenses.py writes PicoPanel/licenses_data.h from
+licenses/ (each file once - apache-2.0.txt is named by three -, its bytes as
+they are, what is beyond ASCII as escapes so the header is ASCII), kept in the
+repository as portal_page.h is; const, in flash: the .bin is 112 KB larger
+(1.23 MB of its 3), no memory taken.
+
+7. A PAGE OF TEXT (textui.c, new) for them and for what is new. The text is
+shown where it lies, up to four pieces after one another; where the page stands
+is one place in it (a piece, a byte), and the line before is found again from
+the beginning of the text's own line - nothing is kept of the lines gone by, so
+newlib's 78 KB cost no more memory than a notice of five lines. ITS LINES AS
+THEY WERE WRITTEN, each broken again where it is wider than the screen, at a
+blank where there is one; what was set in from the margin stays so. Nothing is
+joined: a text written 75 letters wide is two or three lines a line on the
+Presto, the second short - faithful, not handsome. A letter the font has not
+(two of them, in lwip.txt and newlib.txt) is a "?". Nine lines a screen on
+both panels. It goes with the finger, a line for a line's height; by its two
+arrows a screen less a line, and on by itself while one is held (after 0.5 s, a
+screen each 0.18 s: newlib's 370 screens of the Presto in about a minute); a
+bar at the right says where it stands; "Back" at the foot's left.
+
+8. WHAT IS NEW (whatsnew.h, new, at the repository's top beside version.h): the
+changes of this build in plain words, written anew with each delivery that
+changes what the panel does - CLAUDE.md's rule now. WHEN NEW FIRMWARE HAS PROVED
+ITSELF (its 15 s on the network, "works - it stays") the panel puts the page
+"Updated" on by itself: "Updated system to PicoPanel v0.0.112", then the words;
+"Back" leads to the home screen, whose box says "Updated to PicoPanel v0.0.112"
+where "updated" was, until something else is to be said there. "System" >
+"What's New" has the page again, under "PicoPanel v0.0.112". Left alone for the
+screen's time it is gone with the dark, as every page is. A code to be read
+takes the screen from it.
+
+SEEN ON THE PC. THE BENCH: home.c, menu.c, pairui.c, textui.c, licenses.c and
+canvas.c as they are over a made-up screen (drawn in strips), clock, finger and
+link, a step each millisecond, under the address checker, both sizes, 306 checks
+- the time to dark at 2 and 5 minutes and never, restarted by a touch; a reader
+come on the home screen (dark at once), on "Settings" and on the pairing page
+four seconds after a touch (lit till 20 s after it, then dark, the page there at
+the next touch), on a page long untouched (dark at once); every page of rows by
+its title and its rows' kinds, each row touched, "Back" all the way out; "Screen
+Blank"'s and the brightness's minus and plus; "Reset" and "Cancel"; the fourteen
+licenses each opened from its row and left again, the list where it stood; the
+text by its arrows, held (five screens in 1.3 s and none for letting go), to
+both ends, with the finger, a tap on it, an arrow slid off; dark for a reader
+and lit again where it stood; gone after its time; "What's New"; "Updated" over
+the home screen, over an open page, while dark, and under a code; a reader that
+answers after 12 s, and none in 35. THE LINES: textui.c's own functions over
+every license file as it lies in licenses/ and as the firmware has it, both
+widths, 531,329 checks - no line wider than its room; all the lines together are
+the text, letter for letter; back from the end gives the same lines the other
+way; a walk of 400 random scrolls stands on a line of that list each time and
+never past an end; as many empty lines as the text has; no word cut where the
+line had a blank; and each file is in the firmware's data byte for byte. THE
+KEPT TIME: store.c on the PC, 15 checks (alone in a new board, with the
+brightness and a network, forgotten by the reset, damaged, a save that fails).
+main.c's steps of it, cut out by a script. TWENTY-ONE FAULTS put into the new
+code, one at a time, each caught (three only after the tests were made
+stricter). The pictures of both sizes looked at. Both firmwares built, no
+warnings. The C heap: the Presto 11.6 KB (11.7), the Plus 2 W 34.7 (34.8) - the
+text page's `now` and `shown`.
+NOT RUN: link.c (the 30 s, the box's new words - its strings and a condition
+changed, no bench of the link here); main.c's part (the setting written a
+minute late, home_updated called after the trial). NOT SEEN: a board.
+
+## 66. 112 on the Presto; "unused" was the wrong word (delivery 113)
+
+THE OWNER 2026-12-21 13:28, the Presto's /log and a /grab of "Paired Readers"
+(two rows: "Amazon AFTSS 13:26", "Amazon AFTCUD6595 unused"; "Back" and "Help"
+at the foot): "The "unused" reader is actually just offline or specifically not
+open".
+
+WHAT HIS LOG SHOWS (SEEN, the Presto): "PicoPanel 0.0.112 ... build 112 runs
+from copy B; the other copy is build 111"; the log begins at "---- started ----"
+(main.c: no log kept from before - a power-on's) and no "works - it stays"
+follows, so this start is not the update's trial: the trial and the page
+"Updated" are before it and NOT IN IT, nothing said of them; 1 network kept, the card clean, 9
+books, 2 pairings; "Settings" and "Paired Readers" opened and left five times
+13:22 - 13:24. HIS PICTURE: with two pairings the six lines are gone and "Help"
+is at the foot's right (111, as made); one pairing's time, 13:26.
+
+WHY IT SAID SO. A pairing's last use is link.c's pairs[].used_us, in memory
+since 101, set at a good call of its reader's and at the pairing's making. A
+restart forgets it: after one EVERY pairing has none until its reader asks for
+something, and the row said "unused" - five minutes after this start, of a
+reader that was only off. 101 meant the word for telling two pairings of one
+name apart on a panel that had run all day; it read as "never used".
+
+NOW (pairui.c, link.c, link.h): the row says "not seen"; the page before ending
+a pairing "Not seen since the panel started." ("Not used ..."), "Last seen
+13:26." ("Last used ..."), and "Seen since the panel started." while the time
+is not known (link.c's word for that is "seen", in the row too). Nothing else:
+the times are still in memory.
+
+NOT MADE, OFFERED: the day of the last call kept with the pairing on the card,
+so that a row has "20 Dec" after a restart and "never" means never. It is a
+line more in picopanel-link.txt, written at most once a day for each reader
+and not while a stream goes - HIS TO SAY (the file is the card's; a panel with
+older firmware would have to pass over the line). "offline" was not taken for
+the word: the panel hears a reader only while its link panel is open or it
+asks for something - one that is on and reading a book it has is as silent as
+one that is off.
+
+SEEN HERE: pairui.c and canvas.c on the PC, 111's bench again, 248 checks, 0
+failed, both sizes; the list as his picture and the three sentences drawn and
+looked at, both sizes ("Amazon AFTCUD6595" and "not seen" have room in the
+Presto's row); 112's bench of the pages again; both firmwares built, no
+warnings. NOT RUN: link.c's one word. NOT SEEN: a board.
+
+THREE AT ONCE (the owner 13:34, a /grab of the Presto's home screen at 13:33,
+"3 at once..."; 13:48, the Presto's /log from 13:33:02 on: "Well, I stopped a
+couple of them since - it was for a photo"). THE PICTURE: "The Hobbit
+[0008433844] / playing on Amazon AFTSS", "Harry Potter and the Deathly Hallows
+/ playing on NVIDIA SHIELD Android TV", "7 - The Seventh Gate - Margaret Weis /
+playing on MONSTER"; "Readers 4 paired", the signal three bars of four. It is
+the most there is: link.c's SLICES_MAX is 3, the box's six lines full with it.
+
+WHAT THE LOG SHOWS (SEEN, the Presto, build 112 or 113 - it does not say):
+- MORE WENT ON THAN THE THREE SOUNDS: a copy of the whole of Deathly Hallows to
+  the SHIELD (.60; begun 13:31:53 by its end's "678 s", before the log's first
+  line), stopped by the reader at 13:43:11 after 698 of 1377 MB; and blocks of
+  four other books fetched "beside the book being sent" 13:33:06 - 13:34:24 (a
+  reader making its library ready; which reader the lines do not say).
+- THE SOUND GOES FIRST, AS MEANT (92, STREAMING FIRST). MONSTER's (.63) sound
+  of The Seventh Gate, asked 13:33:04: its first bytes after 58 ms, 14.6 MB in
+  18.2 s (0.82 MB/s) and then "has enough for now"; over 13:33:48 - 14879 KB in
+  18.8 s of sending, 0.81 MB/s, the longest wait 751 ms; "its card: 2078 pieces
+  read ahead by core 1 in 9.2 s, 284 by core 0 at the asking in 0.7 s; on the
+  way at a time 15.3 segments (of 16) over 5311 sendings; short of that by the
+  player's window 26 times, lwIP's heap 3". The copy's graph for those seconds:
+  0.02 MB/s four columns running (16 s), and a block of 334 KB took 13.92 s
+  (0.02 MB/s) - both gave way to it. Alone a sound has 1.12 (97).
+- A SOUND BESIDE ITS OWN BOOK'S COPY IS THE SLOW ONE: the SHIELD's sound of
+  Deathly Hallows, over 13:43:21 - 41113 KB in 100.4 s of sending, 0.42 MB/s,
+  asked for 4 times, the longest wait 699 ms, the card's longest read 182 ms;
+  "its card: 8411 pieces read ahead by core 1 in 55.3 s, 616 by core 0 at the
+  asking in 21.8 s; on the way 11.3 segments (of 16) over 15122 sendings; short
+  by the player's window 83 times, lwIP's heap 65". Core 0's 616 pieces took 35
+  ms each (1.5 ms when nothing else reads the card, 97's line): they wait for
+  the card behind core 1's reading for the copy. NO PLAYER WAITED A SECOND.
+- THE COPY: 0.15 - 0.51 MB/s its first 32 s, some 1.1 the next 36, 0.02 - 0.59
+  for 40 s from 13:33:01 (the Seventh Gate's sound and the blocks), then some
+  1.1 to its end; "held back 48.6 s of that for a player's sound or a reader's
+  pages"; resent 322, shut 0, NOMEM 0; the ring full 12836 times (the card
+  waiting for the WiFi), the card read at 2.00 MB/s.
+- ONE REFUSAL: 13:33:32 MONSTER asked for the whole of The Seventh Gate (/book
+  from 0) while the SHIELD's copy held the card's stream - held 5 s, 503
+  "another book is being sent - try again" at 13:33:37. One whole-book copy at
+  a time (54's end: "the copies of whole books one after another"); a copy of
+  1.4 GB holds the stream some twenty minutes. Whether MONSTER asked again is
+  not in the log. Its sound was not touched by it (/slice). THE READER'S TO
+  TRY AGAIN (handoff-epubunum.md 4).
+- THE HOBBIT ON THE FIRE STICK has no line here: it began before 13:33:02 and
+  no "over" for it had come by 13:47. The screen stayed dark from 13:33:34
+  till a touch at 13:47:24 though the two others were over at 13:43:21 - so
+  something was still sent to a reader then; that it was the Fire Stick's
+  sound is likely, not seen.
+- THE SCREEN, 112's rule on the home screen: lit by a touch at 13:33:07 while
+  readers were served, "Paired Readers" and "Settings" left 13:33:12 and :14,
+  "screen: dark - a reader is sent something, 20 s after the touch" at
+  13:33:34 - twenty seconds after the last of them. A /grab at 13:33:26 of the
+  lit screen beside all of it, sent in a second.
+NOT A LISTENING TEST - his word: for a photo. What it does not show: the time
+from a key to the first sound on any of the three; two sounds' indexes asked
+in the same seconds (his 16:33 question in full - here they came a minute
+apart); the Fire Stick's figures.
+
+"SCREEN BLANK HAS NO EFFECT" (the owner 13:53: "I've set it to 30 and it still
+blanks after my earlier test setting on 1m"). NOT FOUND IN THE CODE: his steps
+on the PC bench (1 min kept, raised by "Settings"' plus to 2, 5, 10, 30, the
+main loop's facts 4 a second) stay lit 90 s on "Settings", then 30 min on the
+home screen, dark by 31 - home.c, menu.c; store.c and main.c's blank_step read
+and benched before (112). WHAT DOES OVERRIDE IT, BY DESIGN (99, 112): while a
+reader is sent anything the screen is dark 20 s after the last touch (on the
+home screen at once) whatever Screen Blank says - "Never" alone keeps it lit.
+His 13:48 log has the Fire Stick's Hobbit still being sent at 13:47. ASKED: the
+"screen: dark - ..." line of the time ("nothing touched, nothing sent for N
+min" - N would say a fault; "a reader is sent something" - the rule), and
+whether Screen Blank's time should hold while a reader plays too.
+
+HOW MANY SOUNDS AT ONCE (his question 13:53). By the WiFi: some 1.1 MB/s in
+all, an audiobook plays at 8 - 16 KB/s (64 - 128 kbit/s) - dozens. By the code:
+SLICES_MAX 3 (sound_t 176 bytes each); CONNS_MAX 6 for everything at once (each
+lconn_t 2584 bytes, static SRAM); each sound's FIL malloc'd, some 570 bytes of
+the C heap; lwIP's 48 KB not more with more sounds - SLICE_IN_FLIGHT is shared
+(pump_slice divides it). The Presto's C heap 11.6 KB: six sounds want some 10
+connections, 10 KB more - all of it, unless conns go to PSRAM. The start is
+what is slow: each play reads its index (6 - 16 MB) first, and those that
+start together share the 1.1 MB/s; core 1 reads ahead for one sound only.
+
+A BOARD OF ITS OWN FOR THE KICKSTARTER (the owner 15:18: "we'll be able to
+specify exactly the spec we desire - well, within limits ... possiblky we could
+spec the same as a Pico Plus 2w with WiFi 5?"). Answered, nothing decided:
+- THE PICO PLUS 2 W'S OWN SPEC (RP2350B, 16 MB flash, 8 MB PSRAM, the RM2
+  module) runs this firmware unchanged; the RM2 is a radio module with its
+  certification done, which a board of its own then mostly inherits.
+- WIFI 5 / 5 GHz: no radio for the RP2350 with a driver in the Pico SDK but the
+  CYW43439 (2.4 GHz only) - cyw43-driver is that chip's. A dual-band board
+  exists (Elecrow's Pico W5: a Realtek RTL8720DN "BW16" module, 802.11n on
+  2.4 and 5 GHz - looked up, not tried); it is a second processor with its own
+  network stack, not driven by lwIP here - another way of talking to the radio
+  throughout link.c, main.c and setup. Dual-band 802.11ac parts (the CYW43455
+  of the Pi 3B+ - 5) want SDIO and a driver nobody has for the RP2350.
+- WHAT 5 GHZ WOULD AND WOULD NOT GIVE: a panel on a 5 GHz-only network or a
+  mesh that keeps devices off 2.4 (kickstarter.md: the Zero has the same
+  limit), and a quieter band - YES. Much more speed - NOT LIKELY: the Pico's
+  ceiling is its one-line bus to the radio and lwIP's memory (some 2 MB/s from
+  memory at best, 4 above), not the air. And 5 GHz carries less far through
+  walls: a panel in a distant room (MEASURING's rule) may do worse on it.
+- AN ANTENNA (the owner 15:24: "important for kickstart - wifi antenna. I
+  can't see an obvious way to attach one to the Presto or Plus 2W"). THERE IS
+  NONE TO ATTACH: the Plus 2 W's RM2 has its antenna on the module itself and
+  no connector (Raspberry Pi's product brief: "an on-board single 2.4GHz
+  antenna", "full modular certification" - looked up 2026-12-21); the
+  certification is for that antenna. The Presto's radio is the same chip -
+  whether it is an RM2 too was not looked at. For a board of our own: the
+  same CYW43439 comes in other makers' modules with an antenna pin instead
+  (Murata's Type 1YN is the one known here - not looked up), certified with
+  the antennas their makers list; the driver and this firmware are the same
+  for any CYW43439. Or the RM2 kept, at the case's edge, nothing metal near
+  it - the Presto's stand already made a difference where the signal was
+  weak (4).

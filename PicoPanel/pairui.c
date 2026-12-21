@@ -34,8 +34,43 @@
 /* The lists are read again this often, in ms. */
 #define ROWS_MS 500u
 /* A reader asked that has not answered in this long is given up here, in ms -
-   the link gives it up after 10 s itself and says so. */
-#define ANSWER_MS 15000u
+   the link gives it up after 30 s itself and says so (10 until delivery 112,
+   and 15 here: the owner's Fire Stick took "slightly over 10s"). */
+#define ANSWER_MS 35000u
+
+/* HOW A READER IS PAIRED (delivery 111; the owner 2026-12-21 09:21 - the words
+   and their six lines are his: "On the paired readers menu change the
+   instructions to..."). Under the list's rows where all of it fits; where it
+   does not, behind "Help" at the foot's right, on a page of its own ("The full
+   text will only fit when there are less than 1 paired readers so add a Help
+   button on the bottom right that repeats these instructions when they won't
+   fit on the screen"). The same in both places but for where the list is: under
+   its rows the reader will appear "above", on the page of its own "on the list"
+   (09:26: ""on this list" change to "above" / On the Help screen make the text
+   "on the list""). */
+/* How many lines it is. */
+#define HELP_LINES 6
+/* Which of the two: under the list's rows, on the page behind "Help". */
+enum { HELP_UNDER = 0, HELP_PAGE };
+/* The lines of each. */
+static const char *const help_lines[2][HELP_LINES] = {
+    {
+        "Open a Reader then select...",
+        "Menu -> Library -> Private",
+        "The reader will appear above",
+        "marked pair.",
+        "Tap on it and enter the",
+        "code shown on the reader",
+    },
+    {
+        "Open a Reader then select...",
+        "Menu -> Library -> Private",
+        "The reader will appear on",
+        "the list marked pair.",
+        "Tap on it and enter the",
+        "code shown on the reader",
+    },
+};
 
 /* What may be touched. */
 enum {
@@ -75,7 +110,10 @@ typedef enum {
     /* Something to be read, and "OK". */
     V_SAID,
     /* "End the pairing with ...?" */
-    V_ENDING
+    V_ENDING,
+    /* How a reader is paired (help_lines), and "Back" to the list: "Help" at the
+       list's foot leads here when the list leaves no room for it (delivery 111). */
+    V_HELP
 } view_t;
 
 /* What the picture is made from. */
@@ -91,7 +129,7 @@ typedef struct {
     char who[LINK_HOME_WHO];
     /* As said. */
     int slot;
-    /* Of the pairing to end: when it was last used, the beginning of its id
+    /* Of the pairing to end: when it was last seen, the beginning of its id
        (link_row_t's). */
     char when[8];
     /* As said. */
@@ -146,6 +184,8 @@ typedef struct {
     /* The digits' keys: the first row's top, a key's height, how far the next
        row is. */
     int pad, key_h, key_pitch;
+    /* How far a line of text is under the one before. */
+    int pitch;
 } lay_t;
 
 /* Works the places out. */
@@ -165,6 +205,21 @@ static void layout(lay_t *l) {
     l->pad = l->big ? 88 : 68;
     l->key_h = l->big ? 50 : 38;
     l->key_pitch = l->big ? 58 : 42;
+    l->pitch = l->big ? 24 : 18;
+}
+
+/* The line the first of help_lines stands on under a list of n rows: under the
+   rows; under "No reader is paired." and a line left empty when there are
+   none. */
+static int help_top(const lay_t *l, int n) {
+    return n == 0 ? l->row + 3 * l->pitch : l->row + n * l->row_pitch + l->pitch;
+}
+
+/* All of help_lines has room under a list of n rows: its last line, and what
+   hangs under that line (a third of the pitch), clear of the foot's buttons.
+   By the two layouts: with no row or one, on either panel. */
+static bool help_fits(const lay_t *l, int n) {
+    return n <= SHOWN && help_top(l, n) + (HELP_LINES - 1) * l->pitch + l->pitch / 3 <= l->foot;
 }
 
 /* Where a thing is. */
@@ -186,13 +241,19 @@ static box_t place_of(const lay_t *l, int what) {
     return (box_t){0, 0, 0, 0};
 }
 
-/* The word on a foot button in a view; NULL when it is not there. */
+/* The word on a foot button in a view; NULL when it is not there. "Help" is at
+   the list's right only when its text is not under the rows (help_fits). */
 static const char *foot_word(const pair_t *p, int what) {
+    lay_t l;
     switch (p->view) {
     case V_LIST:
-        return what == T_LEFT ? "Back" : what == T_MID && p->n > SHOWN ? "More" : NULL;
+        layout(&l);
+        return what == T_LEFT ? "Back"
+             : what == T_MID && p->n > SHOWN ? "More"
+             : what == T_RIGHT && !help_fits(&l, p->n) ? "Help" : NULL;
     case V_ASKING:
     case V_SENDING:
+    case V_HELP:
         return what == T_LEFT ? "Back" : NULL;
     case V_CODE:
         return what == T_LEFT ? "Cancel" : what == T_RIGHT ? "OK" : NULL;
@@ -272,6 +333,14 @@ static void paint_words(const screen_canvas_t *to, int x, int y, int w, int pitc
     }
 }
 
+/* help_lines for a place (HELP_UNDER, HELP_PAGE), the first standing on y, each
+   cut to w pixels should a font ever be too wide for one. */
+static void paint_help(const screen_canvas_t *to, int which, int x, int y, int w, int pitch,
+                       const screen_font_t *font, uint32_t rgb) {
+    for (int i = 0; i < HELP_LINES; i++)
+        label_cut(to, x, y + i * pitch, w, font, help_lines[which][i], rgb);
+}
+
 /* A button or a key with its word, lit when it is what is touched. */
 static void paint_key(const screen_canvas_t *to, const lay_t *l, int what, const char *word,
                       const screen_font_t *font) {
@@ -286,7 +355,7 @@ static void paint(const screen_canvas_t *to) {
     lay_t l;
     layout(&l);
     const screen_font_t *large = l.big ? FONT_24 : FONT_16, *small = l.big ? FONT_16 : FONT_12;
-    int pitch = l.big ? 24 : 18, text_w = l.w - 2 * l.m;
+    int pitch = l.pitch, text_w = l.w - 2 * l.m;
     char text[96];
     screen_box(to, 0, 0, l.w, l.h, C_BACK);
     for (int t = T_LEFT; t <= T_RIGHT; t++)
@@ -305,7 +374,7 @@ static void paint(const screen_canvas_t *to) {
         }
         return;
     }
-    screen_label(to, l.m, l.head, large, "Paired Readers", C_TITLE);
+    screen_label(to, l.m, l.head, large, p->view == V_HELP ? "Help" : "Paired Readers", C_TITLE);
     screen_box(to, l.m, l.rule, text_w, l.big ? 2 : 1, C_ROW);
     int y = l.row + pitch;
     switch (p->view) {
@@ -314,10 +383,16 @@ static void paint(const screen_canvas_t *to) {
         for (int i = 0; i < rows; i++) {
             const link_row_t *r = &p->rows[p->first + i];
             box_t b = place_of(&l, T_ROW + i);
-            /* at the row's right end: for a pairing when it was last used - two of
-               one name are told apart by it; for a reader heard and not paired,
-               "Pair": touched, it is asked - a button's colour for it */
-            const char *word = !r->paired ? "Pair" : r->when[0] ? r->when : "unused";
+            /* at the row's right end: for a pairing when its reader was last seen
+               (a good call of its own) - two of one name are told apart by it; for
+               a reader heard and not paired, "Pair": touched, it is asked - a
+               button's colour for it. "not seen" is not since the panel started:
+               the times are kept in memory and gone with a restart, so after one
+               every pairing says it until its reader asks for something. It said
+               "unused" until delivery 113 (the owner 2026-12-21 13:28, of a row of
+               the Presto restarted five minutes before: "The "unused" reader is
+               actually just offline or specifically not open"). */
+            const char *word = !r->paired ? "Pair" : r->when[0] ? r->when : "not seen";
             int mark = screen_label_width(small, word) + l.m;
             screen_round(to, b.x, b.y, b.w, b.h, l.big ? 6 : 4,
                          p->hit == T_ROW + i ? C_TOUCHED : r->paired ? C_ROW : C_BUTTON);
@@ -325,18 +400,22 @@ static void paint(const screen_canvas_t *to) {
             screen_label(to, b.x + b.w - mark, b.y + b.h / 2 + (l.big ? 6 : 4), small, word,
                          r->paired ? C_DIM : C_TITLE);
         }
-        /* under the rows, where there is room for it: how another comes to be here */
+        /* under the rows, where there is room for all of it: how a reader is
+           paired - else "Help" at the foot has it (foot_word) */
         if (p->n == 0)
             screen_label(to, l.m, y, small, "No reader is paired.", C_TEXT);
-        if (rows <= 3)
-            paint_words(to, l.m, p->n == 0 ? y + 2 * pitch : l.row + rows * l.row_pitch + pitch, text_w, pitch, small,
-                        "To pair one: open \"Get books from BookManager\" on the reader. It is listed here "
-                        "while that is open.", C_DIM, 3);
+        if (help_fits(&l, p->n))
+            paint_help(to, HELP_UNDER, l.m, help_top(&l, p->n), text_w, pitch, small, C_DIM);
         break;
     }
-    case V_ASKING:
+    case V_HELP:
+        paint_help(to, HELP_PAGE, l.m, y, text_w, pitch, small, C_TEXT);
+        break;
+    case V_ASKING:                       /* and that it may be a while: a Fire Stick's ten seconds and more */
         snprintf(text, sizeof text, "Asking %.25s ...", p->who);
         paint_words(to, l.m, y, text_w, pitch, small, text, C_TEXT, 3);
+        paint_words(to, l.m, y + 3 * pitch, text_w, pitch, small,
+                    "It shows a code when it has heard. Some readers take half a minute.", C_DIM, 3);
         break;
     case V_SENDING:
         snprintf(text, sizeof text, "Sending the code to %.25s ...", p->who);
@@ -348,12 +427,12 @@ static void paint(const screen_canvas_t *to) {
     case V_ENDING:
         snprintf(text, sizeof text, "End the pairing with %.25s?", p->who);
         paint_words(to, l.m, y, text_w, pitch, small, text, C_TEXT, 3);
-        if (strcmp(p->when, "used") == 0)
-            snprintf(text, sizeof text, "Used since the panel started. Its id begins %.8s.", p->id8);
+        if (strcmp(p->when, "seen") == 0)
+            snprintf(text, sizeof text, "Seen since the panel started. Its id begins %.8s.", p->id8);
         else if (p->when[0])
-            snprintf(text, sizeof text, "Last used %.7s. Its id begins %.8s.", p->when, p->id8);
+            snprintf(text, sizeof text, "Last seen %.7s. Its id begins %.8s.", p->when, p->id8);
         else
-            snprintf(text, sizeof text, "Not used since the panel started. Its id begins %.8s.", p->id8);
+            snprintf(text, sizeof text, "Not seen since the panel started. Its id begins %.8s.", p->id8);
         paint_words(to, l.m, y + 2 * pitch + pitch / 2, text_w, pitch, small, text, C_TEXT, 2);
         paint_words(to, l.m, y + 5 * pitch, text_w, pitch, small,
                     "It gets no books from this panel until it is paired again.", C_DIM, 2);
@@ -480,7 +559,15 @@ static bool touched(int what) {
     }
     switch (now.view) {
     case V_LIST:
-        return what != T_LEFT;           /* "Back": it is left */
+        if (what == T_LEFT)
+            return false;                /* "Back": it is left */
+        if (what == T_RIGHT)
+            now.view = V_HELP;           /* "Help": how a reader is paired */
+        break;
+    case V_HELP:
+        now.view = V_LIST;               /* "Back": the list it was asked from, at the rows it showed */
+        rows_read();
+        break;
     case V_ASKING:
     case V_SENDING:
         list(V_LIST);                    /* "Back": the answer, when it comes, is for nobody */
