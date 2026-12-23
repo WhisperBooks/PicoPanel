@@ -70,6 +70,10 @@ SEEN ON HIS PRESTO TODAY (his logs and pictures; nothing of the ResTouch today)
   with 111 - 115. Item 10 of "TO BE HEARD" below has the list.
 
 WHAT IS TO BE MADE NEXT, IN THIS ORDER UNLESS HE SAYS OTHERWISE
+0. SINCE THIS WAS WRITTEN (delivery 116, 2026-12-21 evening): THE CHECK ITSELF IS
+   MADE - PicoPanel/fatcheck.c, read-only, tried on images, and run on the PC by
+   tools/card_check.c; NOT IN THE FIRMWARE YET (notes/spike.md 67). Below, "116"
+   is now 117: the page, "Eject Card", the mark made clean.
 1. 116: THE CARD'S CHECK AND "EJECT CARD" - as planned in item 1 of "THE LAST DAY"
    below (read-only FAT check, the dirty mark cleared only when nothing is wrong,
    the row only while the mounted card is marked dirty, then the card let go;
@@ -3283,4 +3287,20 @@ compute modules), notes/handover.md, version.h (115). whatsnew.h as 113's.
   version.h other than 113's). NOT SEEN: a board.
 - NEXT: 116, the card's check and "Eject Card"; then themes.
 
-Last number used: 115
+Delivery 116 (on top of 115, which GitHub has: 1c36c9b "Pairing good"): THE CARD
+CHECKED BY OUR OWN CODE, ON THE PC FIRST. Files: PicoPanel/fatcheck.c, fatcheck.h
+(new), tools/card_check.c (new), notes/spike.md (67), notes/handover.md,
+CLAUDE.md, version.h (116). card_check.exe sent beside the zip, not in the
+repository. CMakeLists.txt untouched: no firmware has fatcheck.c yet, and
+whatsnew.h stays 113's.
+- WHY: the ResTouch's card in the PC, 21:38 - "Windows claims there are errors and
+  offered to fix them. I declined"; chkdsk without /f: 160 KB of lost chains;
+  21:45 "I'd like our own code to check the card before I change it in any way".
+- SEEN HERE: card_check on images made by mkfs.fat with faults put in; 600 with
+  random damage under ASan and UBSan; card_check.exe under Wine on an image of his
+  card's size. fatcheck.c compiled for the RP2350 (3 KB), not linked.
+- NOT SEEN: card_check.exe on Windows or on a real card; the firmware was not
+  built (nothing of it but version.h changed).
+- NEXT: what it says of his card; then 117, "Eject Card"; then themes.
+
+Last number used: 116

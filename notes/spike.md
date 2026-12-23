@@ -5068,3 +5068,38 @@ spec the same as a Pico Plus 2w with WiFi 5?"). Answered, nothing decided:
   for any CYW43439. Or the RM2 kept, at the case's edge, nothing metal near
   it - the Presto's stand already made a difference where the signal was
   weak (4).
+
+## 67. The ResTouch's card, and our own check of it (delivery 116, 2026-12-21)
+
+THE CARD IN THE PC, 21:38 (the owner): dirty, "Windows claims there are errors and
+offered to fix them. I declined". 21:41, chkdsk without /f: 160 KB of lost chains
+(five clusters of 32 KB), 13 files, 3,905,284 clusters, 3,697,443 free; no other
+fault named. So this time there is more than a mark (17's card had none). What
+left them is not known: a write cut short, the panel's or the PC's.
+
+21:45: "I'd like our own code to check the card before I change it in any way."
+UNTIL IT HAS BEEN CHECKED the card does not go into a panel either: a panel may
+write its catalogue and link files at a mount.
+
+MADE: PicoPanel/fatcheck.c - the FAT read whole and its two copies compared; every
+chain from the top folder down marked in a map of a bit a cluster (shared, broken,
+shorter or longer than the size, entries that cannot be); the FAT again: in use and
+in no chain is lost. It is handed a function that reads and knows none that writes.
+tools/card_check.c runs it on Windows (card_check F:, as administrator, the volume
+opened for reading alone) and says what KIND of thing each lost chain begins with -
+never the bytes, they may be the link's keys.
+- FOR THE FIRMWARE: 3 KB of code, some 4 KB of work memory, the map (488 KB for
+  128 GB) and 1 KB or more of room for the FAT; a card whose map does not fit is
+  refused, not guessed.
+- THE TWO MARKS DO NOT ALWAYS AGREE: this card's FAT[1], 0x7fffffff, says clean by
+  both its bits; only the boot sector's byte 0x41 says dirty. "Eject Card" must
+  put right both.
+- TRIED ON IMAGES: 18 made cases (17 faults and marks, each told or, where it is no
+  fault, passed), fsck.fat beside it; then 600 with random damage, no crash. 27 were
+  right here and not to fsck.fat: all but one because it reads on past a folder's
+  end mark, where the specification says nothing counts; the one is a short name
+  fsck.fat calls bad.
+- NOT LOOKED AT: what is in the files; double names; dates; the spare boot sector;
+  long-name pieces left alone.
+OPEN: by his rule (62: the mark made clean only when nothing is wrong) the panel
+would refuse this very card. Whether it may free lost clusters itself: his to say.

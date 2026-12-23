@@ -108,6 +108,7 @@ is right.
 | 113 not-seen | pairui.c, pairui.h, link.c, link.h: a pairing whose reader has not asked since the panel started says "not seen" in its row ("unused" before - it read as never used, and after a restart every pairing said it), and "Not seen / Last seen / Seen since ..." on the page before ending one (66). whatsnew.h. |
 | 114 notes | Notes only: Screen Blank and the reader rule written for the FAQ (customer-support.md 3); the Zero 2 W's limits read from fpcBookManager's code and PicoPanel's screens listed for its UI (handoff-fpcBookManager.md 5, 6); three at once (spike.md 66's end). |
 | 115 handover | Notes only: the session's handover at CLAUDE.md's head (2026-12-21); a board of our own, WiFi 5 and the antenna (spike.md's end); the Pi 3B+ and compute modules (handoff-fpcBookManager.md 5). |
+| 116 card-check | fatcheck.c, fatcheck.h, tools/card_check.c new: a FAT32 card checked by our own code, read-only, on the PC first; not in the firmware yet (67). |
 
 68, 70, 77, 80, 81, 82, 85, 87, 98, 100, 103, 104, 105 and 112 have CMakeLists.txt. The deliveries before: CLAUDE.md's log.
 
