@@ -587,6 +587,8 @@ LEARNED THE HARD WAY, 67 - 85
   the calibration did (42).
 - WHAT IS KEPT WITHOUT A NETWORK BESIDE IT (calibration, brightness) carries "alone",
   else a panel on wifi.cmake's network starts into the setup (store_emptied; 46).
+- SINCE 117 NOTHING OF THE PANEL'S IS ON THE CARD (ident.c, cardlib.c): what is
+  said below of picopanel-link.txt was so until then; it is erased where met.
 - picopanel-link.txt HAS A .new BESIDE IT after a write cut short, and it is read:
   whatever deletes one deletes both, the .new first (40).
 - A hotspot has no internet: Android keeps mobile data for its browser (41). An
@@ -633,8 +635,8 @@ OPEN, HIS TO SAY
   the files' heads; what developer mode hides or shows; which endpoints get a
   row; what "Account" and "Send Log" do; a softer word than "DO NOT PULL THE
   PLUG." (the plug pulled loses the update, not the panel - offered).
-- The id, name and pairings: with the card, as now, or a second copy in the board's
-  flash? Offered, not answered.
+- The id, name and pairings: with the card or in the flash? ANSWERED 2026-12-24:
+  in the flash, the card a library of its own (delivery 117).
 - The PC's test programs (below) into tools/bench? Offered, not answered.
 - For the product: updates signed, and fetched from the internet or taken off the
   card; nothing of it made (45's end).
@@ -3303,4 +3305,44 @@ whatsnew.h stays 113's.
   built (nothing of it but version.h changed).
 - NEXT: what it says of his card; then 117, "Eject Card"; then themes.
 
-Last number used: 116
+Delivery 117 (on top of 116, which GitHub has: a3b34e1 "Synch"): THE PANEL AND THE
+CARD'S LIBRARY ARE TWO THINGS - link 3. Files: PicoPanel/ident.c, ident.h,
+cardlib.c, cardlib.h (new), link.c, link.h, card.c, card.h, factory.c, factory.h,
+main.c, pairui.c, CMakeLists.txt, whatsnew.h, version.h (117), README.md,
+notes/spike.md (68), notes/handoff-epubunum.md, CLAUDE.md. NEEDS THE READER OF
+EpubUnum's zip 854: an older one is told link 3 and its calls are refused.
+- WHY: the owner 2026-12-24 14:45 "If you switch the SD Cards in the PicoPanels
+  the Panels need re-pairing, this is obviously wrong"; the design his (15:20 -
+  16:02), the spec epubunum's notes/Link-libraries.md.
+- ident.c: id, nick and pairings in two flash sectors of their own, the 5th and
+  4th from the end (store.c's are the 3rd and 2nd), written in turn with a
+  SHA-256. Written from the main loop (main.c's ident_write), the screen dark for
+  it, never while core 1 reads the card. A NEW ID is made: every reader pairs
+  once more.
+- cardlib.c: /.epubunum-library. "NOT THERE" AND "NOT READ" ARE TWO ANSWERS NOW
+  (card_text_get): one failed read of picopanel-link.txt in a running panel had
+  the other panel's id and pairings written over it - both panels then had one id.
+- link.c: /libraries; `library=` on every call (400, 409), paths from the root,
+  "changes", a revision that is a hash of the list, the slice's proof with the
+  library in it. The link starts without a card, and pairs without one.
+- The card changed or gone: what is being sent of it is cut (end_conn).
+- Factory reset: the flash alone. No card needed, none touched - its catalogue
+  stays too.
+- card_read_text and card_write_text are gone; card_write_new never empties a file
+  to write it in place.
+- /library, /library/TEXT, /library-new on port 8000.
+- A pairing just made is in flash some moments later (the main loop): the plug
+  pulled in that moment loses it.
+- SEEN HERE: both firmwares built (gcc 13.2.1, SDK 2.3.1), no warnings; the Presto
+  .bin 7 KB bigger. link.c, cardlib.c, ident.c and sha256.c AS THEY ARE run on a PC
+  as two panels with two cards, under UBSan, a reader in Python against them: 173
+  checks - the swap running and powered off, during a book, the same path on both
+  cards, reads that fail, writes cut short, a damaged file, flash that fails, a
+  sector gone bad, the factory reset, a copied card. Faults put in were found, but
+  for two that a second check behind them holds.
+- NOT SEEN: a board. The flash written with a sound playing; the 0.1 s of dark;
+  FatFs's own answers when a card is pulled in the middle of a read.
+- NEXT: as before - the card's check and "Eject Card" (118 now); then themes. A
+  library named on the panel's own screen: not asked for.
+
+Last number used: 117

@@ -2,26 +2,31 @@
    SHIELD (notes/spike.md 3.5, 10; epubunum's notes/Link-protocol.md).
    NOT product code.
 
-   The Presto is a BookManager to a reader, as bookmanagerd is, LINK 2
+   The Presto is a BookManager to a reader, as bookmanagerd is, LINK 3
    (the owner 2026-12-16 17:03: what the Zero does with the code on):
-   - announced every 2 s on UDP 47820 ("app":"BookManager", "link":2),
+   - announced every 2 s on UDP 47820 ("app":"BookManager", "link":3, and
+     "changes", another whenever /libraries would answer otherwise),
      under a NAME OF ITS OWN - "PicoPanel-" and the last four digits of
      its id (delivery 56: readers find their token by the name) - and,
      when its owner gave one, a NICK the readers show in its place
      (Link-protocol.md 2; link_nick_set);
+   - THE PANEL AND THE CARD'S LIBRARY ARE TWO THINGS SINCE DELIVERY 117
+     (epubunum's notes/Link-libraries.md): the panel's id, nick and pairings are
+     in its flash (ident.h), the library's id and name on the card (cardlib.h),
+     and cards may be swapped between panels;
    - HTTP on 47821, one call a connection: /info (with ?client=&nonce= it
      proves the pairing, bound to the address the call came in on, and
-     gives a session - 12a), /books and /book - signed calls (12b: X-Link-
+     gives a session - 12a), /libraries, /books and /book - signed calls (12b: X-Link-
      Id, -Session, -Nonce, -Proof; link 1's X-Link-Token still taken),
-     /bye; the books are the card's .epub files (card.h) - with no card
-     in, /books and /book answer 503, not an empty list (delivery 56);
+     /bye; the books are the card's (card.h), each call naming the library -
+     409 when another card is in, 503 while its list is being read, never an
+     empty list (delivery 56);
    - pairing BY THE READER'S CODE (6): readers heard announcing on 47820
      are listed; the Presto asks one (POST /pair to the reader's server),
      the reader shows a code, the code is typed - FROM THE PC for now
      (port 8000's /code/NNNNNN; a touch keypad later) - and the Presto
      sends it (POST /pair/confirm): the token the reader answers is kept
-     under the reader's id, ON THE CARD (/picopanel-link.txt), with the
-     Presto's own id.
+     under the reader's id, in the panel's flash.
    - a reader that cannot listen pairs itself (6a, delivery 60): POST
      /pair puts a code on the panel's screen, typed on the reader (POST
      /pair/confirm);
@@ -52,27 +57,44 @@ typedef void (*link_done_fn)(bool ok, const char *text);
 typedef void (*link_book_fn)(const char *path, unsigned long long have, unsigned long long total,
                              double secs, bool done);
 
-/* Starts the link once the WiFi is up and the card mounted: the hashes'
-   self-test, the Presto's id and its pairings from the card (an id made
-   and kept there the first time), the announcements, the server.
-   Returns false (the reason printed) when it could not. */
+/* Starts the link once the WiFi is up, a card in or not (delivery 117): the
+   hashes' self-test, the panel's id and pairings from flash (an id made the
+   first time), the card's library, the announcements, the server. Returns false
+   (the reason printed) when it could not. */
 bool link_start(const char *version, link_book_fn on_book);
 
 /* Called each time round the main loop: announcements, readers no longer
    heard, a book's bytes given to lwIP as core 1 reads them. */
 void link_poll(void);
 
-/* The card was put in, swapped or formatted (delivery 39): a card with
-   its own id and pairings brings them (delivery 42); one with none
-   (new, formatted, or its file empty or damaged - delivery 51) gets
-   those in memory - a formatted card keeps the BookManager the readers
-   paired with. */
+/* The card was put in, TAKEN OUT, swapped or formatted (delivery 39): what is
+   being sent of it ends, the library file of the one there now is read or made
+   (cardlib.h). The panel's own id, nick and pairings stay as they are (delivery
+   117; the card brought its own until then). */
 void link_card_changed(void);
 
-/* Erases the card's settings file - the panel's id, nick and pairings (the
-   factory reset, delivery 77) -, whether the link runs or not. Those in
-   memory stay until the restart. False when it could not. */
+/* The id, the nick or the pairings changed and are to be written to flash:
+   asked by the main loop, which darkens the screen and calls link_save. */
+bool link_save_due(void);
+
+/* Writes them. THE SCREEN MUST BE OFF (store.h's store_save); never inside
+   lwIP's callbacks, nor while the card is streamed from. False when it could
+   not: due again some seconds later. */
+bool link_save(void);
+
+/* Erases the panel's id, nick and pairings from flash (the factory reset),
+   whether the link runs or not. The screen off, as above. Those in memory stay
+   until the restart. False when something may be left. */
 bool link_erase_settings(void);
+
+/* The card's library, its id, name and books, a line each, into out - or why
+   there is none (port 8000's /library). */
+void link_library_text(char *out, size_t cap);
+
+/* Gives the library its name: escaped is the text as a request's path has it, as
+   link_nick_set's; "" takes it away. On the card, so it goes with it. False when
+   no library is here or the card could not be written. */
+bool link_library_name(const char *escaped);
 
 /* DOWN (true) or up (delivery 60 - port 8000's /down and /up): down, the
    readers are told goodbye, nothing is announced, readers are not heard
@@ -179,9 +201,8 @@ void link_names(char *out, size_t cap);
 /* Gives the panel its nick: escaped is the text as a request's path has
    it (%XX for a byte; NUL-closed); "" takes the nick away. Control
    characters, quotes, backslashes and what is not UTF-8 are dropped, 32
-   bytes kept. Kept on the card with the id and announced at once.
-   Returns false, the nick as it was, when the link is not started (no
-   card yet) or the card could not be written (delivery 59). */
+   bytes kept. Announced at once, in flash a moment later. Returns
+   false when the link is not started. */
 bool link_nick_set(const char *escaped);
 
 /* The readers heard now, one a line ("1 SHIELD (192.168.1.40)"), into
@@ -227,9 +248,8 @@ int link_pairs_rows(link_row_t *rows, int cap);
 bool link_pair_ask_at(int slot, const char *name, link_done_fn done);
 
 /* ENDS A PAIRING, a row's (its slot, and its name there): the reader's token
-   is good no more, what it has open is over at its next call, the card
-   written. False when there is no such pairing now, or the card could not be
-   written - then it stands as it was. The reader is not told: it finds out
+   is good no more, what it has open is over at its next call. False when there
+   is no such pairing now. The reader is not told: it finds out
    when it next asks for something, and pairs again if it is wanted. */
 bool link_pair_end(int slot, const char *name);
 
@@ -238,8 +258,7 @@ bool link_pair_end(int slot, const char *name);
 void link_pair_refuse(void);
 
 /* Sends the code the reader shows to the reader last asked. done is
-   called with the result: ok when the pairing is made and kept on the
-   card. Returns
+   called with the result: ok when the pairing is made. Returns
    false (done not called) when none was asked or a step is going. */
 bool link_pair_confirm(const char *code, link_done_fn done);
 

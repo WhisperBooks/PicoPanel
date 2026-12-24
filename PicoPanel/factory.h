@@ -1,9 +1,10 @@
 /* factory.h - the factory reset (delivery 77; notes/spike.md 13, 40). NOT
    product code.
 
-   GONE: the WiFi networks and the time zone (the board's flash, store.h);
-   the panel's id, name, nick and pairings, and the catalogue of its books
-   (the card). KEPT: the books and all else on the card; the firmware, with
+   GONE: the WiFi networks and the time zone (the board's flash, store.h); the
+   panel's id, name, nick and pairings (the same flash, ident.h). KEPT: the card,
+   its library's id with it - it is not looked at, and need not be in (delivery
+   117); the firmware, with
    the network built in by wifi.cmake.
 
    Asked for on port 8000 (/factory-reset, a code on the panel's screen,
@@ -21,12 +22,11 @@ const char *factory_refused(void);
 
 /* Does it: the readers told goodbye, TEN SECONDS COUNTED DOWN ON THE SCREEN WITH
    "CANCEL" (count.h, delivery 105; five and no way to stop it before) - nothing
-   is erased until they are over, and "Cancel" is a way it stops -, the card's part,
-   the screen dark, the flash's part, the restart. Core 0's main loop or the
+   is erased until they are over, and "Cancel" is a way it stops -, the screen
+   dark, the flash written, the restart. Core 0's main loop or the
    setup; never inside lwIP.
    COMES BACK ONLY WHEN IT STOPPED, the networks then as they were: why is
-   returned, for the screen and the page. The card may have been taken out or
-   changed: the caller looks at it as after card_watch. */
+   returned, for the screen and the page. */
 const char *factory_reset(void);
 
 /* main.c's: a moment of the main loop's least - the watchdog fed, lwIP and

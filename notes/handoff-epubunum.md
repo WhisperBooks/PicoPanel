@@ -640,3 +640,9 @@ leaves a dead pairing on every BookManager it was paired with; a panel keeps
 eight and drops the oldest for the ninth - which may be a live one.
 The panel's part (its build 101): each pairing's row says when it was last used,
 so the dead one can be ended there.
+
+## 20. Panels and libraries (2026-12-24, delivery 117) - TAKEN OVER THERE ALREADY
+
+Not an ask: epubunum's notes/Link-libraries.md is the spec, its zip 854 the reader.
+Until every other reader (webOS, Vega, tvOS) speaks link 3 it cannot use a panel of
+117: /books without `library=` is answered 400 "no library given".

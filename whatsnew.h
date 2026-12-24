@@ -17,8 +17,10 @@
 
 /* The words, each line closed by a newline. */
 #define PICOPANEL_NEWS \
-    "- Paired Readers says \"not seen\" beside a reader that has not asked this panel for anything since " \
-    "the panel started. It said \"unused\", though the reader may only be switched off or not open.\n" \
-    "- The time beside a paired reader is when the panel last saw it. A restart forgets those times.\n"
+    "- Cards can be swapped between panels. The panel keeps its name and its paired readers. Only the books go " \
+    "with the card.\n" \
+    "- Pair your readers once more: this update gives the panel a new identity of its own.\n" \
+    "- A reader can be paired with no card in.\n" \
+    "- A Factory Reset no longer needs a card, and leaves the card as it is.\n"
 
 #endif

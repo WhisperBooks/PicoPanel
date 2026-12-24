@@ -5103,3 +5103,23 @@ never the bytes, they may be the link's keys.
   long-name pieces left alone.
 OPEN: by his rule (62: the mark made clean only when nothing is wrong) the panel
 would refuse this very card. Whether it may free lost clusters itself: his to say.
+
+## 68. The panel and the card's library: two things (delivery 117, 2026-12-24)
+
+THE OWNER 14:45: "If you switch the SD Cards in the PicoPanels the Panels need
+re-pairing, this is obviously wrong". The id travelled with the card since 15, and
+was called "right for swaps on one panel" (17, 26, 45): with two panels a swap of
+cards was a swap of panels.
+
+READ IN THE CODE AND RUN ON A PC, 116's own functions: with a reader paired with
+both, a clean swap kept the pairings (names and nicks crossed); paired with one, that
+panel was "not paired"; a blank card with the power off was a new panel; ONE FAILED
+READ of the settings file in a running panel was taken for "none", and the card's id
+and pairings written over with the panel's.
+
+HIS DESIGN (15:20): the panel has an id and a nick, in flash; a library has an id, on
+the card; cards go where they like. The spec: epubunum's notes/Link-libraries.md.
+
+FLASH, from the end: the last sector untouched (E10), store.c's two, ident.c's two.
+The two firmware copies end at 10 MB. An image of ident.c's is about 2 KB, eight
+pairings of the longest kind.

@@ -1234,42 +1234,49 @@ int card_date_files(void) {
     return dated;
 }
 
-/* Reads a text file (card.h). */
-bool card_read_text(const char *path, char *buf, size_t cap) {
+/* Reads one, "not there" told apart (card.h). */
+int card_text_get(const char *path, char *buf, size_t cap) {
     FIL f;
     UINT got = 0;
-    if (!mounted_ok || streaming || cap == 0)
-        return false;
+    if (!mounted_ok || streaming || cap < 2)
+        return -1;
     FRESULT o = f_open(&f, path, FA_READ);
-    if (o == FR_NO_FILE) {               /* a write cut between its last two steps (above) */
-        char fresh[TEXT_PATH];
-        if (new_name(path, fresh) && f_rename(fresh, path) == FR_OK) {
-            printf("card: %s taken from its .new - a write had been cut short\n", path);
-            o = f_open(&f, path, FA_READ);
-        }
-    }
     if (o != FR_OK)
-        return false;
+        return o == FR_NO_FILE ? 0 : -1;
     FRESULT r = f_read(&f, buf, (UINT)(cap - 1), &got);
+    bool whole = f_size(&f) == got;
     f_close(&f);
     buf[got] = '\0';
-    return r == FR_OK;
+    return r == FR_OK && whole ? 1 : -1;
 }
 
-/* Writes a text file (card.h; above). */
-bool card_write_text(const char *path, const char *text) {
+/* The card answers (card.h): its boot sector read from it, not from memory. */
+bool card_answers(void) {
+    return mounted_ok && !streaming && disk_read(0, sector, fs.volbase, 1) == RES_OK &&
+           le32(sector + (fs.fs_type == FS_FAT32 ? 0x43 : 0x27)) == volume_serial;
+}
+
+/* Renames one (card.h). */
+bool card_text_rename(const char *from, const char *to) {
+    return mounted_ok && !streaming && f_rename(from, to) == FR_OK;
+}
+
+/* Writes one beside itself, then in its place (card.h). */
+bool card_write_new(const char *path, const char *text) {
     char fresh[TEXT_PATH];
-    if (!mounted_ok || streaming)
+    if (!mounted_ok || streaming || !new_name(path, fresh))
         return false;
-    if (new_name(path, fresh)) {
-        if (write_whole(fresh, text)) {
-            FRESULT u = f_unlink(path);
-            if ((u == FR_OK || u == FR_NO_FILE) && f_rename(fresh, path) == FR_OK)
-                return true;
-        }
-        f_unlink(fresh);                 /* no room for a second copy, or it could not be renamed */
+    if (!write_whole(fresh, text)) {     /* no room for a second copy: the old one untouched */
+        f_unlink(fresh);
+        return false;
     }
-    return write_whole(path, text);      /* the old way: emptied, then written */
+    FRESULT u = f_unlink(path);
+    if (u != FR_OK && u != FR_NO_FILE) {
+        f_unlink(fresh);
+        return false;
+    }
+    /* from here on the .new is the only one: never deleted, taken by who reads next */
+    return f_rename(fresh, path) == FR_OK;
 }
 
 /* Writes over a file with blanks and deletes it; true when it is not there
@@ -1378,7 +1385,7 @@ int card_fill_start(char *msg, size_t cap) {
     fill_room = (uint64_t)(fs.n_fatent - 2u) * fs.csize * 512u;
     fill_index = 0;
     fill_pos = 0;
-    if (card_read_text("/" FILL_MANIFEST, text, sizeof text)) {   /* a fill begun before */
+    if (card_text_get("/" FILL_MANIFEST, text, sizeof text) == 1) {   /* a fill begun before */
         const char *s = strstr(text, "seed ");
         if (!s || sscanf(s + 5, "%16llx", (unsigned long long *)&fill_seed) != 1) {
             snprintf(msg, cap, FILL_MANIFEST " has no seed - delete FILL* to begin again");
@@ -1409,7 +1416,7 @@ int card_fill_start(char *msg, size_t cap) {
         snprintf(text, sizeof text, "PicoPanel card fill 1 (notes/spike.md 18)\nseed %016llx\nfile_bytes %llu\n"
                                     "block %u\n", (unsigned long long)fill_seed, (unsigned long long)FILL_FILE_BYTES,
                  FILL_BLOCK);
-        if (!card_write_text("/" FILL_MANIFEST, text)) {
+        if (!card_write_new("/" FILL_MANIFEST, text)) {
             snprintf(msg, cap, FILL_MANIFEST " could not be written");
             return -1;
         }

@@ -18,8 +18,10 @@
 #include "lwip/udp.h"
 
 #include "card.h"
+#include "cardlib.h"
 #include "catalog.h"
 #include "clock.h"
+#include "ident.h"
 #include "sha256.h"
 #include "sqlport.h"
 #include "link.h"
@@ -37,10 +39,14 @@
    makes one line of at most 80 characters of the id, app, name and
    nick - Link-protocol.md 3). */
 #define NICK_LEN 33
-/* The file on the card that keeps the Presto's id and its pairings. */
-#define SETTINGS_PATH "/picopanel-link.txt"
+/* Where the panel's id, nick and pairings were until delivery 117: on the card.
+   Erased wherever it is met - it has tokens in it as they are -, never read. */
+#define OLD_SETTINGS "/picopanel-link.txt"
+/* Flash that would not take the panel's id and pairings is tried again after
+   this long, in ms. */
+#define SAVE_AGAIN_MS 10000u
 /* The most pairings kept. */
-#define PAIRS_MAX 8
+#define PAIRS_MAX IDENT_PAIRS
 /* The most sessions kept (all callers together; the oldest goes). */
 #define SESSIONS_MAX 8
 /* The nonces a session remembers (a nonce used again is refused). */
@@ -181,7 +187,7 @@ typedef struct {
     /* The reader's name, as it was heard. */
     char name[NAME_LEN];
     /* When a call signed with it was last good, as the board counts
-       (time_us_64); 0: not since the panel started. Not kept on the card. For
+       (time_us_64); 0: not since the panel started. Not kept. For
        the panel's list of pairings (delivery 101). */
     uint64_t used_us;
 } pairing_t;
@@ -360,7 +366,7 @@ typedef struct sound {
     uint32_t by_window, by_heap, by_buffer, by_write;
 } sound_t;
 
-/* The Presto's id (a UUID, made once and kept on the card). */
+/* The panel's id (a UUID, made once and kept in its flash since delivery 117). */
 static char my_id[ID_LEN];
 /* The panel's NAME, announced and paired by: LINK_NAME_STEM, "-" and the
    last four digits of my_id (name_from_id). ITS OWN FOR EACH PANEL since
@@ -368,13 +374,13 @@ static char my_id[ID_LEN];
    PicoPanels they are all listed as PicoPanel"): a reader finds its
    token for a BookManager BY THE NAME (Link-protocol.md 6) - two panels
    of one name were one to it. Made from the id, so it goes with the id
-   and the pairings on the card. */
+   and the pairings, in the panel's flash. */
 static char my_name[MY_NAME_LEN];
 /* The panel's NICK, "" when none: the name its owner gives it ("Kitchen"),
    which a reader shows in place of the name and nothing is found by
    (Link-protocol.md 2). In announcements and /info only when given; kept
-   on the card ("nick ..." in the settings file); set by port 8000's
-   /nick/TEXT or in the file (delivery 56). Never a control character, a
+   in the panel's flash with the id; set by port 8000's /nick/TEXT (delivery
+   56) or on the setup's page. Never a control character, a
    quote or a backslash in it (nick_clean): it goes into JSON as it is. */
 static char my_nick[NICK_LEN];
 /* The version, for /info. */
@@ -431,9 +437,33 @@ static struct udp_pcb *udp;
 static uint32_t announced_ms;
 /* The link is running. */
 static bool running;
-/* The pairings changed and are not on the card yet (written once no
-   stream is going). */
+/* The id, the nick or the pairings changed and are not in flash yet: written
+   from the main loop, the screen dark (link_save). */
 static bool save_due;
+/* A write that failed was tried at this ms; 0: none failed. */
+static uint32_t save_failed_ms;
+
+/* WHAT /libraries SAYS (delivery 117; epubunum's notes/Link-libraries.md 6, 7),
+   as lib_watch last found it. */
+static struct {
+    /* The library's id ("" : none here). */
+    char id[CARDLIB_ID_LEN];
+    /* Its name. */
+    char name[CARDLIB_NAME_LEN];
+    /* Why there is none, for a person. */
+    char note[32];
+    /* The books are listed whole: no scan is going. */
+    bool ready;
+    /* A hash of the list; "0" while not ready. */
+    char revision[17];
+    /* Books in it. */
+    int books;
+} lib;
+/* "changes" of the announcements and /info: this start's own first half, then
+   how many times lib has changed since. */
+static uint32_t changes_start;
+/* The count. */
+static uint32_t changes_count;
 /* Told of a book's progress each second, and at its end. */
 static link_book_fn book_done;
 
@@ -773,7 +803,7 @@ static void text_json(text_t *x, const char *s) {
     text_add(x, "\"", 1);
 }
 
-/* ---- the pairings, on the card ------------------------------------------- */
+/* ---- the pairings, in the panel's flash ------------------------------------ */
 
 /* The token kept for the caller id, or NULL. */
 static const char *token_of(const char *id) {
@@ -800,33 +830,47 @@ static bool token_known(const char *token) {
     return hit && token[0];
 }
 
-/* Writes the id and the pairings to the card ("id <uuid>", then
-   "pair <id> <token> <name>" a line). Leaves save_due set when a stream
-   is going (written later, link_poll). False when they could not be
-   written. */
-static bool save_settings(void) {
-    if (card_stream_busy()) {
-        save_due = true;
-        return true;
+/* The id, the nick or a pairing changed: written by the main loop in a moment. */
+static void save_settings(void) {
+    save_due = true;
+    save_failed_ms = 0;
+}
+
+/* They are to be written now (link.h). */
+bool link_save_due(void) {
+    return save_due && (save_failed_ms == 0 || now_ms() - save_failed_ms >= SAVE_AGAIN_MS);
+}
+
+/* Writes them to flash (link.h). */
+bool link_save(void) {
+    ident_t *who = calloc(1, sizeof *who);   /* not core 0's 4 KB stack */
+    bool kept = false;
+    if (who) {
+        memcpy(who->id, my_id, sizeof my_id);
+        memcpy(who->nick, my_nick, sizeof my_nick);
+        who->count = (uint32_t)pair_count;
+        for (int i = 0; i < pair_count; i++) {
+            memcpy(who->pairs[i].id, pairs[i].id, sizeof pairs[i].id);
+            memcpy(who->pairs[i].token, pairs[i].token, sizeof pairs[i].token);
+            memcpy(who->pairs[i].name, pairs[i].name, sizeof pairs[i].name);
+        }
+        kept = ident_save(who);
+        memset(who, 0, sizeof *who);     /* the tokens: not left in the heap */
+        free(who);
     }
-    text_t x = {0};
-    text_printf(&x, "id %s\n", my_id);
-    if (my_nick[0])
-        text_printf(&x, "nick %s\n", my_nick);
-    for (int i = 0; i < pair_count; i++)
-        text_printf(&x, "pair %s %s %s\n", pairs[i].id, pairs[i].token, pairs[i].name);
-    save_due = false;
-    bool kept = !x.failed && card_write_text(SETTINGS_PATH, x.t);
-    if (!kept)
-        printf("link: the id, nick and pairings could not be written to the card\n");
-    free(x.t);
+    save_due = !kept;
+    save_failed_ms = kept ? 0 : (now_ms() | 1u);
+    if (kept)
+        printf("link: the id, nick and %d pairing%s kept in the panel's flash\n", pair_count, pair_count == 1 ? "" : "s");
+    else
+        printf("link: the id, nick and pairings could NOT be written to flash - good until a restart, tried again\n");
     return kept;
 }
 
 /* Erases them (link.h). */
 bool link_erase_settings(void) {
     save_due = false;                    /* nothing writes them back behind it */
-    return card_erase_text(SETTINGS_PATH);
+    return ident_erase();
 }
 
 /* Makes my_name from my_id (above). */
@@ -877,94 +921,46 @@ static void nick_clean(char *t) {
     t[n] = '\0';
 }
 
-/* The settings file as it was read (load_settings, link_card_changed).
-   Static: 4 KB is not for core 0's stack. */
-static char settings_text[4096];
+_Static_assert(ID_LEN == IDENT_ID_LEN && NICK_LEN == IDENT_NICK_LEN && TOKEN_LEN == IDENT_TOKEN_LEN &&
+               NAME_LEN == IDENT_NAME_LEN, "ident.h keeps what is here");
 
-/* True when text has a line "id <an id>" - a settings file that can be
-   taken (delivery 51, the code review: link_card_changed took any file
-   that was there - an empty or damaged one put a new id and no pairings
-   over the good ones in memory, and wrote that back). text is not
-   changed. */
-static bool settings_has_id(const char *text) {
-    for (const char *line = text; line && *line;) {
-        const char *end = strchr(line, '\n');
-        size_t len = end ? (size_t)(end - line) : strlen(line);
-        if (len > 0 && line[len - 1] == '\r')
-            len--;
-        if (len > 3 && len - 3 < ID_LEN && strncmp(line, "id ", 3) == 0) {
-            char id[ID_LEN];
-            memcpy(id, line + 3, len - 3);
-            id[len - 3] = '\0';
-            if (is_id(id))
-                return true;
-        }
-        line = end ? end + 1 : NULL;
-    }
-    return false;
-}
-
-/* Takes the id, nick and pairings written in text (a settings file's,
-   cut into its lines here) in place of those in memory; my_id is ""
-   after when text had none. */
-static void take_settings(char *text) {
-    my_id[0] = '\0';
-    my_nick[0] = '\0';
-    pair_count = 0;
-    for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
-        char *r = strchr(line, '\r');
-        if (r)
-            *r = '\0';
-        if (strncmp(line, "id ", 3) == 0 && is_id(line + 3)) {
-            snprintf(my_id, sizeof my_id, "%s", line + 3);
-            lower(my_id);
-        } else if (strncmp(line, "nick ", 5) == 0) {
-            nick_clean(line + 5);
-            snprintf(my_nick, sizeof my_nick, "%.*s", NICK_LEN - 1, line + 5);
-        } else if (strncmp(line, "pair ", 5) == 0 && pair_count < PAIRS_MAX) {
-            pairing_t *p = &pairs[pair_count];
-            char *id = line + 5, *token = strchr(id, ' ');
-            if (!token)
-                continue;
-            *token++ = '\0';
-            char *name = strchr(token, ' ');
-            if (name)
-                *name++ = '\0';
-            if (!is_id(id) || strlen(token) < 16 || strlen(token) >= TOKEN_LEN || !is_token(token))
-                continue;
-            snprintf(p->id, sizeof p->id, "%s", id);
-            lower(p->id);
-            snprintf(p->token, sizeof p->token, "%s", token);
-            snprintf(p->name, sizeof p->name, "%s", name ? name : "");
-            p->used_us = 0;
-            pair_count++;
-        }
-    }
-}
-
-/* Reads the id and pairings from the card (the link's start); a new id
-   is made (and kept) when there is none. */
+/* Reads the id, nick and pairings from flash (the link's start); a new id is
+   made when none is kept. */
 static void load_settings(void) {
+    const ident_t *who = ident_kept();
     my_id[0] = '\0';
     my_nick[0] = '\0';
     pair_count = 0;
-    if (card_read_text(SETTINGS_PATH, settings_text, sizeof settings_text))
-        take_settings(settings_text);
-    if (!my_id[0]) {                     /* the first start: an id of its own */
+    if (who && is_id(who->id)) {
+        memcpy(my_id, who->id, sizeof my_id);
+        memcpy(my_nick, who->nick, sizeof my_nick);
+        nick_clean(my_nick);
+        for (uint32_t i = 0; i < who->count; i++) {
+            const ident_pair_t *k = &who->pairs[i];
+            if (!is_id(k->id) || strlen(k->token) < 16 || !is_token(k->token))
+                continue;
+            pairing_t *p = &pairs[pair_count++];
+            memcpy(p->id, k->id, sizeof p->id);
+            memcpy(p->token, k->token, sizeof p->token);
+            memcpy(p->name, k->name, sizeof p->name);
+            p->used_us = 0;
+        }
+    }
+    if (!my_id[0]) {                     /* the first start, or the one after a factory reset */
         char h[33];
         random_hex(h, 16);
         h[12] = '4';                     /* a version 4 UUID */
-        h[16] = "89ab"[h[16] % 4];
+        h[16] = "89ab"[(h[16] <= '9' ? h[16] - '0' : h[16] - 'a' + 10) % 4];
         snprintf(my_id, sizeof my_id, "%.8s-%.4s-%.4s-%.4s-%.12s", h, h + 8, h + 12, h + 16, h + 20);
         save_settings();
-        printf("link: a new id made and kept on the card\n");
+        printf("link: a new panel id made\n");
     }
     name_from_id();
 }
 
-/* Keeps a pairing (the newest for that id replaces an older one). False
-   when the card could not be written: it lasts until the card changes. */
-static bool keep_pairing(const char *id, const char *token, const char *name) {
+/* Keeps a pairing (the newest for that id replaces an older one): good at once,
+   in flash a moment later. */
+static void keep_pairing(const char *id, const char *token, const char *name) {
     int at = -1;
     for (int i = 0; i < pair_count; i++)
         if (strcmp(pairs[i].id, id) == 0)
@@ -983,7 +979,87 @@ static bool keep_pairing(const char *id, const char *token, const char *name) {
     for (char *c = pairs[at].name; *c; c++)   /* the file's line stays one line */
         if (*c == '\n' || *c == '\r')
             *c = ' ';
-    return save_settings();
+    save_settings();
+}
+
+/* ---- the card's library (delivery 117) -------------------------------------- */
+
+/* The catalogue's list as a hash: every book's path, size and date, in the order
+   they are sent. Every list that differs has another. False when it could not
+   be read. */
+static __attribute__((noinline)) bool list_hash(char out[17], int *books) {
+    static card_book_t k;                /* static: core 0's stack is 4 KB */
+    char hex[SHA256_HEX_LEN];
+    uint8_t sum[SHA256_BYTES];
+    sha256_t *h = malloc(sizeof *h);
+    void *it = catalog_list_open();
+    int got = -1, n = 0;
+    if (h)
+        sha256_init(h);
+    while (h && it && (got = catalog_list_next(it, &k)) == 1) {
+        sha256_add(h, k.path, strlen(k.path) + 1);
+        sha256_add(h, &k.size, sizeof k.size);
+        sha256_add(h, k.modified, strlen(k.modified) + 1);
+        n++;
+    }
+    catalog_list_close(it);
+    if (h && got == 0) {
+        sha256_end(h, sum);
+        for (int i = 0; i < 8; i++)
+            snprintf(hex + 2 * i, 3, "%02x", sum[i]);
+        memcpy(out, hex, 16);
+        out[16] = '\0';
+        *books = n;
+    }
+    free(h);
+    return h && got == 0;
+}
+
+/* Looks whether what /libraries says has changed, and counts it if so: the
+   readers hear another "changes" and ask. */
+static __attribute__((noinline)) void lib_watch(void) {
+    const char *id = cardlib_id(), *name = cardlib_name(), *note = "";
+    bool ready = id[0] && catalog_ready() && !catalog_scanning();
+    if (!id[0])
+        note = cardlib_why() ? cardlib_why() : card_mounted() ? "" : card_state();
+    if (strcmp(id, lib.id) == 0 && strcmp(name, lib.name) == 0 && strncmp(note, lib.note, sizeof lib.note - 1) == 0 &&
+        ready == lib.ready)
+        return;
+    bool read = ready && !lib.ready;
+    if (strcmp(id, lib.id) != 0)
+        read = ready;
+    char hash[17];
+    int books = 0;
+    if (read && !list_hash(hash, &books)) {   /* catalog.c says why, and opens it again */
+        read = ready = false;
+        if (!lib.ready && strcmp(id, lib.id) == 0 && strcmp(name, lib.name) == 0)
+            return;
+    }
+    if (read) {
+        memcpy(lib.revision, hash, sizeof lib.revision);
+        lib.books = books;
+    } else if (!ready) {
+        snprintf(lib.revision, sizeof lib.revision, "0");
+        lib.books = 0;
+    }
+    snprintf(lib.id, sizeof lib.id, "%s", id);
+    snprintf(lib.name, sizeof lib.name, "%s", name);
+    snprintf(lib.note, sizeof lib.note, "%s", note);
+    lib.ready = ready;
+    changes_count++;
+    announced_ms = now_ms() - ANNOUNCE_MS;   /* told at the next turn of link_poll */
+    if (!id[0])
+        printf("link: no library here%s%s\n", note[0] ? " - " : "", note);
+    else if (ready)
+        printf("link: library %.8s... \"%s\", %d book%s, revision %s\n", lib.id, lib.name, lib.books,
+               lib.books == 1 ? "" : "s", lib.revision);
+    else
+        printf("link: library %.8s... \"%s\" - its list is being read\n", lib.id, lib.name);
+}
+
+/* "changes" into out (at least 17 bytes). */
+static void changes_text(char *out, size_t cap) {
+    snprintf(out, cap, "%06lx%lx", (unsigned long)(changes_start & 0xFFFFFFu), (unsigned long)changes_count);
 }
 
 /* ---- sessions (12b) ------------------------------------------------------ */
@@ -1042,18 +1118,19 @@ static char signed_text[REQ_MAX + 128];
 /* As check_call, for a /slice SIGNED IN ITS ADDRESS (12b, delivery 62): a
    player sets no headers and asks the one address again for every range,
    so id, session and proof are in the query and there is no nonce - the
-   proof is of "link2 slice <session> <path> <offset> <length>", good for
+   proof is of "link3 slice <session> <library> <path> <offset> <length>", good for
    that part while the session lasts, which each asking makes longer.
    Until 62 such a call was "not signed at all" (the SHIELD's three 401s
    of 2026-12-17 18:39). */
 static __attribute__((noinline)) const char *check_slice(const char *query) {
-    char id[ID_LEN], s[NONCE_LEN + 1], proof[SHA256_HEX_LEN + 1], from[24], length[24];
+    char id[ID_LEN], s[NONCE_LEN + 1], proof[SHA256_HEX_LEN + 1], from[24], length[24], library[ID_LEN + 1];
     query_value(query, "id", id, sizeof id);
     query_value(query, "session", s, sizeof s);
     query_value(query, "proof", proof, sizeof proof);
     query_value(query, "path", asked_path, sizeof asked_path);
     query_value(query, "offset", from, sizeof from);
     query_value(query, "length", length, sizeof length);
+    query_value(query, "library", library, sizeof library);
     lower(id);
     lower(s);
     lower(proof);
@@ -1071,7 +1148,8 @@ static __attribute__((noinline)) const char *check_slice(const char *query) {
     char want[SHA256_HEX_LEN], key[TOKEN_LEN];
     snprintf(key, sizeof key, "%s", token);
     lower(key);
-    snprintf(signed_text, sizeof signed_text, "link2 slice %s %s %s %s", s, asked_path, from, length);
+    snprintf(signed_text, sizeof signed_text, "link3 slice %s %s %s %s %s", s, library, asked_path, from,
+             length);
     hmac(key, signed_text, want);
     if (!same_secret(want, proof)) {
         snprintf(refused_detail, sizeof refused_detail, "a sound's address: id %.8s...: its proof does not match",
@@ -1450,8 +1528,8 @@ static err_t answer_error(lconn_t *c, int status, const char *reason, const char
     return r;
 }
 
-/* /books and /book with no catalogue to read - the card out, not
-   readable, or (delivery 59) a read of the catalogue failed: 503, NOT an
+/* /books and /book with the library here and no list to read - it is being made,
+   or (delivery 59) a read of the catalogue failed: 503, NOT an
    empty list and not "no such book" (delivery 56,
    the owner 2026-12-18 08:57: "every ejection/insertion cycle causes
    the reader to re-fetch the books"). Until 56 /books answered 200 with
@@ -1461,9 +1539,7 @@ static err_t answer_error(lconn_t *c, int status, const char *reason, const char
    the log once for each time the card is away - a reader asks again
    every 20 s (a failed read has catalog.c's own line each time). */
 static err_t answer_not_now(lconn_t *c) {
-    static const char no_card[] = "no card in the panel now - its books are not gone";
-    static const char not_read[] = "the card's books cannot be read just now - they are not gone";
-    const char *why = card_mounted() ? not_read : no_card;
+    static const char why[] = "not ready - the card's list of books is being read";
     if (not_now_said != why) {
         not_now_said = why;
         return answer_error(c, 503, "Service Unavailable", why);
@@ -1485,10 +1561,12 @@ static __attribute__((noinline)) err_t do_info(lconn_t *c, const char *query) {
     lower(client);
     lower(nonce);
     text_t b = {0};
-    text_printf(&b, "{\"link\":2,\"app\":\"BookManager\",\"name\":\"%s\"", my_name);
+    text_printf(&b, "{\"link\":3,\"app\":\"BookManager\",\"name\":\"%s\"", my_name);
     if (my_nick[0])                      /* only when given (Link-protocol.md 2) */
         text_printf(&b, ",\"nick\":\"%s\"", my_nick);
-    text_printf(&b, ",\"id\":\"%s\"", my_id);
+    char changes[24];
+    changes_text(changes, sizeof changes);
+    text_printf(&b, ",\"id\":\"%s\",\"changes\":\"%s\"", my_id, changes);
     if (client[0]) {
         const char *token = is_nonce(nonce) ? token_of(client) : NULL;
         text_printf(&b, ",\"paired\":%s", token ? "true" : "false");
@@ -1517,17 +1595,17 @@ static __attribute__((noinline)) err_t do_info(lconn_t *c, const char *query) {
 
 /* GET /books (5): the card's books, as bookmanagerd lists them. */
 /* The /books list's end, after the last book. */
-#define LIST_END "],\"offers\":[]}"
+#define LIST_END "]}"
 
 /* Book k's entry of the /books list into x (with the comma before it
    when it is not the first). */
 static void book_entry(text_t *x, const card_book_t *k, bool first) {
     const char *name = strrchr(k->path, '/');
     text_add(x, first ? "{\"path\":" : ",{\"path\":", first ? 8 : 9);
-    text_json(x, k->path);
+    text_json(x, k->path + (k->path[0] == '/'));   /* from the library's root (Link-libraries.md 5) */
     text_add(x, ",\"name\":", 8);
     text_json(x, name ? name + 1 : k->path);
-    text_printf(x, ",\"folder\":\"Books\",\"size\":%llu,\"modified\":\"%s\","
+    text_printf(x, ",\"size\":%llu,\"modified\":\"%s\","
                    "\"downloadable\":\"always\",\"streamable\":true}",
                 (unsigned long long)k->size, k->modified);
 }
@@ -1536,17 +1614,78 @@ static void book_entry(text_t *x, const card_book_t *k, bool first) {
    4 KB; core 0 only, one at a time). */
 static card_book_t list_book;
 
+/* Whether the library a call names is the one in the slot (Link-libraries.md 7):
+   ASKED ON EVERY CALL - another card's book may lie at the same path. When not,
+   the call is answered and what came of it is in out. */
+static bool library_here(lconn_t *c, const char *query, err_t *out) {
+    char asked[ID_LEN + 8];
+    query_value(query, "library", asked, sizeof asked);
+    lower(asked);
+    if (!asked[0]) {
+        *out = answer_error(c, 400, "Bad Request", "no library given");
+        return false;
+    }
+    if (!cardlib_id()[0] || strcmp(asked, cardlib_id()) != 0) {
+        *out = answer_error(c, 409, "Conflict", "library not here");
+        return false;
+    }
+    return true;
+}
+
+/* A path a caller gives, from the library's root ("Harry Potter/Book 1.epub"),
+   made the catalogue's ("/Harry Potter/Book 1.epub"), in place; false when it is
+   none that is served (Link-libraries.md 5). t has cap bytes. */
+static bool path_from_root(char *t, size_t cap) {
+    size_t n = strlen(t);
+    if (n == 0 || n + 2 > cap || strchr(t, '\\'))
+        return false;
+    for (const char *p = t; p; p = strchr(p, '/') ? strchr(p, '/') + 1 : NULL)
+        if (*p == '/' || *p == '.' || *p == '\0')   /* an empty part, or one that begins with a dot */
+            return false;
+    memmove(t + 1, t, n + 1);
+    t[0] = '/';
+    return true;
+}
+
+/* GET /libraries (Link-libraries.md 7): the one library here, or none - and then
+   why, for a person. */
+static __attribute__((noinline)) err_t do_libraries(lconn_t *c) {
+    lib_watch();
+    text_t b = {0};
+    text_printf(&b, "{\"libraries\":[");
+    if (lib.id[0]) {
+        text_printf(&b, "{\"id\":\"%s\",\"name\":", lib.id);
+        text_json(&b, lib.name);
+        text_printf(&b, ",\"revision\":\"%s\",\"books\":%d,\"ready\":%s}]}", lib.revision, lib.books,
+                    lib.ready ? "true" : "false");
+    } else {
+        text_add(&b, "],\"note\":", 9);
+        text_json(&b, lib.note);
+        text_add(&b, "}", 1);
+    }
+    err_t r = answer(c, 200, "OK", "application/json; charset=utf-8", &b);
+    free(b.t);
+    return r;
+}
+
 /* GET /books (5): the card's books, from its catalogue (catalog.h,
    delivery 46) - SENT A BOOK AT A TIME (delivery 45): one walk through
    the catalogue counts the length, then the header and "{"books":[" go
    out and pump gives lwIP the entries of a second walk as there is
    room, then the end. The catalogue's scan waits while a list is going
    (link_listing), so both walks agree. */
-static __attribute__((noinline)) err_t do_books(lconn_t *c) {
-    if (!catalog_ready())                /* no card: not "no books" (delivery 56) */
+static __attribute__((noinline)) err_t do_books(lconn_t *c, const char *query) {
+    err_t e;
+    if (!library_here(c, query, &e))
+        return e;
+    lib_watch();                         /* the revision is of THIS list */
+    if (!lib.ready || !catalog_ready())  /* being read: not "no books" (delivery 56) */
         return answer_not_now(c);
+    char head[120];
+    int head_len = snprintf(head, sizeof head, "{\"library\":\"%s\",\"revision\":\"%s\",\"books\":[", lib.id,
+                            lib.revision);
     void *it = catalog_list_open();
-    size_t body = 10 + strlen(LIST_END);   /* {"books":[ and the end */
+    size_t body = (size_t)head_len + strlen(LIST_END);
     int count = 0, got = -1;             /* -1: not read - also when the walk did not begin */
     while (it && (got = catalog_list_next(it, &list_book)) == 1) {
         text_t e = {0};
@@ -1565,7 +1704,7 @@ static __attribute__((noinline)) err_t do_books(lconn_t *c) {
         return answer_not_now(c);
     text_t x = {0};
     text_printf(&x, "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: %u\r\n"
-                    "Connection: close\r\n\r\n{\"books\":[", (unsigned)body);
+                    "Connection: close\r\n\r\n%s", (unsigned)body, head);
     if (x.failed) {
         free(x.t);
         return close_conn(c);
@@ -1661,8 +1800,13 @@ static __attribute__((noinline)) err_t send_aside(lconn_t *c, uint64_t offset, u
    by core 1. */
 static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
     char num[24];
+    err_t e;
+    if (!library_here(c, query, &e))
+        return e;
     query_value(query, "path", asked_path, sizeof asked_path);
-    if (!catalog_ready())                /* no card: not "no such book" (delivery 56) */
+    if (!path_from_root(asked_path, sizeof asked_path))
+        return answer_error(c, 404, "Not Found", "no such book");
+    if (!catalog_ready())                /* not "no such book" (delivery 56) */
         return answer_not_now(c);
     int there = catalog_find(asked_path, &asked_book);
     if (there < 0)                       /* a failed read is not "no such book" (delivery 59) */
@@ -2069,7 +2213,12 @@ static __attribute__((noinline)) void sounds_look(void) {
    sent, and the reader's blocks, while it plays. */
 static __attribute__((noinline)) err_t do_slice(lconn_t *c, const char *query, bool head) {
     char num[24], type[64];
+    err_t e;
+    if (!library_here(c, query, &e))
+        return e;
     query_value(query, "path", asked_path, sizeof asked_path);
+    if (!path_from_root(asked_path, sizeof asked_path))
+        return answer_error(c, 404, "Not Found", "no such book");
     if (!catalog_ready())
         return answer_not_now(c);
     int there = catalog_find(asked_path, &asked_book);
@@ -2209,15 +2358,13 @@ static void pair_name(const lconn_t *c, const char *query, char name[NAME_LEN]) 
 
 /* POST /pair: a code is shown on the panel's screen - the one shown
    already while it is good (never a fresh one for the asking: five more
-   guesses), none for a while after wrong ones. Needs the card: the
-   pairing is kept on it. */
+   guesses), none for a while after wrong ones. No card is needed since
+   delivery 117: the pairing is the panel's. */
 static __attribute__((noinline)) err_t do_pair(lconn_t *c, const char *query) {
     char id[ID_LEN + 8];
     pair_caller(query, id);
     if (!id[0])
         return answer_error(c, 403, "Forbidden", "the reader gave no id - it cannot be paired");
-    if (!card_mounted())
-        return answer_error(c, 403, "Forbidden", "no card in the panel - put it in, then ask again");
     unsigned wait = offer_wait();
     if (wait) {
         char why[64];
@@ -2278,15 +2425,11 @@ static __attribute__((noinline)) err_t do_pair_confirm(lconn_t *c, const char *q
     pair_name(c, query, name);
     if (strcmp(name, "a reader") == 0)
         snprintf(name, sizeof name, "%s", offer.name);
-    if (!card_mounted())                 /* the code stays good */
-        return answer_error(c, 403, "Forbidden", "no card in the panel - put it in, then type the code again");
     random_hex(token, 16);
-    if (!keep_pairing(id, token, name))
-        return answer_error(c, 500, "Internal Server Error",
-                            "the card could not be written - the pairing is not kept: ask again");
+    keep_pairing(id, token, name);
     offer.code[0] = '\0';
     offer.burnt = 0;
-    printf("link: paired with %s by the code on the screen - kept on the card\n", name);
+    printf("link: paired with %s by the code on the screen\n", name);
     text_t b = {0};
     text_printf(&b, "{\"ok\":true,\"token\":\"%s\"}", token);
     err_t e = answer(c, 200, "OK", "application/json; charset=utf-8", &b);
@@ -2336,8 +2479,10 @@ static err_t handle(lconn_t *c) {
     const char *why = in_address[0] ? check_slice(q) : check_call(c->req, method, tgt);
     if (why)
         return answer_error(c, 401, "Unauthorized", why);
+    if (strcmp(doc, "/libraries") == 0)
+        return do_libraries(c);
     if (strcmp(doc, "/books") == 0)
-        return do_books(c);
+        return do_books(c, q);
     if (strcmp(doc, "/book") == 0)
         return do_book(c, q);
     if (strcmp(doc, "/slice") == 0)
@@ -2509,13 +2654,14 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
    makes a listener drop this panel at once. Nothing while down, but the
    goodbye. */
 static void announce(bool bye) {
-    char msg[240];
+    char msg[288], changes[24];
     if (down && !bye)
         return;
+    changes_text(changes, sizeof changes);
     int n = snprintf(msg, sizeof msg,
-                     "{\"link\":2,\"app\":\"BookManager\",\"name\":\"%s\"%s%s%s,\"id\":\"%s\",\"port\":%d%s}",
+                     "{\"link\":3,\"app\":\"BookManager\",\"name\":\"%s\"%s%s%s,\"id\":\"%s\",\"port\":%d,\"changes\":\"%s\"%s}",
                      my_name, my_nick[0] ? ",\"nick\":\"" : "", my_nick, my_nick[0] ? "\"" : "", my_id,
-                     bye ? 0 : LINK_HTTP_PORT, bye ? ",\"bye\":true" : "");
+                     bye ? 0 : LINK_HTTP_PORT, changes, bye ? ",\"bye\":true" : "");
     ip_addr_t to[2];
     ip_addr_set_ip4_u32(&to[0], 0xFFFFFFFFu);
     struct netif *nif = &cyw43_state.netif[CYW43_ITF_STA];
@@ -2634,15 +2780,9 @@ static void step_answered(void) {
         step_end(false, text);
         return;
     }
-    bool kept = keep_pairing(step.asked.id, token, step.asked.name);
+    keep_pairing(step.asked.id, token, step.asked.name);
     step.asked_ms = 0;
-    if (!kept) {                         /* the card pulled since the code was asked (delivery 59) */
-        snprintf(text, sizeof text, "paired with %s but NOT KEPT - the card could not be written: "
-                 "pair again with the card in", step.asked.name);
-        step_end(false, text);
-        return;
-    }
-    snprintf(text, sizeof text, "paired with %s - kept on the card", step.asked.name);
+    snprintf(text, sizeof text, "paired with %s", step.asked.name);
     step_end(true, text);
 }
 
@@ -2804,23 +2944,16 @@ bool link_pair_end(int slot, const char *name) {
     name_words(pairs[slot].name[0] ? pairs[slot].name : "a reader", is, sizeof is);
     if (strcmp(is, name) != 0)           /* the list has changed since the row was drawn */
         return false;
-    pairing_t was = pairs[slot];
+    char gone[ID_LEN];
+    memcpy(gone, pairs[slot].id, sizeof gone);
     memmove(&pairs[slot], &pairs[slot + 1], sizeof pairs[0] * (size_t)(pair_count - 1 - slot));
     pair_count--;
     memset(&pairs[pair_count], 0, sizeof pairs[0]);
-    if (!save_settings()) {              /* not written: as it was, the token good still */
-        memmove(&pairs[slot + 1], &pairs[slot], sizeof pairs[0] * (size_t)(pair_count - slot));
-        pairs[slot] = was;
-        pair_count++;
-        memset(&was, 0, sizeof was);
-        printf("link: the pairing with %s NOT ended - the card could not be written\n", is);
-        return false;
-    }
+    save_settings();
     for (int i = 0; i < SESSIONS_MAX; i++)   /* what it has open is over at its next call */
-        if (sessions[i].used && strcmp(sessions[i].id, was.id) == 0)
+        if (sessions[i].used && strcmp(sessions[i].id, gone) == 0)
             memset(&sessions[i], 0, sizeof sessions[i]);
-    memset(&was, 0, sizeof was);         /* its token: not left on the stack */
-    printf("link: the pairing with %s ended at the panel - %d left, kept on the card\n", is, pair_count);
+    printf("link: the pairing with %s ended at the panel - %d left\n", is, pair_count);
     return true;
 }
 
@@ -2851,7 +2984,7 @@ bool link_pair_confirm(const char *code, link_done_fn done) {
 /* The panel's names (link.h). */
 void link_names(char *out, size_t cap) {
     if (!running)
-        snprintf(out, cap, "the link is not started (no card yet): no name to show\n");
+        snprintf(out, cap, "the link is not started: no name to show\n");
     else
         snprintf(out, cap, "name %s (readers pair by it)\nnick %s\nid   %s\n", my_name,
                  my_nick[0] ? my_nick : "(none: readers show the name) - /nick/TEXT gives one", my_id);
@@ -2862,20 +2995,34 @@ bool link_nick_set(const char *escaped) {
     char t[NICK_LEN * 4];                /* as it came: %XX for a byte */
     if (!running)
         return false;
-    char was[NICK_LEN];
-    snprintf(was, sizeof was, "%s", my_nick);
     snprintf(t, sizeof t, "%s", escaped);
     unescape(t, false);
     nick_clean(t);
     snprintf(my_nick, sizeof my_nick, "%.*s", NICK_LEN - 1, t);
-    if (!save_settings()) {              /* now, or once no book is being sent (save_due) */
-        snprintf(my_nick, sizeof my_nick, "%s", was);   /* not kept: not shown either (delivery 59) */
-        return false;
-    }
+    save_settings();
     announce(false);                     /* the readers hear it at once */
     announced_ms = now_ms();
     printf("link: nick \"%s\" (the name stays %s)\n", my_nick, my_name);
     return true;
+}
+
+/* The library's id and name (link.h). */
+void link_library_text(char *out, size_t cap) {
+    if (cardlib_id()[0])
+        snprintf(out, cap, "library %s\nname    %s\n%d book%s%s\n", cardlib_id(),
+                 cardlib_name()[0] ? cardlib_name() : "(none) - /library/TEXT gives one", catalog_count(),
+                 catalog_count() == 1 ? "" : "s", lib.ready ? "" : " - the list is being read");
+    else
+        snprintf(out, cap, "no library here - %s\n", cardlib_why() ? cardlib_why() : card_state());
+}
+
+/* Names it (link.h). */
+bool link_library_name(const char *escaped) {
+    char t[NICK_LEN * 4];
+    snprintf(t, sizeof t, "%s", escaped);
+    unescape(t, false);
+    nick_clean(t);
+    return cardlib_set_name(t);
 }
 
 /* The readers heard (link.h). */
@@ -2896,20 +3043,32 @@ void link_readers_text(char *out, size_t cap) {
 
 /* ---- start, poll ---------------------------------------------------------- */
 
+/* The card is another, or gone: its library file read or made; the file from
+   before delivery 117 erased. */
+static void library_changed(void) {
+    char first[8];
+    /* 0: certainly not there - else there, or not known */
+    if (card_mounted() && (card_text_get(OLD_SETTINGS, first, sizeof first) != 0 ||
+                           card_text_get(OLD_SETTINGS ".new", first, sizeof first) != 0))
+        printf(card_erase_text(OLD_SETTINGS)
+                   ? "link: the card had a panel's id and pairings from before 117 - erased, not taken\n"
+                   : "link: the card has a panel's id and pairings from before 117 - they could NOT be erased\n");
+    cardlib_look();
+    lib_watch();
+}
+
 /* Starts the link (link.h). */
 bool link_start(const char *version, link_book_fn on_book) {
     if (!sha256_self_test()) {
         printf("link: SHA-256 failed its self-test - LINK 2 IS OFF, the link not started\n");
         return false;
     }
-    if (!card_mounted()) {
-        printf("link: no card - its id and pairings are kept there: the link not started\n");
-        return false;
-    }
 
     snprintf(my_version, sizeof my_version, "%s", version);
     book_done = on_book;
+    changes_start = get_rand_32();
     load_settings();
+    library_changed();
 
     struct tcp_pcb *listener = tcp_new_ip_type(IPADDR_TYPE_ANY);
     if (!listener || tcp_bind(listener, IP_ANY_TYPE, LINK_HTTP_PORT) != ERR_OK) {
@@ -2928,7 +3087,7 @@ bool link_start(const char *version, link_book_fn on_book) {
     running = true;
     announce(false);
     announced_ms = now_ms();
-    printf("link: BookManager \"%s\" (link 2), nick \"%s\", id %s, %d book%s, %d pairing%s; HTTP %d, UDP %d\n",
+    printf("link: BookManager \"%s\" (link 3), nick \"%s\", id %s, %d book%s, %d pairing%s; HTTP %d, UDP %d\n",
            my_name, my_nick, my_id, catalog_count(), catalog_count() == 1 ? "" : "s", pair_count,
            pair_count == 1 ? "" : "s", LINK_HTTP_PORT, LINK_UDP_PORT);
     return true;
@@ -2962,32 +3121,22 @@ static void watch_book(const lconn_t *c) {
     was_shut = shut;
 }
 
-/* The card was put in, swapped or formatted (link.h). A card with its
-   own settings file brings its id and pairings - taken (delivery 42:
-   written over before, a card put back while running lost them); a card
-   with none (new, formatted), or whose file has no id in it (empty,
-   damaged - delivery 51), gets the id and pairings in memory. */
+/* The card was put in, taken out, swapped or formatted (link.h): THE PANEL STAYS
+   WHO IT IS. What is being sent of the card before ends - nothing of the new one
+   may follow on such a connection. */
 void link_card_changed(void) {
     if (!running)
         return;
-    not_now_said = NULL;                 /* the next time the card is away is said again */
-    /* only a file with an id in it is taken (delivery 51): an empty or
-       damaged one is written over with what is in memory, as a card
-       with none */
-    if (card_read_text(SETTINGS_PATH, settings_text, sizeof settings_text) && settings_has_id(settings_text)) {
-        char was[ID_LEN];
-        snprintf(was, sizeof was, "%s", my_id);
-        take_settings(settings_text);
-        name_from_id();
-        if (strcmp(was, my_id) != 0)
-            memset(sessions, 0, sizeof sessions);   /* proved to the other id */
-        printf("link: the card's own id and pairings taken - \"%s\", nick \"%s\", id %s, %d pairing%s\n",
-               my_name, my_nick, my_id, pair_count, pair_count == 1 ? "" : "s");
-    } else {
-        save_due = true;
-        printf("link: the card has no id (none, or its file empty or damaged) - id %s and %d pairing%s "
-               "written to it\n", my_id, pair_count, pair_count == 1 ? "" : "s");
+    not_now_said = NULL;                 /* the next time the books cannot be had is said again */
+    for (int i = 0; i < CONNS_MAX; i++) {
+        lconn_t *c = &conns[i];
+        if (c->pcb && (c->book || c->part || c->list_it || c->held_query)) {
+            if (c->book || c->aside)
+                book_ended_early(c, "stopped - the card was changed");
+            end_conn(c, true);
+        }
     }
+    library_changed();
 }
 
 /* Goes down (link_set_down): the readers told goodbye (twice, as the
@@ -3047,8 +3196,9 @@ void link_panel_line(char *out, size_t cap) {
         snprintf(out, cap, "DOWN - readers ignored");
         return;
     }
-    if (!running || !card_mounted()) {
-        snprintf(out, cap, "%.29s", card_mounted() ? "the link is not started" : card_state());
+    if (!running || !card_mounted() || cardlib_why()) {
+        snprintf(out, cap, "%.29s", !card_mounted() ? card_state()
+                                    : !running ? "the link is not started" : cardlib_why());
         return;
     }
     /* the nick when the screen's font has all of it, else the name */
@@ -3098,9 +3248,10 @@ void link_home(link_home_t *out) {
     out->books = -1;
     if (down) {
         snprintf(out->state, sizeof out->state, "Readers are ignored (/down)");
-    } else if (!running || !card_mounted()) {
+    } else if (!running || !card_mounted() || cardlib_why()) {
         char state[sizeof out->state];
-        snprintf(state, sizeof state, "%s", card_mounted() ? "the link is not started" : card_state());
+        snprintf(state, sizeof state, "%s", !card_mounted() ? card_state()
+                                            : !running ? "the link is not started" : cardlib_why());
         plain_words(state, NULL, out->state, sizeof out->state);
     } else {
         out->books = catalog_count();
@@ -3229,6 +3380,7 @@ void link_poll(void) {
     }
     sound_ahead();
     sounds_look();
-    if (save_due && !card_stream_busy())
-        save_settings();
+    if (cardlib_step())
+        printf("link: the card's library looked at again\n");
+    lib_watch();
 }

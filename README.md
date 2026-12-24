@@ -199,12 +199,10 @@ link 2, ports 47820 / 47821), paired from the PC with `/readers`,
 `/pair/N`, `/code/NNNNNN` (notes/spike.md 9, 10). Each panel has a name
 of its own, `PicoPanel-` and the last four digits of its id, and may be
 given a nick the readers show instead: `/nick` shows both, `/nick/TEXT`
-sets it (`%20` for a blank), `/nick/` takes it away. With no card in,
-the readers' `/books` and `/book` are answered 503, not "no books"
-(since delivery 56, notes/spike.md 22) - the same when the card is in but
-its catalogue could not be read, which is then opened again by itself
-(since delivery 59, notes/spike.md 24). A nick or a pairing is refused
-with no card in: they are kept on it. A reader that cannot listen (an LG
+sets it (`%20` for a blank), `/nick/` takes it away. Readers ask `/libraries` which library is
+in, and name it in `/books`, `/book` and `/slice`: 409 when it is not the
+one in the slot, 503 while its list is being read, never "no books" (since
+delivery 117). No card is needed to pair or to give a nick. A reader that cannot listen (an LG
 TV's) pairs itself: it asks, the code is on the PANEL'S screen and typed
 on the reader (since delivery 60, notes/spike.md 27) - and
 plays its sound by `/slice` (since delivery 62, notes/spike.md 29: three
@@ -237,9 +235,15 @@ code on the panel's screen) makes it FAT32 - erasing it (notes/spike.md
 (notes/spike.md 19); a book left out of it - its path or name too long
 - is named in `/log` (since delivery 51). The files the panel writes
 are dated once NTP has the time (those it wrote before that, at a
-power-on, are dated then - since delivery 57), and the card's id and pairings
-(`picopanel-link.txt`) are written whole or not at all (since
-delivery 51).
+power-on, are dated then - since delivery 57).
+
+**The panel and the card's library are two things** (since delivery 117;
+epubunum's `notes/Link-libraries.md`): the panel's id, nick and pairings are in
+its flash (`ident.c`), the library's id and name on the card
+(`.epubunum-library`, `cardlib.c`). Cards may be swapped between panels, no
+reader pairs again. `/library` shows the card's library, `/library/TEXT` names
+it, `/library/` takes the name away; `/library-new` gives a card whose library
+file is damaged a new id. A card's `picopanel-link.txt` from before is erased.
 
 ## The MicroPython test
 

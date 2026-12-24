@@ -234,12 +234,6 @@ void card_part_close(card_part_t *part);
    is 8 KB: some 4 ms. */
 #define CARD_PART_MAX 12288u
 
-/* Reads the text file at path (up to cap - 1 bytes) into buf, closed
-   with a NUL. Returns false when there is none. Core 0, no stream going.
-   When only "<path>.new" is there (a write cut short) it is renamed and
-   read. */
-bool card_read_text(const char *path, char *buf, size_t cap);
-
 /* Gives each of the panel's own files in the card's top folder (a name
    that begins "picopanel-") that has NO DATE the date and time of now,
    as its "modified" (FatFs cannot write "created"). Returns how many it
@@ -248,15 +242,29 @@ bool card_read_text(const char *path, char *buf, size_t cap);
    catalogue scan going. */
 int card_date_files(void);
 
+/* Reads the text file at path into buf, closed with a NUL, and TELLS "NOT THERE"
+   FROM "COULD NOT BE READ" (delivery 117; until then both were false, and an id
+   was written over what had only not been read): 1 read, whole, 0 there is no such file, -1 it could not be read - no
+   card, a stream going, an error, or longer than cap - 1 bytes. A ".new" is not
+   looked for. Core 0, no stream going. */
+int card_text_get(const char *path, char *buf, size_t cap);
+
+/* The card answers now: its top folder can be read. */
+bool card_answers(void);
+
+/* A text file renamed. False when it could not be. */
+bool card_text_rename(const char *from, const char *to);
+
 /* Writes text as the whole of the file at path (made or replaced) - to
-   "<path>.new" first, then renamed over it, so a card pulled meanwhile
-   keeps the old text or has the new, never an empty file (delivery 51;
-   card_read_text takes a .new left alone). Returns false when it could
-   not. Core 0, no stream going. */
-bool card_write_text(const char *path, const char *text);
+   "<path>.new" first, then renamed over it, so a card pulled meanwhile keeps
+   the old text or has the new, or the new under its ".new" alone (delivery 51).
+   False when it could not: the old text is there still, or the new under
+   ".new" - for want of room it is never emptied and written in place (117).
+   Core 0, no stream going. */
+bool card_write_new(const char *path, const char *text);
 
 /* Erases the text file at path, and the "<path>.new" a write cut short may
-   have left (card_read_text would take it): written over with blanks, then
+   have left: written over with blanks, then
    deleted (delivery 77). A copy of it from before its last change may still
    be in the card's free space: only writing the whole card takes those away.
    True when neither is there after. Core 0, no stream going. */

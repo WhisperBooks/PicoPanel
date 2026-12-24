@@ -129,7 +129,7 @@ option(PICOPANEL_ROTATE_180 "Turn the ResTouch's picture 180 degrees" OFF)
 # setup.h), for the boards with a screen; Nayuki's QR codes (lib/qrcodegen,
 # VENDORED.txt); and what stands for the SD driver's SDIO half (no_sdio/).
 set(QRCODEGEN ${CMAKE_CURRENT_LIST_DIR}/../lib/qrcodegen)
-set(SETUP_SOURCES setup.c portal.c store.c factory.c update.c canvas.c keys.c touch.c aim.c touchtest.c wifiui.c home.c menu.c library.c pairui.c count.c textui.c licenses.c no_sdio/no_sdio.c ${QRCODEGEN}/qrcodegen.c)
+set(SETUP_SOURCES setup.c portal.c store.c ident.c cardlib.c factory.c update.c canvas.c keys.c touch.c aim.c touchtest.c wifiui.c home.c menu.c library.c pairui.c count.c textui.c licenses.c no_sdio/no_sdio.c ${QRCODEGEN}/qrcodegen.c)
 
 function(picopanel_firmware name)
     add_executable(${name} main.c clock.c)
@@ -245,5 +245,5 @@ picopanel_firmware(PicoPanel)
 
 # Our own files with all of gcc's usual warnings (the SDK's are built as
 # the SDK builds them): a build with a warning is not delivered.
-set_source_files_properties(main.c clock.c presto_screen.c restouch_screen.c card.c link.c sha256.c catalog.c sqlport.c setup.c portal.c store.c factory.c update.c canvas.c keys.c touch.c aim.c touchtest.c wifiui.c home.c menu.c library.c pairui.c count.c textui.c licenses.c no_sdio/no_sdio.c PROPERTIES
+set_source_files_properties(main.c clock.c presto_screen.c restouch_screen.c card.c link.c sha256.c catalog.c sqlport.c setup.c portal.c store.c ident.c cardlib.c factory.c update.c canvas.c keys.c touch.c aim.c touchtest.c wifiui.c home.c menu.c library.c pairui.c count.c textui.c licenses.c no_sdio/no_sdio.c PROPERTIES
     COMPILE_OPTIONS "-Wall;-Wextra")

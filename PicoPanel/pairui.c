@@ -600,8 +600,7 @@ static bool touched(int what) {
             bool ended = link_pair_end(now.slot, now.who);
             snprintf(text, sizeof text,
                      ended ? "The pairing with %s is ended."
-                           : "The pairing with %s is NOT ended: the card could not be written, or the list has "
-                             "changed.",
+                           : "The pairing with %s is NOT ended: the list has changed.",
                      now.who);
             say(text, ended, V_LIST);
         } else {

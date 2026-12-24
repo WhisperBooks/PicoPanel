@@ -131,6 +131,7 @@
 #include "pico/rand.h"
 #include "pico/aon_timer.h"
 #include "card.h"
+#include "cardlib.h"
 #include "catalog.h"
 #include "link.h"
 #include "sqlport.h"
@@ -1493,6 +1494,22 @@ static err_t __attribute__((noinline)) answer_brightness(void) {
     return answer_text("200 OK", text);
 }
 
+#if CARD
+/* Writes the panel's id, nick and pairings, from the main loop, the screen dark
+   for that tenth of a second (delivery 117; ident.h). */
+static void __attribute__((noinline)) ident_write(void) {
+    screen_mode_t was = screen_mode;
+    screen_show(SCREEN_OFF, NULL, 0);
+    link_save();
+    screen_mode = was;
+#if HOME
+    home_redraw();
+#else
+    show_status(last_doing);
+#endif
+}
+#endif
+
 /* Writes it, from the main loop, the screen dark meanwhile (store.h). */
 static void __attribute__((noinline)) bright_save(void) {
     bright_due = false;
@@ -1919,15 +1936,6 @@ static bool __attribute__((noinline)) pairing_request(err_t *result) {
     }
     /* /nick shows the panel's name, nick and id; /nick/TEXT gives it the
        nick TEXT (%20 for a blank), /nick/ takes it away (delivery 56) */
-    /* WHAT IS KEPT ON THE CARD NEEDS THE CARD (delivery 59): a nick or a
-       pairing made while it was out was answered "ok", then lost when the
-       card came back with its own settings file */
-    if (!card_mounted() && (strncmp(r, "GET /nick/", 10) == 0 || strncmp(r, "GET /pair/", 10) == 0 ||
-                            strncmp(r, "GET /code/", 10) == 0)) {
-        *result = answer_text("409 Conflict", "no card in the panel - nicks and pairings are kept on it: "
-                                              "put it in, then ask again");
-        return true;
-    }
     if (strncmp(r, "GET /nick", 9) == 0 && (r[9] == ' ' || r[9] == '/')) {
         if (r[9] == '/') {
             char nick[140];
@@ -1936,12 +1944,41 @@ static bool __attribute__((noinline)) pairing_request(err_t *result) {
                 nick[n++] = *p;
             nick[n] = '\0';
             if (!link_nick_set(nick)) {
-                *result = answer_text("409 Conflict", "no nick kept - the link is not started, or the card "
-                                                      "could not be written (/log)");
+                *result = answer_text("409 Conflict", "no nick kept - the link is not started (/log)");
                 return true;
             }
         }
         link_names(text, sizeof text);
+        *result = answer_text("200 OK", text);
+        return true;
+    }
+    /* /library shows the card's library; /library/TEXT names it, /library/ takes
+       the name away; /library-new: a new id for one whose file is damaged
+       (delivery 117). On the card, so they need it */
+    if (strncmp(r, "GET /library-new ", 17) == 0) {
+        if (!cardlib_renew()) {
+            *result = answer_text("409 Conflict", "nothing done - only for a card whose library file is damaged, "
+                                                  "and while no book is being sent (/library, /log)");
+            return true;
+        }
+        link_library_text(text, sizeof text);
+        *result = answer_text("200 OK", text);
+        return true;
+    }
+    if (strncmp(r, "GET /library", 12) == 0 && (r[12] == ' ' || r[12] == '/')) {
+        if (r[12] == '/') {
+            char name[140];
+            size_t n = 0;
+            for (const char *p = r + 13; *p && *p != ' ' && *p != '?' && n < sizeof name - 1; p++)
+                name[n++] = *p;
+            name[n] = '\0';
+            if (!link_library_name(name)) {
+                *result = answer_text("409 Conflict", "no name kept - no library is here, a book is being sent, or "
+                                                      "the card could not be written (/log)");
+                return true;
+            }
+        }
+        link_library_text(text, sizeof text);
         *result = answer_text("200 OK", text);
         return true;
     }
@@ -1984,8 +2021,8 @@ static bool __attribute__((noinline)) pairing_request(err_t *result) {
 #define CARD_WATCH_MS 3000u
 /* A code of /format's or /factory-reset's is good for this long, in ms. */
 #define ASK_CODE_MS 60000u
-/* The link is running (link_start answered; it needs a card - started
-   when one comes, if none was there at power-on). */
+/* The link is running (link_start answered; a card in or not since delivery
+   117). */
 static bool link_on;
 /* When the slot was last looked at, in ms. */
 static uint32_t card_watched_ms;
@@ -2014,7 +2051,7 @@ static absolute_time_t format_at;
 /* When the fill's progress was last put on the screen, in ms. */
 static uint32_t fill_shown_ms;
 
-/* Starts the link (it needs the card: its id and pairings are there). */
+/* Starts the link. */
 static void start_link(void) {
     char version[24];
     snprintf(version, sizeof version, "PicoPanel %d.%d.%d", PICOPANEL_MAJOR, PICOPANEL_MINOR,
@@ -2022,10 +2059,9 @@ static void start_link(void) {
     link_on = link_start(version, book_done);
     if (link_on)
         printf("pairing from the PC: /readers, /pair/N, /code/NNNNNN on port %d; the panel's nick: /nick, "
-               "/nick/TEXT; readers ignored: /down, /up\n", PORT);
+               "/nick/TEXT; the card's library: /library, /library/TEXT; readers ignored: /down, /up\n", PORT);
 #if SCREEN
-    /* the nick given on the setup's page (delivery 68): kept on the card, so
-       it waited for the link */
+    /* the nick given on the setup's page (delivery 68): the link's to keep */
     if (link_on) {
         const char *nick = setup_take_nick();
         if (nick[0] && !link_nick_set(nick))
@@ -2035,7 +2071,7 @@ static void start_link(void) {
 }
 
 /* The slot changed (card_watch, a format): said on the screen, and the
-   link started or its id and pairings written to the new card. */
+   link told - when it was only taken out too (delivery 117). */
 static void card_changed(void) {
     char text[SCREEN_LINE_LEN];          /* the line's room; the log has it whole */
     snprintf(text, sizeof text, "card: %.*s", (int)(SCREEN_LINE_LEN - 7), card_state());
@@ -2043,9 +2079,8 @@ static void card_changed(void) {
     clear_results();                     /* the other card's results and graph (delivery 60) */
 #endif
     show_status(text);
-    if (!card_mounted())
-        return;
-    dates_due = true;                    /* this card's files looked at too (delivery 57) */
+    if (card_mounted())
+        dates_due = true;                /* this card's files looked at too (delivery 57) */
     if (!link_on)
         start_link();
     else
@@ -2143,7 +2178,7 @@ static err_t __attribute__((noinline)) answer_factory(void) {
         ask_show(ASK_FACTORY, "FACTORY RESET? code");
         printf("factory reset: asked - its code is on the panel's screen\n");
         return answer_text("200 OK", "the code is on the panel's screen - /factory-reset/NNNN within 60 s ERASES the "
-                                     "panel's WiFi networks, its name and its pairings; the books stay on the card");
+                                     "panel's WiFi networks, its name and its pairings; the card stays as it is");
     }
     if (!ask_same(ASK_FACTORY, r + 1)) {
         printf("factory reset: refused - the code was wrong or old\n");
@@ -2177,8 +2212,7 @@ void factory_restart(void) {
 }
 
 /* The factory reset, from the main loop. Back from it only when it stopped:
-   the card looked at - another may be in -, the id and pairings in memory
-   written to it again when it has none (link_card_changed). */
+   the card looked at - another may be in. */
 static void __attribute__((noinline)) do_factory(void) {
     factory_due = false;
     factory_going = true;
@@ -3104,7 +3138,7 @@ int main(void) {
     listener = tcp_listen_with_backlog(listener, 1);
     tcp_accept(listener, on_accept);
 #if CARD
-    start_link();                        /* without a card: when one comes (delivery 39) */
+    start_link();                        /* a card in or not (delivery 117) */
     if (!card_mounted())
         printf("card: %s - it is looked for every %u s; /format makes one FAT32\n", card_state(),
                CARD_WATCH_MS / 1000u);
@@ -3293,6 +3327,14 @@ int main(void) {
 #endif
         )
             bright_save();
+#if CARD
+        /* a pairing, the nick, a new panel's id: at once, but not while core 1
+           reads the card (it must stand still), nor over a code or a timing. A
+           sound that plays has minutes ahead and does not notice */
+        if (link_save_due() && !card_stream_busy() && !reading.active && !touchtest_on() &&
+            (reset_due || (conn.pcb == NULL && !code_on_screen())))
+            ident_write();
+#endif
 #endif
         if (reset_due && time_reached(reset_at)) {   /* /reset: between card writes */
             printf("restarting\n");
