@@ -211,7 +211,8 @@ waits - or while a block of a book is sent beside it, since delivery 70, 34; wha
 tested - the rest of port 8000 goes on -, `/up` or a restart ends it. The
 screen always says which panel it is and how many books its card has. A
 book is an `.epub`, or since delivery 73 an audiobook by itself, `.m4b`,
-`.m4a` or `.mp3` (notes/spike.md 37). On the ResTouch the
+`.m4a` or `.mp3` (notes/spike.md 37; a folder of `.mp3` files
+is one book on the panel, 69). On the ResTouch the
 card shares the LCD's SPI bus (notes/spike.md 20).
 
 **A crash or a hang restarts the board** (since delivery 35): the chip's

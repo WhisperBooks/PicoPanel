@@ -3077,7 +3077,8 @@ pushed yet). Until now .epub alone was listed, and nothing said a file was not.
 - /log names files that are not listed (8 of a scan, the panel's own not) and
   counts them: "1 other file not listed - only .epub, .m4b and .mp3 are".
 - EVERY .mp3 IS A BOOK OF ITS OWN: a folder of 60 parts is 60 entries. Whether
-  the reader folds them, or the panel should, is open.
+  the reader folds them, or the panel should, is open. (Since 118 the panel counts
+  and shows such a folder as one book; /books is as here - 69.)
 - A READER THAT DOES NOT KNOW THEM (Vega, webOS, a Delphi one from before) is
   given them too, and will fail to open one.
 
@@ -5123,3 +5124,30 @@ the card; cards go where they like. The spec: epubunum's notes/Link-libraries.md
 FLASH, from the end: the last sector untouched (E10), store.c's two, ident.c's two.
 The two firmware copies end at 10 MB. An image of ident.c's is about 2 KB, eight
 pairings of the longest kind.
+
+## 69. A folder of .mp3 files is one book on the panel (delivery 118, 2026-12-28)
+
+THE OWNER 16:30: "I just added 5 audiobooks of mp3s which resulted in 145 "new
+books"" - each book a folder of its own, "Landover/Terry Brooks (Magic Kingdom of
+Landover) - 02 Black Unicorn" with 26 files. 73 had left it open (37).
+
+READ IN THE CODE: the panel's count, its "Library" and the scan's line in /log were
+by files. epubunum's reader (2da7272) asks once a folder and puts the files together
+by their album tag, or by their names' numbers; bookmanagerd counts a folder's .mp3
+files as one (uLibrary.pas, Totals).
+
+NOW, AS BOOKMANAGERD: the .mp3 files of one folder are one book in the panel's count
+and in "Library" - the folder's name, "Audiobook (26 MP3)", the size of them all. One
+.mp3 alone in a folder keeps its file's name; those loose in the card's top folder
+stay a book each. The scan says "18 books in 163 files - files: 145 new, ...".
+- NOT CHANGED: /books, /book, /slice, the revision, and "books" of /libraries (the
+  list's length): the reader needs every file, and it reads the tags.
+- The catalogue's table is as it was - a card goes between builds; nothing is made
+  again.
+- WRONG FOR a folder of many books of one .mp3 each: shown as one. The panel does
+  not read tags. "CD 1", "CD 2" under a book are two, by those names.
+
+SEEN ON A PC, catalog.c as it is, under ASan and UBSan: five folders of 145 files
+among others, five books; the list the same forward and backward; 117's catalogue
+taken as it was. 6000 files (1100 books): 3.7 ms a page of the list, 39 before.
+SQLite's stack 6.1 KB, 6.8 before (32 bit PC). NOT SEEN: a board.

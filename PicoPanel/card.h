@@ -180,6 +180,10 @@ typedef struct {
     /* When it was last changed, as the link writes it
        ("2026-12-16T10:00:00.000Z" - the card's local time). */
     char modified[25];
+    /* Its files: 1, or more for a folder of .mp3 files shown as one book -
+       path is then the first of them, size and modified are of them all.
+       Set by catalog_sorted alone (delivery 118). */
+    int files;
 } card_book_t;
 
 /* Takes the card's lock - FatFs shared by core 0 (SQLite, the catalogue's

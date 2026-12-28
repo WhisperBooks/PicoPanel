@@ -17,10 +17,7 @@
 
 /* The words, each line closed by a newline. */
 #define PICOPANEL_NEWS \
-    "- Cards can be swapped between panels. The panel keeps its name and its paired readers. Only the books go " \
-    "with the card.\n" \
-    "- Pair your readers once more: this update gives the panel a new identity of its own.\n" \
-    "- A reader can be paired with no card in.\n" \
-    "- A Factory Reset no longer needs a card, and leaves the card as it is.\n"
+    "- An audiobook that is a folder of MP3 files is one book now, in the Library and in the count of books. It has " \
+    "its folder's name.\n"
 
 #endif

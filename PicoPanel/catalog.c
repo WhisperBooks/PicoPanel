@@ -74,8 +74,11 @@ static uint8_t found_bits[CAT_IDS / 8] __attribute__((section(".psram_uninitiali
 #else
 static uint8_t found_bits[CAT_IDS / 8];
 #endif
-/* Books in the catalogue (after the last scan, or at the open). */
+/* Books in the catalogue (after the last scan, or at the open): a folder of
+   .mp3 files is one (catalog.h, delivery 118). */
 static int book_total;
+/* Its files: the entries of /books. */
+static int file_total;
 
 /* A READ OF THE CATALOGUE THAT FAILED IS NOT ITS END (delivery 59): a
    walk's failed step was taken for the last book and a find's for "no
@@ -161,18 +164,87 @@ static int close_on_stack(void *arg) {
     if (db)
         sqlite3_close_v2(db);
     db = NULL;
-    book_total = 0;                      /* no catalogue, no books (delivery 47) */
+    book_total = file_total = 0;         /* no catalogue, no books (delivery 47) */
     return 0;
 }
 
-/* The count of books into book_total. */
+/* ---- a folder of .mp3 files is one book (delivery 118) ---------------------
+
+   THE OWNER (2026-12-28 16:30): five audiobooks of .mp3 files, each in a folder
+   of its own, were "145 new books". The table keeps a row a file - that is what
+   a reader is given and asks for -, and the panel's count and its "Library" take
+   the FIRST of a folder's .mp3 files, by path, for the book. No column says so:
+   a card goes between panels of other builds. */
+
+/* The length of the folder's part of path p, its '/' with it, when p is an
+   .mp3 file in a folder; 0 for any other book, and for one in the card's top
+   folder - what lies loose there is no one book. */
+static size_t mp3_folder(const char *p) {
+    const char *slash = strrchr(p, '/');
+    size_t n = strlen(p);
+    if (!slash || slash == p || n < 4 || strcasecmp(p + n - 4, ".mp3") != 0)
+        return 0;
+    return (size_t)(slash - p) + 1;
+}
+
+/* SQL's mp3_folder(path): that part, NULL when there is none. */
+static void mp3_folder_fn(sqlite3_context *ctx, int argc, sqlite3_value **argv) {
+    (void)argc;
+    const char *p = (const char *)sqlite3_value_text(argv[0]);
+    size_t n = p ? mp3_folder(p) : 0;
+    if (n)
+        sqlite3_result_text(ctx, p, (int)n, SQLITE_TRANSIENT);
+}
+
+/* A book's name into out (catalog.h): many - of a folder of .mp3 files. */
+static void shown_name(const char *p, bool many, char *out, size_t cap) {
+    size_t folder = many ? mp3_folder(p) : 0;
+    const char *end = folder ? p + folder - 1 : p + strlen(p), *from = end;
+    while (from > p && from[-1] != '/')
+        from--;
+    if (!folder) {                       /* a file's: without its end */
+        const char *dot = strrchr(from, '.');
+        if (dot && dot != from)
+            end = dot;
+    }
+    snprintf(out, cap, "%.*s", (int)(end - from), from);
+    for (char *c = out; *c; c++)
+        if (*c == '_')
+            *c = ' ';
+}
+
+/* SQL's shown_name(path, many): what the books are put in order by. */
+static void shown_name_fn(sqlite3_context *ctx, int argc, sqlite3_value **argv) {
+    static char name[CARD_BOOK_PATH];    /* static: core 0 alone, one at a time */
+    (void)argc;
+    const char *p = (const char *)sqlite3_value_text(argv[0]);
+    if (!p)
+        return;
+    shown_name(p, sqlite3_value_int(argv[1]) != 0, name, sizeof name);
+    sqlite3_result_text(ctx, name, -1, SQLITE_TRANSIENT);
+}
+
+/* In SQL: row p of books is an .mp3 file of the same folder as the row books
+   (the paths of one folder lie together in the index, those of its sub folders
+   among them; '0' is the character after '/'). */
+#define BESIDE_SQL "mp3_folder(p.path) = mp3_folder(books.path)"
+/* In SQL: the row stands for its book - no .mp3 file of its folder before it. */
+#define FIRST_SQL "(mp3_folder(path) IS NULL OR NOT EXISTS (SELECT 1 FROM books AS p" \
+    " WHERE p.path >= mp3_folder(books.path) AND p.path < books.path AND " BESIDE_SQL "))"
+/* In SQL: such a row's name; it is the folder's when another file follows. */
+#define NAME_SQL "shown_name(path, mp3_folder(path) IS NOT NULL AND EXISTS (SELECT 1 FROM books AS p" \
+    " WHERE p.path > books.path AND p.path < rtrim(mp3_folder(books.path), '/') || '0' AND " BESIDE_SQL "))"
+
+/* The counts into book_total and file_total. */
 static int count_on_stack(void *arg) {
     (void)arg;
     sqlite3_stmt *s = NULL;
-    book_total = 0;
-    if (sqlite3_prepare_v2(db, "SELECT count(*) FROM books", -1, &s, NULL) == SQLITE_OK &&
-        sqlite3_step(s) == SQLITE_ROW)
-        book_total = sqlite3_column_int(s, 0);
+    book_total = file_total = 0;
+    if (sqlite3_prepare_v2(db, "SELECT count(*), total(" FIRST_SQL ") FROM books", -1, &s, NULL) == SQLITE_OK &&
+        sqlite3_step(s) == SQLITE_ROW) {
+        file_total = sqlite3_column_int(s, 0);
+        book_total = sqlite3_column_int(s, 1);
+    }
     sqlite3_finalize(s);
     return 0;
 }
@@ -230,6 +302,11 @@ static int open_on_stack(void *arg) {
        card, at every mount); damage shows as SQLITE_CORRUPT or NOTADB
        where it is met, and the catalogue is made again (catalog_step) */
     if ((r = sqlite3_create_function(db, "found", 1, SQLITE_UTF8 | SQLITE_DIRECTONLY, NULL, found_fn, NULL, NULL)))
+        return r;
+    if ((r = sqlite3_create_function(db, "mp3_folder", 1, SQLITE_UTF8 | SQLITE_DETERMINISTIC | SQLITE_DIRECTONLY, NULL,
+                                     mp3_folder_fn, NULL, NULL)) ||
+        (r = sqlite3_create_function(db, "shown_name", 2, SQLITE_UTF8 | SQLITE_DETERMINISTIC | SQLITE_DIRECTONLY, NULL,
+                                     shown_name_fn, NULL, NULL)))
         return r;
     count_on_stack(NULL);
     memset(found_bits, 0, sizeof found_bits);
@@ -382,22 +459,16 @@ static int list_close_on_stack(void *arg) {
     return 0;
 }
 
-/* A file's name in SQL: what follows its path's last '/'. */
-#define FILE_OF(x) "substr(" x ", length(rtrim(" x ", replace(" x ", '/', ''))) + 1)"
-/* A book's name as the panel shows it (library.c's name_of), in SQL: its
-   file's without the end that says what it is - every book has one
-   (catalog_type) -, a '_' as a blank. What they are put in order by. */
-#define NAME_OF(x) "replace(rtrim(rtrim(" FILE_OF(x) ", replace(" FILE_OF(x) ", '.', '')), '.'), '_', ' ')"
 /* catalog_sorted's two questions: the books before a path [0] and after it [1],
    by name (any case), then by path; ?1 the path ('' : from the end, the
-   start), ?2 how many. */
+   start), ?2 how many, ?3 the name of the book at ?1. */
 static const char *const sorted_sql[2] = {
-    "SELECT path, size, mtime FROM books WHERE ?1 = '' OR " NAME_OF("path") " COLLATE NOCASE < " NAME_OF("?1")
-    " OR (" NAME_OF("path") " COLLATE NOCASE = " NAME_OF("?1") " AND path < ?1)"
-    " ORDER BY " NAME_OF("path") " COLLATE NOCASE DESC, path DESC LIMIT ?2",
-    "SELECT path, size, mtime FROM books WHERE ?1 = '' OR " NAME_OF("path") " COLLATE NOCASE > " NAME_OF("?1")
-    " OR (" NAME_OF("path") " COLLATE NOCASE = " NAME_OF("?1") " AND path > ?1)"
-    " ORDER BY " NAME_OF("path") " COLLATE NOCASE, path LIMIT ?2",
+    "SELECT path, size, mtime FROM (SELECT path, size, mtime, " NAME_SQL " AS name FROM books WHERE " FIRST_SQL ")"
+    " WHERE ?1 = '' OR name < ?3 COLLATE NOCASE OR (name = ?3 COLLATE NOCASE AND path < ?1)"
+    " ORDER BY name COLLATE NOCASE DESC, path DESC LIMIT ?2",
+    "SELECT path, size, mtime FROM (SELECT path, size, mtime, " NAME_SQL " AS name FROM books WHERE " FIRST_SQL ")"
+    " WHERE ?1 = '' OR name > ?3 COLLATE NOCASE OR (name = ?3 COLLATE NOCASE AND path > ?1)"
+    " ORDER BY name COLLATE NOCASE, path LIMIT ?2",
 };
 
 /* catalog_sorted's question and answer. */
@@ -412,25 +483,58 @@ typedef struct {
     int n;
 } sorted_t;
 
+/* Of the book whose first file is at b->path: how many files it has and, for
+   more than one, the size of them all and the newest one's time. SQLITE_OK or
+   the error. */
+static int whole_book(card_book_t *b) {
+    size_t n = mp3_folder(b->path);
+    b->files = 1;
+    if (!n)
+        return SQLITE_OK;
+    sqlite3_stmt *s = NULL;
+    int r = sqlite3_prepare_v2(db, "SELECT count(*), sum(size), max(mtime) FROM books WHERE path >= ?1"
+                                   " AND path < rtrim(?1, '/') || '0' AND mp3_folder(path) = ?1", -1, &s, NULL);
+    if (r == SQLITE_OK)
+        r = sqlite3_bind_text(s, 1, b->path, (int)n, SQLITE_STATIC);
+    if (r == SQLITE_OK && (r = sqlite3_step(s)) == SQLITE_ROW) {
+        r = SQLITE_OK;
+        if (sqlite3_column_int(s, 0) > 1) {
+            b->files = sqlite3_column_int(s, 0);
+            b->size = (uint64_t)sqlite3_column_int64(s, 1);
+            modified_text((uint32_t)sqlite3_column_int64(s, 2), b->modified);
+        }
+    }
+    sqlite3_finalize(s);
+    return r;
+}
+
 /* The books of catalog_sorted: how many, -1 when it could not be asked. Its own
    statement, made and dropped each time; a failure is said, and is not taken
    for a failed catalogue (note_failed) - it may be memory this one question
    wants and the readers' do not. */
 static int sorted_on_stack(void *arg) {
     sorted_t *q = arg;
+    static card_book_t from;             /* static: 0.4 KB; core 0 alone */
+    static char from_name[CARD_BOOK_PATH];
     sqlite3_stmt *s = NULL;
-    int got = 0, r = sqlite3_prepare_v2(db, sorted_sql[q->forward], -1, &s, NULL);
+    snprintf(from.path, sizeof from.path, "%s", q->from);
+    int got = 0, r = whole_book(&from);
+    shown_name(from.path, from.files > 1, from_name, sizeof from_name);
+    if (r == SQLITE_OK)
+        r = sqlite3_prepare_v2(db, sorted_sql[q->forward], -1, &s, NULL);
     if (r == SQLITE_OK)
         r = sqlite3_bind_text(s, 1, q->from, -1, SQLITE_STATIC);
     if (r == SQLITE_OK)
         r = sqlite3_bind_int(s, 2, q->n);
+    if (r == SQLITE_OK)
+        r = sqlite3_bind_text(s, 3, from_name, -1, SQLITE_STATIC);
     while (r == SQLITE_OK && got < q->n && (r = sqlite3_step(s)) == SQLITE_ROW) {
         card_book_t *b = &q->out[q->forward ? got : q->n - 1 - got];
         snprintf(b->path, sizeof b->path, "%s", (const char *)sqlite3_column_text(s, 0));
         b->size = (uint64_t)sqlite3_column_int64(s, 1);
         modified_text((uint32_t)sqlite3_column_int64(s, 2), b->modified);
         got++;
-        r = SQLITE_OK;
+        r = whole_book(b);
     }
     sqlite3_finalize(s);
     if (r != SQLITE_OK && r != SQLITE_DONE) {
@@ -763,8 +867,9 @@ int catalog_step(void) {
     }
     again_tries = 0;
     remade = false;                      /* whole: listed */
-    printf("catalog: %d book%s - %lu new, %lu changed, %lu as they were, %d gone; %lu entries looked at in %.1f s\n",
-           book_total, book_total == 1 ? "" : "s", (unsigned long)added, (unsigned long)changed,
+    printf("catalog: %d book%s in %d file%s - files: %lu new, %lu changed, %lu as they were, %d gone; "
+           "%lu entries looked at in %.1f s\n",
+           book_total, book_total == 1 ? "" : "s", file_total, file_total == 1 ? "" : "s", (unsigned long)added, (unsigned long)changed,
            (unsigned long)unchanged, removed, (unsigned long)looked, (double)(time_us_64() - scan_t0) / 1e6);
     if (others)
         printf("catalog: %lu other file%s not listed - only .epub, .m4b, .m4a and .mp3 are\n", (unsigned long)others,
@@ -774,6 +879,11 @@ int catalog_step(void) {
                "(the first %d named above)\n", (unsigned long)left_out, CARD_BOOK_PATH - 1, CAT_DEPTH,
                CAT_LEFT_SAID);
     return 1;
+}
+
+/* A book's name (catalog.h). */
+void catalog_name(const card_book_t *b, char *out, size_t cap) {
+    shown_name(b->path, b->files > 1, out, cap);
 }
 
 /* Books by name (catalog.h). */

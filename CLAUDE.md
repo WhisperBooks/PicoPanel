@@ -3345,4 +3345,16 @@ EpubUnum's zip 854: an older one is told link 3 and its calls are refused.
 - NEXT: as before - the card's check and "Eject Card" (118 now); then themes. A
   library named on the panel's own screen: not asked for.
 
-Last number used: 117
+Delivery 118 (on top of 117, which GitHub has: 8f9cda4 "New PicoPanel"): A FOLDER OF
+.mp3 FILES IS ONE BOOK ON THE PANEL. Files: catalog.c, catalog.h, card.h, library.c,
+link.c (a word in a log line), whatsnew.h, version.h (118), README.md,
+notes/spike.md (37, 69), CLAUDE.md.
+- WHY: the owner 2026-12-28 16:30 - five audiobooks of .mp3 files were "145 new
+  books".
+- The count and "Library" alone; /books still has every file, the reader puts them
+  together (spike.md 69).
+- SEEN HERE: catalog.c run on a PC on such a card; both firmwares built, no
+  warnings. NOT SEEN: a board; a reader.
+- NEXT: as before - the card's check and "Eject Card" (119 now); then themes.
+
+Last number used: 118

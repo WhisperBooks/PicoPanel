@@ -1051,7 +1051,7 @@ static __attribute__((noinline)) void lib_watch(void) {
     if (!id[0])
         printf("link: no library here%s%s\n", note[0] ? " - " : "", note);
     else if (ready)
-        printf("link: library %.8s... \"%s\", %d book%s, revision %s\n", lib.id, lib.name, lib.books,
+        printf("link: library %.8s... \"%s\", %d file%s, revision %s\n", lib.id, lib.name, lib.books,
                lib.books == 1 ? "" : "s", lib.revision);
     else
         printf("link: library %.8s... \"%s\" - its list is being read\n", lib.id, lib.name);

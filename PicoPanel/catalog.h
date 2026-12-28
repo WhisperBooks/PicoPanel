@@ -55,8 +55,17 @@ int catalog_step(void);
 /* Folder entries looked at by the scan going (or the last). */
 uint32_t catalog_looked(void);
 
-/* Books in the catalogue. */
+/* Books in the catalogue, AS THE PANEL COUNTS AND SHOWS THEM (delivery 118):
+   the .mp3 files of one folder are one book, as bookmanagerd's Totals has it
+   (the tags that would say better are not read here); one in the card's top
+   folder is a book by itself. A reader is still given every file (/books):
+   it puts them together itself, by their tags. */
 int catalog_count(void);
+
+/* A book's name as the panel shows it, into out: its file's, without the end
+   that says what it is - or, for a folder of .mp3 files (b->files more than
+   1), the folder's; a '_' as a blank. */
+void catalog_name(const card_book_t *b, char *out, size_t cap);
 
 /* The book at path (as the link names it) into out: 1 found, 0 no such
    book, -1 the catalogue could not be read (delivery 59). */
@@ -74,8 +83,8 @@ int catalog_list_next(void *it, card_book_t *out);
 /* Ends a walk. */
 void catalog_list_close(void *it);
 
-/* BOOKS IN THE ORDER OF THEIR NAMES as the panel shows them - their files'
-   without the end that says what they are, a '_' as a blank; any case; two of
+/* BOOKS IN THE ORDER OF THEIR NAMES as the panel shows them (catalog_name),
+   a folder of .mp3 files one book (catalog_count); any case; two of
    one name by their paths - the panel's "Library" (library.c, delivery 103): up to n of them
    into out, those AFTER the book at path `from` (forward; "" : from the first)
    or BEFORE it (not forward; "" : from the last). Forward, out[0] is the

@@ -264,25 +264,11 @@ static void show(void) {
     screen_paint(paint, y0, y1);
 }
 
-/* A book's name as its row shows it: its file's, without the end that says what
-   it is, a '_' as a blank. */
-static void name_of(const char *path, char *out, size_t cap) {
-    const char *file = strrchr(path, '/'), *end;
-    file = file ? file + 1 : path;
-    end = strrchr(file, '.');
-    if (!end || end == file)
-        end = file + strlen(file);
-    snprintf(out, cap, "%.*s", (int)(end - file), file);
-    for (char *c = out; *c; c++)
-        if (*c == '_')
-            *c = ' ';
-}
-
 /* The rows' names from their books. */
 static void names(void) {
     memset(now.name, 0, sizeof now.name);
     for (int i = 0; i < now.n; i++)
-        name_of(rows[i].path, now.name[i], sizeof now.name[i]);
+        catalog_name(&rows[i], now.name[i], sizeof now.name[i]);
 }
 
 /* Words in place of the list. */
@@ -355,8 +341,11 @@ static void open_book(int row) {
         ends[i] = (char)(end[i + 1] >= 'a' && end[i + 1] <= 'z' ? end[i + 1] - 32 : end[i + 1]);
     now.view = V_BOOK;
     now.hit = T_NONE;
-    name_of(b->path, now.whole, sizeof now.whole);
-    snprintf(now.kind, sizeof now.kind, "%s (%s)", type && strstr(type, "epub") ? "Book" : "Audiobook", ends);
+    catalog_name(b, now.whole, sizeof now.whole);
+    if (b->files > 1)
+        snprintf(now.kind, sizeof now.kind, "Audiobook (%d %s)", b->files, ends);   /* "Audiobook (26 MP3)" */
+    else
+        snprintf(now.kind, sizeof now.kind, "%s (%s)", type && strstr(type, "epub") ? "Book" : "Audiobook", ends);
     if (b->size >= 10u * 1024u * 1024u)
         snprintf(now.size, sizeof now.size, "%lu MB", (unsigned long)(b->size >> 20));
     else if (b->size >= 1024u * 1024u)
