@@ -3279,7 +3279,7 @@ int main(void) {
                 home_filled_ms = ms;
                 home_fill();
             }
-            switch (home_step(link_serving(), code_on_screen() || timing_going())) {
+            switch (home_step(link_serving() || link_playing(), code_on_screen() || timing_going())) {
             case HOME_DETAILS:           /* the spike's own screen: lit, in a mode that shows it */
                 if (screen_mode == SCREEN_OFF)
                     screen_mode = SCREEN_STILL;

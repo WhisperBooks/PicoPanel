@@ -17,7 +17,7 @@
 
 /* The words, each line closed by a newline. */
 #define PICOPANEL_NEWS \
-    "- An audiobook that is a folder of MP3 files is one book now, in the Library and in the count of books. It has " \
-    "its folder's name.\n"
+    "- The first screen says what a Samsung TV is playing. It said \"Nothing is playing\".\n" \
+    "- The screen stays dark while a Samsung TV plays, as for other readers. A touch lights it.\n"
 
 #endif

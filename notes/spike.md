@@ -5151,3 +5151,27 @@ SEEN ON A PC, catalog.c as it is, under ASan and UBSan: five folders of 145 file
 among others, five books; the list the same forward and backward; 117's catalogue
 taken as it was. 6000 files (1100 books): 3.7 ms a page of the list, 39 before.
 SQLite's stack 6.1 KB, 6.8 before (32 bit PC). NOT SEEN: a board.
+
+## 70. A sound taken by blocks (delivery 119)
+
+THE OWNER, 2026-12-29 09:51: "PicoPanel plays all media types but the main menu
+display shows "Nothing is playing"". The Presto's log of 09:48:37 - 09:49:20: /book
+alone, not one /slice.
+
+ReaderTizen gives its player the sound itself (its src/Feed.ts): a piece of 4 s,
+then 8, 16 and 20 s, until 300 s are ahead, then one as each 20 s are heard. In the
+log, Chamber of Secrets: 62854 bytes from 7546572, 125798 from 7609426, 251538, then
+some 314 KB each, every one begun at the byte the one before it ended; 09:48:57,
+09:49:00, 09:49:20. An .mp3's begin some 600 bytes before that (its last frame was
+cut). Between them its index, 16 KB at a time, and the pages.
+
+So a sound by blocks is told by pieces that follow each other, and what else does
+follow is kept out: a picture or an index read at once comes in full blocks of 512 KB
+(Books.ts), an .m4b's index in 16 KB, a comic's pictures have a zip header between.
+Two pieces that follow: it plays. A minute with none: it does not.
+
+What this cannot know: a pause (the box says "playing" for up to a minute more), the
+last 5 minutes of a book (all given, still heard), a book played from the reader's own
+copy. The reader would have to say so.
+
+NOT SEEN: a board.

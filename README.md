@@ -128,7 +128,8 @@ once it is on the WiFi: its name and the time, its books, its address and
 signal, how many readers are paired, WHAT IS PLAYING ON WHICH READER (and who
 copies a whole book) - or what was played last - (since delivery 112,
 notes/spike.md 65; "who is sent what" before, a reader looking through the
-library too), and a code when one is to be read; one button, "Settings". THE
+library too; since 119 also a reader that plays a sound it takes by blocks, as
+ReaderTizen does - until a minute after the last, notes/spike.md 70), and a code when one is to be read; one button, "Settings". THE
 SCREEN IS DARK WHILE A READER IS SENT ANYTHING - a book, a page, a sound - and
 comes back 3 seconds after; it goes dark when it was not touched for as long as
 "Screen Blank" in "Settings" says, too (2 minutes until that is set). A touch

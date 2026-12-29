@@ -3357,4 +3357,25 @@ notes/spike.md (37, 69), CLAUDE.md.
   warnings. NOT SEEN: a board; a reader.
 - NEXT: as before - the card's check and "Eject Card" (119 now); then themes.
 
-Last number used: 118
+Delivery 119 (on top of 118, which GitHub has: c035cfe "mp3"): A SOUND TAKEN BY BLOCKS
+IS PLAYING. Files: PicoPanel/link.c, link.h, main.c, home.h, whatsnew.h, version.h
+(119), README.md, notes/spike.md (70), CLAUDE.md.
+- WHY: the owner 2026-12-29 09:51 "PicoPanel plays all media types but the main menu
+  display shows "Nothing is playing""; the Presto's log 09:48:37 - 09:49:20.
+- FOUND IN IT: no /slice at all. ReaderTizen (its Feed.ts) feeds its player itself:
+  pieces of 20 s by /book, 5 min ahead, then one about every 20 s. 112's box
+  names a /slice alone. (Two causes were guessed before the log came - both wrong.)
+- NOW: link.c's fed_block - pieces over 32 KB, each begun where one before ended,
+  that one no whole multiple of 4 KB (a big picture read at once is cut into full
+  512 KB): two such, it plays; a minute without one, it does not. "Last played"
+  too. The screen dark for it as for a /slice (link_playing) - it is sent something
+  for 0.3 s in 20.
+- KNOWN: paused or left, the box says "playing" for up to a minute more; at a book's
+  end, all given, it stops saying so up to 5 min before the sound does. To do better
+  the reader must say it (put to the owner: a call "playing / paused / stopped").
+- SEEN HERE: his log played back into link.c on a PC, right at each book; covers,
+  indexes, a comic's pages, copies by blocks: none taken for a sound; 117's 173
+  checks again; both firmwares built, no warnings of ours. NOT SEEN: a board.
+- NEXT: as before - the card's check and "Eject Card" (120 now); then themes.
+
+Last number used: 119

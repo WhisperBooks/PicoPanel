@@ -112,8 +112,8 @@ home_facts_t *home_facts(void);
 
 /* Each time round the main loop, unless another has the screen (the touch
    test): the panel read, the screen turned off and on, the picture kept up.
-   served: a reader is sent something now (link_serving). hold: lit whatever
-   else - a code is on it, or a timing runs. */
+   served: a reader is sent something now (link_serving), or plays
+   (link_playing). hold: lit whatever else - a code is on it, or a timing runs. */
 home_want_t home_step(bool served, bool hold);
 
 /* The screen is dark, by this. */
