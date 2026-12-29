@@ -152,7 +152,15 @@
    player paused, or with all of the book, asks for nothing either). */
 #define FED_GONE_MS 60000u
 /* Readers looked at so, at a time. */
-#define FED_MAX 4
+#define FED_MAX PAIRS_MAX
+/* A READER SAYS WHAT IT PLAYS (delivery 120, POST /playing): when that changes,
+   and every 30 s while a book is open, playing or paused. Its word is taken
+   before what its blocks look like; nothing said for this long, in ms, and it is
+   gone, or has given up saying (a TV put to sleep says no "stopped"). */
+#define SAID_GONE_MS 90000u
+/* What it said last: nothing (its blocks are looked at), it plays, it is paused,
+   it has stopped. */
+enum { SAID_NOTHING, SAID_PLAYING, SAID_PAUSED, SAID_STOPPED };
 /* A reader's last pieces kept: what else it reads comes in between. */
 #define FED_ENDS 3
 /* Where in the sound a player asks is said this many times for one sound: a
@@ -324,6 +332,8 @@ typedef struct {
     /* part is a BLOCK OF A BOOK asked for while the card's one stream had
        another to send (delivery 70), not a sound. */
     bool aside;
+    /* A block that is a piece of a sound its reader plays (delivery 120). */
+    bool piece;
     /* A whole book is being sent (a download, a reader's copy), not a
        block of one: held back for a sound (delivery 69). */
     bool whole;
@@ -387,7 +397,8 @@ typedef struct sound {
     uint32_t by_window, by_heap, by_buffer, by_write;
 } sound_t;
 
-/* A reader that may be taking a sound by blocks (delivery 119). */
+/* A reader that says what it plays (delivery 120), or may be taking a sound by
+   blocks (119). */
 typedef struct {
     /* It is one. */
     bool used;
@@ -415,6 +426,13 @@ typedef struct {
     uint64_t us;
     /* The book, for the screen. */
     char what[LINK_HOME_WHAT];
+    /* What it said last (SAID_), when, in ms, and of which book (a hash of its
+       path). */
+    int said;
+    /* As said. */
+    uint32_t said_ms;
+    /* As said. */
+    uint32_t said_book;
 } fed_t;
 
 /* The panel's id (a UUID, made once and kept in its flash since delivery 117). */
@@ -448,7 +466,7 @@ static reader_t readers[READERS_MAX];
 static lconn_t conns[CONNS_MAX];
 /* The sounds listened to; one with no connection gives way to a new one. */
 static sound_t sounds[SLICES_MAX];
-/* The readers that take, or may take, a sound by blocks. */
+/* The readers that say what they play, or may take a sound by blocks. */
 static fed_t feds[FED_MAX];
 /* A BOOK'S SENDING THAT ENDED, TOLD FROM link_poll (delivery 70): told
    where it ended, inside lwIP's callback, the screen asked the radio for
@@ -1356,12 +1374,15 @@ static void heard_words(const reader_t *r, char *out, size_t cap) {
 
 /* ---- the server ------------------------------------------------------------ */
 
+/* What reader id says itself of what it plays; NULL: nothing (below). */
+static const fed_t *fed_says(const char *id);
+
 /* Frees a connection's slot (its pcb already let go of). */
 static void free_conn(lconn_t *c) {
     /* a sound it sent is what was last played, for the home screen (delivery 98;
        a sound alone since 112 - not a block, not a copy) */
     const char *sent = c->part && !c->aside && c->sound ? c->sound->path : NULL;
-    if (sent && sent[0]) {
+    if (sent && sent[0] && !fed_says(c->part_id)) {   /* (one that says it itself: do_playing) */
         book_words(sent, last_sent.what, sizeof last_sent.what);
         reader_words(c->part_id, NULL, last_sent.who, sizeof last_sent.who);
         last_sent.us = time_us_64();
@@ -1453,11 +1474,16 @@ static bool block_first(void) {
     return false;
 }
 
+/* A piece of a sound is on its way by /book (below). */
+static bool piece_first(void);
+
 /* The most bytes of the stream's book on the way now. */
 static uint32_t book_share(const lconn_t *c) {
     if (c->whole)
         return sound_first() || block_first() ? BOOK_BESIDE_SOUND : UINT32_MAX;
-    return sound_first() ? BLOCK_BESIDE_SOUND : UINT32_MAX;
+    if (c->piece)                        /* a sound itself (delivery 120) */
+        return UINT32_MAX;
+    return sound_first() || piece_first() ? BLOCK_BESIDE_SOUND : UINT32_MAX;
 }
 
 /* Gives lwIP what it takes of the answer: its text, then the book from
@@ -1824,21 +1850,35 @@ bool link_listing(void) {
     return false;
 }
 
-/* ---- a sound taken by blocks (delivery 119) -------------------------------- */
+/* ---- what a reader plays: its word (delivery 120), its blocks (119) -------- */
 
 /* It plays, as far as can be told. */
 static bool fed_plays(const fed_t *f) {
-    return f->used && f->joins >= FED_JOINS;
+    return f->used && (f->said == SAID_PLAYING || (f->said == SAID_NOTHING && f->joins >= FED_JOINS));
 }
 
-/* It plays no more: what was last played, for the home screen; its record free. */
-static __attribute__((noinline)) void fed_over(fed_t *f, const char *why) {
-    if (fed_plays(f)) {
-        snprintf(last_sent.what, sizeof last_sent.what, "%s", f->what);
-        reader_words(f->id, &f->addr, last_sent.who, sizeof last_sent.who);
-        last_sent.us = f->us;
-        printf("link: \"%s\" plays no more on %s - %s\n", f->what, last_sent.who, why);
-    }
+/* What reader id says itself; NULL when it says nothing. */
+static const fed_t *fed_says(const char *id) {
+    for (int i = 0; id[0] && i < FED_MAX; i++)
+        if (feds[i].used && feds[i].said != SAID_NOTHING && strcmp(feds[i].id, id) == 0)
+            return &feds[i];
+    return NULL;
+}
+
+/* It plays no more: what was last played, for the home screen, and a line. */
+static __attribute__((noinline)) void fed_ended(const fed_t *f, const char *why) {
+    if (!fed_plays(f) && f->said != SAID_PAUSED)
+        return;
+    snprintf(last_sent.what, sizeof last_sent.what, "%s", f->what);
+    reader_words(f->id, &f->addr, last_sent.who, sizeof last_sent.who);
+    last_sent.us = f->us;
+    printf("link: \"%s\" plays no more on %s - %s\n", f->what, last_sent.who, why);
+}
+
+/* The same, and its record free. */
+static void fed_over(fed_t *f, const char *why) {
+    if (f->used)
+        fed_ended(f, why);
     memset(f, 0, sizeof *f);
 }
 
@@ -1848,39 +1888,64 @@ static void feds_over(const char *why) {
         fed_over(&feds[i], why);
 }
 
-/* Each time round (link_poll): those that asked for nothing for FED_GONE_MS. */
+/* Each time round (link_poll): those that said nothing for SAID_GONE_MS - one
+   whose blocks still come is told by them again -, and those told by their
+   blocks that asked for nothing for FED_GONE_MS. */
 static void feds_look(void) {
-    for (int i = 0; i < FED_MAX; i++)
-        if (feds[i].used && now_ms() - feds[i].ms >= FED_GONE_MS)
-            fed_over(&feds[i], "no more of it asked for in a minute");
+    for (int i = 0; i < FED_MAX; i++) {
+        fed_t *f = &feds[i];
+        if (!f->used)
+            continue;
+        bool blocks = now_ms() - f->ms < FED_GONE_MS;
+        if (f->said != SAID_NOTHING) {
+            if (now_ms() - f->said_ms < SAID_GONE_MS)
+                continue;
+            if (!blocks || f->said != SAID_PLAYING || f->joins < FED_JOINS)
+                fed_over(f, "nothing heard of it for a minute and a half");
+            else
+                f->said = SAID_NOTHING;
+        } else if (!blocks) {
+            fed_over(f, "no more of it asked for in a minute");
+        }
+    }
+}
+
+/* The record of the reader on c (its id in part_id): the one it has, or a new
+   one - in place of the one heard of longest ago. */
+static fed_t *fed_of(const lconn_t *c) {
+    fed_t *old = &feds[0];
+    for (int i = 0; i < FED_MAX; i++) {
+        fed_t *o = &feds[i];
+        if (o->used && strcmp(o->id, c->part_id) == 0 && (o->id[0] || ip_addr_cmp(&o->addr, &c->pcb->remote_ip))) {
+            o->addr = c->pcb->remote_ip;
+            return o;
+        }
+        if (old->used && (!o->used || now_ms() - o->ms > now_ms() - old->ms))
+            old = o;
+    }
+    fed_over(old, "others are looked at");
+    old->used = true;
+    snprintf(old->id, sizeof old->id, "%s", c->part_id);
+    old->addr = c->pcb->remote_ip;
+    old->ms = now_ms();
+    return old;
+}
+
+/* A book by its path, for a fed_t: FNV-1a, never 0. */
+static uint32_t path_hash(const char *path) {
+    uint32_t h = 2166136261u;
+    for (const char *p = path; *p; p++)
+        h = (h ^ (uint8_t)*p) * 16777619u;
+    return h ? h : 1u;
 }
 
 /* A block of asked_book is sent on c, count bytes from offset: is it a piece of
-   a sound that plays? */
-static __attribute__((noinline)) void fed_block(const lconn_t *c, uint64_t offset, uint64_t count) {
+   the sound that its reader plays? */
+static __attribute__((noinline)) bool fed_block(const lconn_t *c, uint64_t offset, uint64_t count) {
     if (count <= FED_LEAST)
-        return;
-    fed_t *f = NULL, *old = &feds[0];
-    for (int i = 0; i < FED_MAX && !f; i++) {
-        fed_t *o = &feds[i];
-        if (o->used && strcmp(o->id, c->part_id) == 0 && (o->id[0] || ip_addr_cmp(&o->addr, &c->pcb->remote_ip)))
-            f = o;
-        else if (old->used && (!o->used || now_ms() - o->ms > now_ms() - old->ms))
-            old = o;
-    }
-    if (!f) {
-        f = old;
-        fed_over(f, "others are looked at");
-        f->used = true;
-        snprintf(f->id, sizeof f->id, "%s", c->part_id);
-        f->ms = now_ms();
-    }
-    f->addr = c->pcb->remote_ip;
-    uint32_t book = 2166136261u;         /* FNV-1a */
-    for (const char *p = asked_book.path; *p; p++)
-        book = (book ^ (uint8_t)*p) * 16777619u;
-    if (!book)
-        book = 1;
+        return false;
+    fed_t *f = fed_of(c);
+    uint32_t book = path_hash(asked_book.path);
     /* the piece it goes on from; else the oldest gives way to it */
     int at = -1, oldest = 0;
     for (int i = 0; i < FED_ENDS; i++) {
@@ -1893,17 +1958,17 @@ static __attribute__((noinline)) void fed_block(const lconn_t *c, uint64_t offse
     }
     bool joined = at >= 0 && f->ends[at].length % FED_ROUND != 0;
     bool played = fed_plays(f);
-    if (joined && !played)
+    if (joined && f->joins < FED_JOINS)
         f->joins++;
     /* a file of an audiobook's begun, or a place jumped to: it goes on */
     const char *type = catalog_type(asked_book.path);
     bool audio = type && strncmp(type, "audio/", 6) == 0;
-    if (joined || !played || audio) {
+    if (joined || !played || audio)
         f->ms = now_ms();
+    if (f->said == SAID_NOTHING && (joined || (played && audio))) {
+        book_words(asked_book.path, f->what, sizeof f->what);
         f->us = time_us_64();
     }
-    if (joined || (played && audio))
-        book_words(asked_book.path, f->what, sizeof f->what);
     if (at < 0)
         at = oldest;
     f->ends[at].book = book;
@@ -1915,14 +1980,82 @@ static __attribute__((noinline)) void fed_block(const lconn_t *c, uint64_t offse
         reader_words(f->id, &f->addr, who, sizeof who);
         printf("link: \"%s\" plays on %s - its sound is taken by blocks\n", f->what, who);
     }
+    return fed_plays(f) && (joined || audio || book == f->said_book);
 }
 
-/* A sound is played by blocks (link.h). */
+/* A piece of a sound that plays is on its way by /book (delivery 120): it goes as
+   a /slice does. One that acknowledged nothing for SOUND_GONE_MS is not waited
+   for. */
+static bool piece_first(void) {
+    for (int i = 0; i < CONNS_MAX; i++)
+        if (conns[i].pcb && conns[i].piece && now_ms() - conns[i].moved_ms < SOUND_GONE_MS)
+            return true;
+    return false;
+}
+
+/* A reader plays (link.h). */
 bool link_playing(void) {
     for (int i = 0; i < FED_MAX; i++)
         if (fed_plays(&feds[i]))
             return true;
     return false;
+}
+
+/* POST /playing?library=L&path=P&state=playing|paused|stopped (delivery 120): what
+   the caller plays - the file heard, however it came by it, its own copy too. Said
+   again every 30 s; a line in the log only when it changed. What else is in the
+   query is not looked at: more may come. */
+static __attribute__((noinline)) err_t do_playing(lconn_t *c, const char *query) {
+    char word[12], who[LINK_HOME_WHO];
+    err_t e;
+    if (!library_here(c, query, &e))
+        return e;
+    query_value(query, "state", word, sizeof word);
+    int said = strcmp(word, "playing") == 0   ? SAID_PLAYING
+               : strcmp(word, "paused") == 0  ? SAID_PAUSED
+               : strcmp(word, "stopped") == 0 ? SAID_STOPPED
+                                              : SAID_NOTHING;
+    if (said == SAID_NOTHING)
+        return answer_error(c, 400, "Bad Request", "state is playing, paused or stopped");
+    query_value(query, "path", asked_path, sizeof asked_path);
+    if (!path_from_root(asked_path, sizeof asked_path))
+        return answer_error(c, 404, "Not Found", "no such book");
+    if (said != SAID_STOPPED) {          /* (stopped: whatever became of the book) */
+        if (!catalog_ready())
+            return answer_not_now(c);
+        int there = catalog_find(asked_path, &asked_book);
+        if (there < 0)
+            return answer_not_now(c);
+        if (!there)
+            return answer_error(c, 404, "Not Found", "no such book");
+    }
+    header_value(c->req, "X-Link-Id", c->part_id, sizeof c->part_id);
+    lower(c->part_id);
+    fed_t *f = fed_of(c);
+    uint32_t book = path_hash(asked_path);
+    bool news = f->said != said || f->said_book != book;
+    if (said == SAID_STOPPED) {
+        fed_ended(f, "it says so");
+        f->joins = 0;                    /* its blocks looked at anew */
+        memset(f->ends, 0, sizeof f->ends);
+    } else {
+        book_words(asked_path, f->what, sizeof f->what);
+        if (said == SAID_PLAYING || f->said != SAID_PAUSED)
+            f->us = time_us_64();        /* (paused: when it stopped being heard) */
+        if (news) {
+            reader_words(f->id, &f->addr, who, sizeof who);
+            printf("link: \"%s\" %s %s - it says so\n", f->what, said == SAID_PLAYING ? "plays on" : "is paused on",
+                   who);
+        }
+    }
+    f->said = said;
+    f->said_ms = f->ms = now_ms();
+    f->said_book = book;
+    text_t b = {0};
+    text_add(&b, "{\"ok\":true}", 11);
+    e = answer(c, 200, "OK", "application/json; charset=utf-8", &b);
+    free(b.t);
+    return e;
 }
 
 /* Sends the count bytes from offset of asked_book that the header x tells
@@ -2035,7 +2168,7 @@ static __attribute__((noinline)) err_t do_book(lconn_t *c, const char *query) {
     c->acked = 0;
     c->t0 = get_absolute_time();
     if (block)
-        fed_block(c, offset, count);
+        c->piece = fed_block(c, offset, count);
     if (in_use)
         return send_aside(c, offset, count);
     c->book = true;
@@ -2152,7 +2285,7 @@ static err_t pump_slice(lconn_t *c) {
     bool first = sound_first();
     uint32_t share = (c->aside ? ASIDE_IN_FLIGHT : book_going() && !first ? SLICE_BESIDE_BOOK : SLICE_IN_FLIGHT) /
                      (n ? n : 1u);
-    if (c->aside && first && share > BLOCK_BESIDE_SOUND)
+    if (c->aside && !c->piece && (first || piece_first()) && share > BLOCK_BESIDE_SOUND)
         share = BLOCK_BESIDE_SOUND;
     /* no more than its player takes now, and one segment (with which lwIP
        asks a shut window whether it is open): a player that stands paused, or
@@ -2643,6 +2776,9 @@ static err_t handle(lconn_t *c) {
         return do_book(c, q);
     if (strcmp(doc, "/slice") == 0)
         return do_slice(c, q, strcmp(method, "HEAD") == 0);
+    if (strcmp(doc, "/playing") == 0)
+        return strcmp(method, "POST") == 0 ? do_playing(c, q)
+                                           : answer_error(c, 405, "Method Not Allowed", "it is said by POST");
     if (strcmp(doc, "/bye") == 0) {
         text_t b = {0};
         text_add(&b, "{\"ok\":true}", 11);
@@ -3442,7 +3578,7 @@ void link_home(link_home_t *out) {
     char whos[LINK_HOME_TO][LINK_HOME_WHO];
     for (int i = 0; i < SLICES_MAX; i++) {
         const sound_t *s = &sounds[i];
-        if (!s->path || s->conns == 0)
+        if (!s->path || s->conns == 0 || fed_says(s->id))   /* (its own word: below) */
             continue;
         const ip_addr_t *addr = NULL;
         for (int j = 0; j < CONNS_MAX; j++)
@@ -3463,6 +3599,9 @@ void link_home(link_home_t *out) {
                  (unsigned long)(c->body_total >> 20));
         home_add(out, whos, c->book_path, c->part_id, &c->pcb->remote_ip, "copying to ", how);
     }
+    for (int i = 0; i < FED_MAX; i++)    /* after who plays: it may stand so for hours */
+        if (feds[i].used && feds[i].said == SAID_PAUSED)
+            home_put(out, whos, feds[i].what, feds[i].id, &feds[i].addr, "paused on ", "");
     if (last_sent.what[0]) {
         char hhmm[24];
         clock_format(last_sent.us, false, hhmm, sizeof hhmm);   /* "16:19:20"; "" before the time is known */

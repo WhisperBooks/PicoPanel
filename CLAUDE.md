@@ -3378,4 +3378,23 @@ IS PLAYING. Files: PicoPanel/link.c, link.h, main.c, home.h, whatsnew.h, version
   checks again; both firmwares built, no warnings of ours. NOT SEEN: a board.
 - NEXT: as before - the card's check and "Eject Card" (120 now); then themes.
 
-Last number used: 119
+Delivery 120 (on top of 119, which GitHub has: 58f1763 "Sync"): A READER SAYS WHAT IT PLAYS - POST /playing. Files:
+PicoPanel/link.c, link.h, whatsnew.h, version.h (120), README.md, notes/spike.md
+(71), CLAUDE.md.
+- WHY: what 119 cannot know. Agreed with ReaderTizen's session, 2026-12-29 10:19; its
+  half is in ReaderTizen 1.0.13. Not on a TV or a panel yet, either half.
+- THE CALL: /playing?library=L&path=P&state=playing|paused|stopped, signed as the
+  others; when it changes and every 30 s; path is the file HEARD. Answer {"ok":true};
+  400 another state, 404 "no such book", 405, 409, 503. Unknown fields: not looked at.
+- ITS WORD IS TAKEN BEFORE WHAT IS SEEN of it, a /slice held open too (fed_says).
+  Silent for 90 s: gone - but one whose pieces still come is told by them (119).
+- PAUSED IS NOT PLAYING: link_playing is false, so the screen has its Screen Blank as
+  if nobody were there. "paused on <reader>" comes after who plays and copies.
+- A PIECE OF WHAT PLAYS GOES AS A /slice DOES (lconn_t.piece): not cut to two segments
+  while another's sound waits; pages and covers give way to it.
+- SEEN HERE: link.c on a PC: 396 checks of the call, four faults put in, each caught;
+  119's replay and 117's 173 again; both firmwares built, no warnings of ours. NOT
+  SEEN: a board; ReaderTizen itself against it.
+- NEXT: as before - the card's check and "Eject Card" (121 now); then themes.
+
+Last number used: 120

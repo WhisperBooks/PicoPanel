@@ -17,7 +17,8 @@
 
 /* The words, each line closed by a newline. */
 #define PICOPANEL_NEWS \
-    "- The first screen says what a Samsung TV is playing. It said \"Nothing is playing\".\n" \
+    "- The first screen says what a reader has paused, as well as what it plays - when the reader tells the " \
+    "panel. ReaderTizen does from 1.0.13.\n" \
     "- The screen stays dark while a Samsung TV plays, as for other readers. A touch lights it.\n"
 
 #endif

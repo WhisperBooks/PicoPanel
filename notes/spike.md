@@ -5175,3 +5175,23 @@ last 5 minutes of a book (all given, still heard), a book played from the reader
 copy. The reader would have to say so.
 
 NOT SEEN: a board.
+
+## 71. A reader says what it plays (delivery 120)
+
+What 70 could not know - a pause, a stop, a book's last 5 minutes, a book played from
+the reader's own copy - the reader says: POST /playing?library=L&path=P&state=playing,
+paused or stopped. Agreed with ReaderTizen's session (2026-12-29 10:19), whose words
+are the reason for most of it:
+- the file heard, not the one fetched ahead; file after file of a folder with no
+  "stopped" between; "paused" with no "playing" before it, when the TV comes back;
+- a TV that goes off says nothing more: 90 s of silence and it is gone;
+- "a paused book left open repeats it every 30 s, perhaps for hours": it keeps no
+  screen, lit or dark, and no speed;
+- 404 "no such call" stays what a server without the call answers;
+- fields not known are passed over (a position may come).
+
+Asked for with it: its /book pieces at a /slice's priority. A block had 2 segments on
+the way while another's sound waited (92); a piece of what plays has the connection's
+16. On the PC: 23360 bytes on the way at once, a page beside it 2920.
+
+NOT SEEN: a board; the speed of two readers at once on the air.

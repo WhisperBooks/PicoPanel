@@ -151,7 +151,8 @@ typedef struct {
     /* A book ("Order of the Phoenix") and who has it how: "playing on SHIELD"
        for a sound, "copying to SHIELD: 120 of 797 MB" for a whole book. Blocks
        of a book are not named (delivery 112), but those of a sound that a
-       reader plays from them (119): "playing on Samsung TV". */
+       reader plays from them (119): "playing on Samsung TV"; and what a
+       reader says itself (120) - "paused on Samsung TV" too. */
     struct {
         /* The book. */
         char what[LINK_HOME_WHAT];
@@ -172,9 +173,10 @@ void link_home(link_home_t *out);
    calls (/info, /books). */
 bool link_serving(void);
 
-/* A reader plays a sound that it takes by blocks (delivery 119): nothing is
-   sent for some 20 s between two of them, and it plays all the same. True until
-   a minute after the last. */
+/* A reader plays: it says so (delivery 120, POST /playing), or it takes a sound
+   by blocks (119) - nothing is sent for some 20 s between two of them, and it
+   plays all the same; true until a minute after the last. Not one that is
+   paused. */
 bool link_playing(void);
 
 /* True while a /books list is going to a reader (delivery 46): the
