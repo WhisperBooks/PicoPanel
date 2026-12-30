@@ -5195,3 +5195,35 @@ the way while another's sound waited (92); a piece of what plays has the connect
 16. On the PC: 23360 bytes on the way at once, a page beside it 2920.
 
 NOT SEEN: a board; the speed of two readers at once on the air.
+
+## 72. The first call after some minutes had no answer (delivery 121)
+
+SEEN BY TWO READERS ON TWO TVS. ReaderTizen (2026-12-29 and 30): a PicoPanel silent
+for 11 s, and 15 s or more, at a start. ReaderRoku (2026-12-30): "no answer in 5 s"
+at 17:31, 17:47, 18:26 and 18:53, then answered at the next asking; its announcements
+were heard meanwhile. The panel's log had not a line of it. It was taken for the
+install's doing until 18:26: no install, the panel left alone for four minutes.
+
+WHAT LWIP DOES. It keeps a device's hardware address for 5 minutes from when it learnt it
+(ARP_MAXAGE), used or not. A SYN from a device it has forgotten cannot be answered: it
+asks the network by a broadcast, once a second, five times, and the SYN-ACK waits. ON A
+PC, lwIP 2.2 with this firmware's settings, the questions lost: no SYN-ACK in 5 s. A
+broadcast goes over the WiFi once, slowly, to whoever listens at that moment.
+
+WHAT IT DOES NOW. The call has its sender's hardware address in its own frame. knock.c is
+lwIP's hook for a packet that came: a SYN to 47821 from this network whose address is not
+kept, or kept as another's, is told to lwIP as an ARP answer would have been. The SYN-ACK
+goes out at once, no question asked.
+
+WHAT THE LOG SAYS, so that the next silence can be told:
+- "link: A calls after N s - lwIP had forgotten where it is: told by its call" (N over 60);
+- "link: A was answered late - N calls, its connection made M ms after the first": the calls
+  came and our answers did not get there;
+- nothing at all, and the reader heard nothing: the call never came here.
+Two silences in on_accept have a line too: no connection left in lwIP, and all taken.
+
+NOT KNOWN: that this was it. The first start after some minutes alone says so. (A counter-
+example: ReaderRoku at 16:21, after twelve minutes, was answered at once - a question that
+was not lost.)
+
+NOT SEEN: a board.

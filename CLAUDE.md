@@ -3397,4 +3397,18 @@ PicoPanel/link.c, link.h, whatsnew.h, version.h (120), README.md, notes/spike.md
   SEEN: a board; ReaderTizen itself against it.
 - NEXT: as before - the card's check and "Eject Card" (121 now); then themes.
 
-Last number used: 120
+Delivery 121 (on top of 120, 963af8f "Sync"): THE FIRST CALL AFTER SOME MINUTES. Files: PicoPanel/knock.c,
+knock.h (new), link.c, lwipopts.h, CMakeLists.txt, whatsnew.h, version.h (121), notes/spike.md (72),
+CLAUDE.md.
+- WHY: ReaderTizen's and ReaderRoku's logs, a silence of 5 to 15 s at a start; the owner, 2026-12-30
+  18:57, with the Presto's log beside ReaderRoku's. spike.md 72 has the whole of it.
+- lwIP forgets a device's hardware address after 5 minutes and asks for it by broadcast before it can
+  answer: a SYN tells it now (knock.c, lwIP's LWIP_HOOK_IP4_INPUT). The log says who calls after a
+  minute or more, and who was answered late.
+- SEEN HERE: on a PC, lwIP itself with this lwipopts.h: without knock.c, the questions lost, no answer in
+  5 s; with it at once, also after 400 s, and with another card at the address; cut packets and 20,000
+  of rubbish, under the sanitizers. Both firmwares built, no warnings of ours. NOT SEEN: a board; that
+  this was the silence.
+- NEXT: as before - the card's check and "Eject Card" (122 now); then themes.
+
+Last number used: 121

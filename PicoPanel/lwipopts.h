@@ -34,6 +34,9 @@
 #define MEMP_NUM_UDP_PCB            9
 /* Pending ARP packets. */
 #define MEMP_NUM_ARP_QUEUE          10
+/* A hook of ours in lwIP: a call from a device whose hardware address was forgotten
+   tells it itself (delivery 121; knock.h). */
+#define LWIP_HOOK_FILENAME          "knock.h"
 /* IPv4 only. */
 #define LWIP_IPV4                   1
 /* TCP: the test itself. */

@@ -132,7 +132,7 @@ set(QRCODEGEN ${CMAKE_CURRENT_LIST_DIR}/../lib/qrcodegen)
 set(SETUP_SOURCES setup.c portal.c store.c ident.c cardlib.c factory.c update.c canvas.c keys.c touch.c aim.c touchtest.c wifiui.c home.c menu.c library.c pairui.c count.c textui.c licenses.c no_sdio/no_sdio.c ${QRCODEGEN}/qrcodegen.c)
 
 function(picopanel_firmware name)
-    add_executable(${name} main.c clock.c)
+    add_executable(${name} main.c clock.c knock.c)
     if (SPEEDTEST_NO_COPY)
         target_compile_definitions(${name} PRIVATE SPEEDTEST_TX_SINGLE_PBUF=0)
     endif()
@@ -245,5 +245,5 @@ picopanel_firmware(PicoPanel)
 
 # Our own files with all of gcc's usual warnings (the SDK's are built as
 # the SDK builds them): a build with a warning is not delivered.
-set_source_files_properties(main.c clock.c presto_screen.c restouch_screen.c card.c link.c sha256.c catalog.c sqlport.c setup.c portal.c store.c ident.c cardlib.c factory.c update.c canvas.c keys.c touch.c aim.c touchtest.c wifiui.c home.c menu.c library.c pairui.c count.c textui.c licenses.c no_sdio/no_sdio.c PROPERTIES
+set_source_files_properties(main.c clock.c knock.c presto_screen.c restouch_screen.c card.c link.c sha256.c catalog.c sqlport.c setup.c portal.c store.c ident.c cardlib.c factory.c update.c canvas.c keys.c touch.c aim.c touchtest.c wifiui.c home.c menu.c library.c pairui.c count.c textui.c licenses.c no_sdio/no_sdio.c PROPERTIES
     COMPILE_OPTIONS "-Wall;-Wextra")

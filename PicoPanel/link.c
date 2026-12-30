@@ -22,6 +22,7 @@
 #include "catalog.h"
 #include "clock.h"
 #include "ident.h"
+#include "knock.h"
 #include "sha256.h"
 #include "sqlport.h"
 #include "link.h"
@@ -2915,8 +2916,10 @@ static void on_err(void *arg, err_t err) {
 /* lwIP: a caller connects - taken into a free slot. */
 static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
     (void)arg;
-    if (err != ERR_OK || !pcb)
+    if (err != ERR_OK || !pcb) {
+        printf("link: a call got no connection - lwIP has none left (%d)\n", err);
         return ERR_VAL;
+    }
     if (down) {                          /* /down: not one byte to a reader (delivery 60) */
         tcp_abort(pcb);
         return ERR_ABRT;
@@ -2932,9 +2935,11 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
             tcp_recv(pcb, on_recv);
             tcp_sent(pcb, on_sent);
             tcp_err(pcb, on_err);
+            knock_made(&pcb->remote_ip, pcb->remote_port);
             return ERR_OK;
         }
     }
+    printf("link: %s turned away - all %d connections taken\n", ipaddr_ntoa(&pcb->remote_ip), CONNS_MAX);
     tcp_abort(pcb);                      /* all slots taken */
     return ERR_ABRT;
 }
@@ -3369,6 +3374,7 @@ bool link_start(const char *version, link_book_fn on_book) {
     }
     listener = tcp_listen_with_backlog(listener, CONNS_MAX);
     tcp_accept(listener, on_accept);
+    knock_port(LINK_HTTP_PORT);
 
     udp = udp_new_ip_type(IPADDR_TYPE_V4);
     if (!udp || udp_bind(udp, IP_ANY_TYPE, LINK_UDP_PORT) != ERR_OK) {
