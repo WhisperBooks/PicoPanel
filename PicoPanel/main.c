@@ -3330,6 +3330,7 @@ int main(void) {
             if (home_front() && ms - home_filled_ms >= 250u) {
                 home_filled_ms = ms;
                 home_fill();
+                home_offer(card_offer());   /* a card not read: "Format Card" by itself (delivery 123) */
             }
             switch (home_step(link_serving() || link_playing(), code_on_screen() || timing_going())) {
             case HOME_DETAILS:           /* the spike's own screen: lit, in a mode that shows it */
@@ -3363,7 +3364,7 @@ int main(void) {
                 break;
             case HOME_FORMAT:            /* "Format" touched under "Format Card" (delivery 122): the same */
                 if (panel_format_why() == NULL) {
-                    printf("format: asked for at the panel (Settings, System, Device, Format Card)\n");
+                    printf("format: asked for at the panel (Format Card)\n");
                     format_touched = true;
                     format_due = true;
                     format_at = make_timeout_time_ms(300);

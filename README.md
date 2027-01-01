@@ -233,7 +233,9 @@ too, and `/log` says so (since delivery 51, notes/code-review.md).
 JOB, AND BOOKS GET ON BY COPYING THEM TO THE CARD on a computer (the
 owner, 2026-12-17) - a download over WiFi is the fallback. The panel
 looks at the slot every 3 s: a card put in is listed, one it cannot
-read is named (exFAT, NTFS, ...), and "Format Card" ("Settings", "System...",
+read is named (exFAT, NTFS, ...) - and one that is exFAT, NTFS, GPT, Linux or
+blank has the page "Format Card" come up by itself, once ("Cancel", "Format";
+since delivery 123, notes/spike.md 74) -, and "Format Card" ("Settings", "System...",
 "Device...") or `/format` then `/format/NNNN` (a
 code on the panel's screen) makes it FAT32 - erasing it (notes/spike.md
 17). Each card's books are in its own SQLite catalogue,

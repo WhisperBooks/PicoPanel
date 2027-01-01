@@ -3420,4 +3420,13 @@ whatsnew.h, version.h (122), README.md, notes/spike.md (73), CLAUDE.md.
 - SEEN HERE: the pages and touches on a PC, both sizes; both firmwares built, no warnings of ours. NOT SEEN: a board.
 - NEXT: the card's check and "Eject Card" (123 now); then themes.
 
-Last number used: 122
+Delivery 123 (on top of 122, which GitHub has: 68b632f "Sync"): A CARD NOT READ ASKS BY ITSELF. Files:
+PicoPanel/card.c, card.h, home.c, home.h, menu.c, menu.h, main.c, whatsnew.h, version.h (123), README.md,
+notes/spike.md (74), CLAUDE.md.
+- WHY: the owner 2027-01-01 18:17 "just want to allow exfat as windows won't format fat32". NO EXFAT stands;
+  122's "Format Card" comes up by itself instead when a card is exFAT, NTFS, GPT, Linux or blank.
+- DECIDED FOR HIM AND SAID: a damaged or unreadable FAT32 card is NOT offered it (books may be on it).
+- SEEN HERE, NOT SEEN: spike.md 74's end.
+- NEXT: the card's check and "Eject Card" (124 now); then themes.
+
+Last number used: 123

@@ -123,6 +123,11 @@ int menu_license(void);
 /* Puts it on, at "Settings". Drawn whole by the next step. */
 void menu_open(void);
 
+/* Puts "Format Card" on BY ITSELF (delivery 123): a card nothing here reads was
+   put in. The same page with words for who did not ask for it; "Cancel" gives
+   MENU_BACK, and there is no "Device" behind it. */
+void menu_open_format(void);
+
 /* Another had the screen, or it was dark: drawn whole by the next step, the
    page it was at. */
 void menu_redraw(void);

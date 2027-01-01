@@ -161,6 +161,8 @@ typedef struct {
     int page, first;
     /* What is touched (T_). */
     int hit;
+    /* "Format Card" is on by itself, for a card put in (menu_open_format). */
+    bool offered;
     /* Developer mode is on. */
     bool dev;
     /* The touches it still takes to turn it on or off, when that is to be said
@@ -400,6 +402,12 @@ static void paint(const screen_canvas_t *to) {
                                         C_TEXT, 4);
         screen_label_words(to, l.m, y + pitch / 2, text_w, pitch, small,
                            "The books stay on the card. The panel starts as a new one.", C_DIM, 3);
+    } else if (shown.page == P_FORMAT && shown.offered && !shown.f.format_why[0]) {
+        y += pitch * screen_label_words(to, l.m, y, text_w, pitch, small, "This card cannot be used as it is.",
+                                        C_TEXT, 2);
+        y += pitch * screen_label_words(to, l.m, y, text_w, pitch, small, shown.f.card, C_DIM, 2);
+        screen_label_words(to, l.m, y + pitch / 2, text_w, pitch, small,
+                           "\"Format\" makes it ready for books and ERASES EVERYTHING on it.", C_TEXT, 4);
     } else if (shown.page == P_FORMAT) {
         y += pitch * screen_label_words(to, l.m, y, text_w, pitch, small, shown.f.card, C_TEXT, 3);
         if (shown.f.format_why[0])
@@ -428,7 +436,7 @@ static void show(void) {
     layout(&l);
     int y0 = l.h, y1 = 0;
     /* all of it: another page, or a page of the facts and they changed */
-    bool all = redraw || now.page != shown.page || now.first != shown.first || now.dev != shown.dev ||
+    bool all = redraw || now.page != shown.page || now.offered != shown.offered || now.first != shown.first || now.dev != shown.dev ||
                now.more != shown.more ||
                (now.page == P_ABOUT && memcmp(now.f.about, shown.f.about, sizeof now.f.about) != 0) ||
                (now.page == P_RESET && strcmp(now.f.reset_why, shown.f.reset_why) != 0) ||
@@ -474,11 +482,19 @@ int menu_license(void) {
 /* Puts it on (menu.h). */
 void menu_open(void) {
     now.page = P_SETTINGS;
+    now.offered = false;
     now.first = 0;
     now.hit = T_NONE;
     taps = 0;
     was_down = false;
     redraw = true;
+}
+
+/* "Format Card" by itself (menu.h). */
+void menu_open_format(void) {
+    menu_open();
+    now.page = P_FORMAT;
+    now.offered = true;
 }
 
 /* Drawn whole again (menu.h). */
@@ -506,7 +522,7 @@ menu_want_t menu_step(bool down, int x, int y) {
     } else if (!down && was_down && now.hit != T_NONE) {
         int what = now.hit, i = what >= T_ITEM ? item_of(now.page, now.first + what - T_ITEM) : -1, page = now.page;
         now.hit = T_NONE;
-        if (what == T_BACK && now.page == P_SETTINGS)
+        if (what == T_BACK && (now.page == P_SETTINGS || now.offered))
             want = MENU_BACK;
         else if (what == T_BACK)
             now.page = pages[now.page].back;

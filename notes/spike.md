@@ -5244,3 +5244,29 @@ needed to format a SD for just kids books"; "Windows won't do it....".
   "Failed" and what the card is.
 - SEEN HERE: menu.c, count.c, canvas.c on a PC, both sizes, each page and touch, under the sanitizers;
   both firmwares built, no warnings of ours. NOT SEEN: a board.
+
+## 74. A card not read asks by itself (delivery 123)
+
+THE OWNER, 2027-01-01: 18:13 "PicoPanel only supports fat32 - rufus has exfat and others - legality?";
+18:17 "just want to allow exfat as windows won't format fat32". NO EXFAT STANDS (25; nothing new
+found). What was wanted is a large card made ready without Windows: 122's page, put before who
+puts such a card in. 18:19 "OK do 123".
+
+WINDOWS, since May 2026 (read on the web, not tried): `format X: /FS:FAT32 /Q` makes FAT32 up to
+2 TB on Windows 11 24H2 and 25H2; Explorer's own Format still stops at 32 GB.
+
+- WHICH CARDS (card_offer): named exFAT, NTFS, GPT, Linux, or blank. NOT "FAT32 - damaged",
+  "unreadable", "no file system known", another partition type: books may be on it, or it was only
+  badly read. Those are named as before, and "Format Card" in "Device" takes them.
+- ONCE a card: "Cancel" is the answer until it is put in again. At the panel's start too, for
+  one that is in already. A format that failed is not asked again.
+- OVER THE HOME SCREEN ALONE: it waits while a page is open, a code is on the screen, a reader is
+  sent something, a finger is on it. Left alone until the screen goes dark it was not answered: it is
+  there at the next light. The card taken out: it goes.
+- THE FIRST SECOND a touch does nothing: "Format" is where the home screen's "Settings" was.
+- "Format" leads to 122's ten seconds with "Cancel", and card_format, not touched.
+- SEEN HERE: home.c, menu.c, canvas.c on a PC, both sizes, 45 checks each, under the sanitizers, and
+  five faults put in: three caught, two changed nothing seen (the waits for a code and for a reader, which
+  the code's own branch and the dark screen hold too); card.c's naming on eleven made-up cards; both firmwares
+  built (GCC 13.2), no warnings of ours. NOT SEEN: a board; 122's format from the panel was not reported
+  on either.

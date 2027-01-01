@@ -150,6 +150,9 @@ typedef enum {
 static slot_t slot = SLOT_EMPTY;
 /* The slot in words, for the screen and /log (card_state). */
 static char slot_text[48] = "no card";
+/* The card in the slot when a format of it is to be offered unasked, 0 when not
+   (card_offer; delivery 123), and the last number given. */
+static unsigned offer, offers;
 /* The mounted volume's serial number (its boot sector), to tell a card
    swapped between two looks. */
 static uint32_t volume_serial;
@@ -252,14 +255,23 @@ static bool fs_name(const uint8_t *p, const char *n) {
     return memcmp(p, n, 8) == 0;
 }
 
+/* This card is another system's, or blank: a format of it is offered. */
+static void offer_it(void) {
+    if (++offers == 0)                   /* (0 is for none) */
+        offers = 1;
+    offer = offers;
+}
+
 /* A boot sector's file system in words into out (cap bytes); false when
    it is none that this knows. */
 static bool name_boot_sector(const uint8_t *b, char *out, size_t cap) {
-    if (fs_name(b + 3, "EXFAT   "))
+    if (fs_name(b + 3, "EXFAT   ")) {
         snprintf(out, cap, "exFAT - not read");
-    else if (fs_name(b + 3, "NTFS    "))
+        offer_it();
+    } else if (fs_name(b + 3, "NTFS    ")) {
         snprintf(out, cap, "NTFS - not read");
-    else if (fs_name(b + 0x52, "FAT32   "))
+        offer_it();
+    } else if (fs_name(b + 0x52, "FAT32   "))
         snprintf(out, cap, "FAT32 - damaged");
     else
         return false;
@@ -280,6 +292,7 @@ static void name_card(void) {
         blank = sector[i] == 0;
     if (blank) {
         snprintf(slot_text, sizeof slot_text, "blank - no file system");
+        offer_it();
         return;
     }
     if (sector[510] != 0x55 || sector[511] != 0xAA) {
@@ -292,10 +305,12 @@ static void name_card(void) {
     uint32_t start = le32(sector + 0x1BE + 8);
     if (type == 0xEE) {
         snprintf(slot_text, sizeof slot_text, "GPT - not read");
+        offer_it();
         return;
     }
     if (type == 0x83) {
         snprintf(slot_text, sizeof slot_text, "Linux - not read");
+        offer_it();
         return;
     }
     if (type != 0 && start != 0 && disk_read(0, sector, start, 1) == RES_OK &&
@@ -317,6 +332,7 @@ static bool mount_card(void) {
     if (r != FR_OK) {
         f_mount(NULL, "0:", 0);
         slot = SLOT_UNUSABLE;
+        offer = 0;                       /* name_card says whether one is to be offered */
         if (r == FR_NO_FILESYSTEM)
             name_card();
         else
@@ -400,6 +416,11 @@ const char *card_state(void) {
 /* A card is in the slot, usable or not (card.h). */
 bool card_in_slot(void) {
     return slot != SLOT_EMPTY;
+}
+
+/* The card to be offered a format (card.h). */
+unsigned card_offer(void) {
+    return slot == SLOT_UNUSABLE ? offer : 0u;
 }
 
 /* THE SLOT WATCHED (delivery 39): the Presto has no card-detect line,
@@ -545,6 +566,7 @@ static block_dev_err_t format_write(sd_card_t *sd_card_p, const uint8_t *buffer,
 bool card_format(void) {
     if (streaming)
         return false;
+    unsigned offered = card_offer();     /* before this: not asked again when it fails (delivery 123) */
     unmount_card();
     card.state.m_Status |= STA_NOINIT;   /* set up from the start */
     if (disk_initialize(0) & STA_NOINIT) {
@@ -590,6 +612,7 @@ bool card_format(void) {
             printf("card: after the failed format the first partition's type is 0x%02x (0x0c: FatFs's)\n",
                    sector[0x1BE + 4]);
         mount_card();
+        offer = offered;
         return false;
     }
     printf("card: formatted FAT32 in %.1f s\n", (double)(time_us_64() - t0) / 1e6);

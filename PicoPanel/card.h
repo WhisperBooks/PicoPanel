@@ -38,6 +38,14 @@ const char *card_state(void);
 /* True when a card is in the slot, usable or not. */
 bool card_in_slot(void);
 
+/* THE CARD TO BE OFFERED A FORMAT UNASKED (delivery 123): a number of its own
+   for each card put in that nothing here reads and that is plainly another
+   system's - exFAT, NTFS, GPT, Linux - or blank; 0 for no such card. NOT for a
+   damaged FAT32, an unreadable card, or one not known: books may be on it, and
+   "Format Card" is there when it is meant. A format that failed leaves the
+   number as it was. */
+unsigned card_offer(void);
+
 /* Looks at the slot (delivery 39 - the Presto has no card-detect line):
    a card taken out, swapped, or put in - mounted and its books listed,
    or named when it cannot be read. Core 0, every few seconds, never while
