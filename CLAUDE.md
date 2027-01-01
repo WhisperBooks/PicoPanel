@@ -3409,6 +3409,15 @@ CLAUDE.md.
   5 s; with it at once, also after 400 s, and with another card at the address; cut packets and 20,000
   of rubbish, under the sanitizers. Both firmwares built, no warnings of ours. NOT SEEN: a board; that
   this was the silence.
-- NEXT: as before - the card's check and "Eject Card" (122 now); then themes.
+- NEXT: as before - the card's check and "Eject Card" (123 now); then themes.
 
-Last number used: 121
+Delivery 122 (on top of 121): "FORMAT CARD" AT THE PANEL. Files: PicoPanel/menu.c, menu.h, home.c, home.h, main.c,
+whatsnew.h, version.h (122), README.md, notes/spike.md (73), CLAUDE.md.
+- WHY: the owner 2026-12-31 16:51 "I thought PicoPanel had a Format option..."; 17:04 "Yes, it needs to go in
+  PicoPanel - I needed to format a SD for just kids books"; "Windows won't do it....". spike.md 73.
+- "Settings", "System...", "Device...", "Format Card": card_format as it was, behind a page that says what is on
+  the card, "Cancel" / "Format", and ten seconds with "Cancel". /format is still there.
+- SEEN HERE: the pages and touches on a PC, both sizes; both firmwares built, no warnings of ours. NOT SEEN: a board.
+- NEXT: the card's check and "Eject Card" (123 now); then themes.
+
+Last number used: 122

@@ -685,6 +685,8 @@ home_want_t home_step(bool served, bool hold) {
             return want;
         case MENU_FACTORY:               /* main.c does it, the details' screen then on (home_to_details) */
             return HOME_FACTORY;
+        case MENU_FORMAT:                /* main.c does it (delivery 122) */
+            return HOME_FORMAT;
         case MENU_PAIRINGS:
             printf("screen: pairing (touched)\n");
             pairing = true;

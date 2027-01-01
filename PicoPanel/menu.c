@@ -24,7 +24,7 @@
 /* The title. */
 #define C_TITLE 0xFFBE28
 
-/* "Reset": what erases. */
+/* "Reset", "Format": what erases. */
 #define C_DANGER 0x9C2F2F
 
 /* Its pages. */
@@ -39,6 +39,8 @@ typedef enum {
     P_ABOUT,
     /* "Factory Reset": what goes, "Cancel", "Reset". */
     P_RESET,
+    /* "Format Card": what is on it, "Cancel", "Format" (delivery 122). */
+    P_FORMAT,
     /* "Licenses": whose there are - its rows are licenses.h's, not `items`'. */
     P_LICENSES
 } page_t;
@@ -107,6 +109,7 @@ static const struct {
     {P_DEVICE, "Details", K_GO, MENU_DETAILS},
     {P_DEVICE, "Account", K_LATER, 0},
     {P_DEVICE, "Update", K_LATER, 0},    /* new firmware from the website, one day (update.h takes one now) */
+    {P_DEVICE, "Format Card", K_PAGE, P_FORMAT},   /* the owner 2026-12-31 17:04: "it needs to go in PicoPanel" */
     {P_DEVICE, "Factory Reset", K_PAGE, P_RESET},
 };
 /* How many there are. */
@@ -124,6 +127,7 @@ static const struct {
     [P_DEVICE] = {"Device", P_SYSTEM},
     [P_ABOUT] = {"About", P_SYSTEM},
     [P_RESET] = {"Factory Reset", P_DEVICE},
+    [P_FORMAT] = {"Format Card", P_DEVICE},
     [P_LICENSES] = {"Licenses", P_SYSTEM},
 };
 
@@ -131,9 +135,9 @@ static const struct {
 enum {
     /* Nothing. */
     T_NONE = 0,
-    /* "Back" ("Cancel" before a reset). */
+    /* "Back" ("Cancel" before a reset or a format). */
     T_BACK,
-    /* "Reset", when it can be done. */
+    /* "Reset" or "Format", when it can be done. */
     T_DO,
     /* "More", on a page of more than ROWS things. */
     T_MORE,
@@ -246,11 +250,17 @@ static box_t row_of(const lay_t *l, int i) {
     return (box_t){l->m, l->row + i * l->row_pitch, l->w - 2 * l->m, l->row_h};
 }
 
+/* m's page asks before it erases, and it can be done now: "Cancel" and the
+   word that does it stand at its foot. */
+static bool asks(const menu_t *m) {
+    return (m->page == P_RESET && !m->f.reset_why[0]) || (m->page == P_FORMAT && !m->f.format_why[0]);
+}
+
 /* Where a thing of m's page is: nothing (no width) when it is not there. */
 static box_t place_of(const lay_t *l, const menu_t *m, int what) {
     int side = l->big ? 72 : 44, between = l->big ? 76 : 44, in = 2, gap = l->big ? 12 : 8;
     box_t foot = {l->m, l->foot, l->w - 2 * l->m, l->foot_h};
-    bool ask = m->page == P_RESET && !m->f.reset_why[0];   /* "Cancel" and "Reset" share the foot */
+    bool ask = asks(m);                                    /* "Cancel" and "Reset" share the foot */
     bool more = item_of(m->page, ROWS) >= 0;               /* as "Back" and "More" do */
     if (what == T_BACK) {
         if (ask || more)
@@ -390,12 +400,19 @@ static void paint(const screen_canvas_t *to) {
                                         C_TEXT, 4);
         screen_label_words(to, l.m, y + pitch / 2, text_w, pitch, small,
                            "The books stay on the card. The panel starts as a new one.", C_DIM, 3);
+    } else if (shown.page == P_FORMAT) {
+        y += pitch * screen_label_words(to, l.m, y, text_w, pitch, small, shown.f.card, C_TEXT, 3);
+        if (shown.f.format_why[0])
+            screen_label_words(to, l.m, y + pitch / 2, text_w, pitch, small, shown.f.format_why, C_DIM, 4);
+        else
+            screen_label_words(to, l.m, y + pitch / 2, text_w, pitch, small,
+                               "ERASES EVERYTHING on the card and makes it FAT32, which Windows does not offer "
+                               "for a large one.", C_DIM, 5);
     } else {
         paint_rows(to, &l);
     }
-    bool ask = shown.page == P_RESET && !shown.f.reset_why[0];
-    paint_foot(to, &l, T_BACK, ask ? "Cancel" : "Back", C_BUTTON);
-    paint_foot(to, &l, T_DO, "Reset", C_DANGER);
+    paint_foot(to, &l, T_BACK, asks(&shown) ? "Cancel" : "Back", C_BUTTON);
+    paint_foot(to, &l, T_DO, shown.page == P_FORMAT ? "Format" : "Reset", C_DANGER);
     paint_foot(to, &l, T_MORE, "More", C_BUTTON);
 }
 
@@ -414,7 +431,9 @@ static void show(void) {
     bool all = redraw || now.page != shown.page || now.first != shown.first || now.dev != shown.dev ||
                now.more != shown.more ||
                (now.page == P_ABOUT && memcmp(now.f.about, shown.f.about, sizeof now.f.about) != 0) ||
-               (now.page == P_RESET && strcmp(now.f.reset_why, shown.f.reset_why) != 0);
+               (now.page == P_RESET && strcmp(now.f.reset_why, shown.f.reset_why) != 0) ||
+               (now.page == P_FORMAT && (strcmp(now.f.card, shown.f.card) != 0 ||
+                                         strcmp(now.f.format_why, shown.f.format_why) != 0));
     /* else what is touched, what was, and the row of what was set */
     const int things[4] = {now.hit != shown.hit ? now.hit : T_NONE, now.hit != shown.hit ? shown.hit : T_NONE,
                            now.f.bright != shown.f.bright ? T_PLUS : T_NONE,
@@ -504,7 +523,8 @@ menu_want_t menu_step(bool down, int x, int y) {
             }
         }
         else if (what == T_DO) {
-            want = MENU_FACTORY;         /* asked and answered: "System" is what stands when the count is
+            want = page == P_FORMAT ? MENU_FORMAT : MENU_FACTORY;
+                                         /* asked and answered: "Device" is what stands when the count is
                                             cancelled - not this question, "Reset" under where "Cancel" was */
             now.page = pages[now.page].back;
         }

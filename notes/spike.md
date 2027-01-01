@@ -5227,3 +5227,20 @@ example: ReaderRoku at 16:21, after twelve minutes, was answered at once - a que
 was not lost.)
 
 NOT SEEN: a board.
+
+## 73. "Format Card" at the panel (delivery 122)
+
+THE OWNER, 2026-12-31: 16:51 "I thought PicoPanel had a Format option..." - it had, since delivery 39,
+by /format alone (17), an address to be known -; 17:04 "Yes, it needs to go in PicoPanel - I
+needed to format a SD for just kids books"; "Windows won't do it....".
+
+- WHERE: "Settings", "System...", "Device...", over "Factory Reset". "Device" has five rows with it,
+  as many as a page shows (menu.c's ROWS): the next one there brings "More".
+- THE PAGE says what is in the slot (FAT32 and its books; exFAT, NTFS, blank: what 17 names), and
+  why not now: no card; a reader has a book from it, or plays; a file timed. Then "Cancel" and "Format".
+- NO CODE is asked, as at "Factory Reset": who touches the panel sees it. Ten seconds with "Cancel"
+  (count.c) come first, the readers told meanwhile as before a reset.
+- The format is 17's and 42's own, card_format, not touched. Its page: "Formatting", then "Done", or
+  "Failed" and what the card is.
+- SEEN HERE: menu.c, count.c, canvas.c on a PC, both sizes, each page and touch, under the sanitizers;
+  both firmwares built, no warnings of ours. NOT SEEN: a board.

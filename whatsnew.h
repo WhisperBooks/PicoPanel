@@ -17,7 +17,7 @@
 
 /* The words, each line closed by a newline. */
 #define PICOPANEL_NEWS \
-    "- A reader that calls after some minutes is answered at once. The panel could be silent to it for the " \
-    "first seconds.\n"
+    "- Format Card, under Settings, System, Device: a card erased and made ready for books, a new large one " \
+    "too.\n"
 
 #endif

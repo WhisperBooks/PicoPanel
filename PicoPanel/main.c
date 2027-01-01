@@ -2048,6 +2048,10 @@ static uint32_t ask_code_ms;
 static bool format_due;
 /* When it begins (time for the answer to go). */
 static absolute_time_t format_at;
+#if HOME
+/* It was asked for at the panel ("Format Card", delivery 122). */
+static bool format_touched;
+#endif
 /* When the fill's progress was last put on the screen, in ms. */
 static uint32_t fill_shown_ms;
 
@@ -2486,9 +2490,40 @@ static err_t __attribute__((noinline)) answer_fill(void) {
 
 /* The format, from the main loop: the screen says so, the watchdog is
    off (it takes longer than WATCH_MS), the WiFi is not served meanwhile. */
-static void do_format(void) {
+static void __attribute__((noinline)) do_format(void) {
     format_due = false;
 #if HOME
+    /* AT THE PANEL (delivery 122): ten seconds with "Cancel" first, as the
+       factory reset; the readers told, so that none begins a book meanwhile;
+       its own page says what is done, and "Settings" stands after */
+    if (format_touched) {
+        format_touched = false;
+        touchtest_stop();
+        bool was_down = link_is_down();
+        link_set_down(true);
+        link_poll();
+        screen_set_graph(NULL, NULL, 0, NULL, NULL);
+        bool go = count_run("Format Card", "EVERYTHING on the card goes.", COUNT_SECONDS, factory_tick);
+        if (go) {
+            printf("format: the seconds are over - the card is erased and made FAT32\n");
+            count_say("Format Card", "Formatting", "A minute or so for a large card. LEAVE IT IN.", 500u, factory_tick);
+            watchdog_disable();
+            bool done = card_format();
+            watch_start();
+            card_changed();
+            char say[110];
+            if (done)
+                snprintf(say, sizeof say, "The card is empty now, and FAT32.");
+            else
+                snprintf(say, sizeof say, "It was NOT done (%.40s). Is it locked, or worn out?", card_state());
+            count_say("Format Card", done ? "Done" : "Failed", say, 4000u, factory_tick);
+        } else {
+            printf("format: CANCELLED at the panel - nothing was erased\n");
+        }
+        link_set_down(was_down);
+        show_status("waiting");
+        return;
+    }
     home_to_details();                   /* the main loop stands still meanwhile: said on the spike's own
                                             screen, which is drawn at once (delivery 98) */
 #endif
@@ -2834,6 +2869,16 @@ static const char *panel_factory_why(void) {
                             : factory_refused();
 }
 
+/* Why the card cannot be formatted from the panel now; NULL: it can (as
+   answer_format; a book being sent too: its reader would lose it). */
+static const char *panel_format_why(void) {
+    return !card_in_slot() ? "Put a card in the slot first."
+           : format_due || factory_due || update_due ? "The panel is about to do something else."
+           : card_stream_busy() || reading.active || link_serving() || link_playing()
+               ? "The card is busy: a reader has a book from it. Try again after."
+               : NULL;
+}
+
 static void __attribute__((noinline)) home_fill(void) {
     home_facts_t *f = home_facts();
     memset(f, 0, sizeof *f);
@@ -2860,6 +2905,13 @@ static void __attribute__((noinline)) home_fill(void) {
     snprintf(m->about[5], MENU_LINE, "Up %lu h %02lu min", (unsigned long)(up_min / 60u),
              (unsigned long)(up_min % 60u));
     snprintf(m->reset_why, sizeof m->reset_why, "%s", why ? why : "");
+    if (card_mounted())                  /* "Format Card" (delivery 122): what would go */
+        snprintf(m->card, sizeof m->card, "The card is %.24s, with %d book%s.", card_state(), f->link.books,
+                 f->link.books == 1 ? "" : "s");
+    else
+        snprintf(m->card, sizeof m->card, "The slot: %.47s.", card_state());
+    why = panel_format_why();
+    snprintf(m->format_why, sizeof m->format_why, "%s", why ? why : "");
     char hhmm[24];
     clock_format(time_us_64(), false, hhmm, sizeof hhmm);   /* "22:16:05" - "" before NTP */
     hhmm[5] = '\0';
@@ -3307,6 +3359,14 @@ int main(void) {
                     factory_due = true;  /* its ten seconds with "Cancel" (count.h) come first; cancelled or
                                             stopped, "Settings" is drawn again, at "System" (show_status) */
                     factory_at = make_timeout_time_ms(300);
+                }
+                break;
+            case HOME_FORMAT:            /* "Format" touched under "Format Card" (delivery 122): the same */
+                if (panel_format_why() == NULL) {
+                    printf("format: asked for at the panel (Settings, System, Device, Format Card)\n");
+                    format_touched = true;
+                    format_due = true;
+                    format_at = make_timeout_time_ms(300);
                 }
                 break;
             default:

@@ -23,9 +23,10 @@
      shows, again - home.c, textui.c), "Licenses..." (2026-12-20 20:58:
      "Licenses should also be in System - this will allow license complicance"),
      "Device...", and "Send Log", to come: shown and not to be touched.
-   - "DEVICE": "Details" (the spike's own screen), "Factory Reset" (a page
-     that says what goes, with "Cancel" and "Reset"), and to come: "Account",
-     "Update".
+   - "DEVICE": "Details" (the spike's own screen), "Format Card" (delivery 122:
+     what is on it, that all of it goes, "Cancel" and "Format"), "Factory Reset"
+     (a page that says what goes, with "Cancel" and "Reset"), and to come:
+     "Account", "Update".
    - "LICENSES": whose there are, from licenses/index.txt (licenses.h) - these
      rows are not `items`'; one touched, home.c shows its text (textui.c).
    Until 112 "Details" was in "Settings" and all of "Device" in "System", six
@@ -58,6 +59,8 @@
 #define MENU_LINE 40
 /* Why the factory reset cannot be done: its bytes. */
 #define MENU_WHY 96
+/* What is in the slot: its bytes. */
+#define MENU_CARD 72
 
 /* What menu_step gives back. */
 typedef enum {
@@ -77,6 +80,8 @@ typedef enum {
     MENU_DETAILS,
     /* "Reset" under "Factory Reset": to be done (factory.h). */
     MENU_FACTORY,
+    /* "Format" under "Format Card" (delivery 122): the card erased, made FAT32. */
+    MENU_FORMAT,
     /* The screen dark a step sooner when untouched ... */
     MENU_SOONER,
     /* ... or later (delivery 112, "Screen Blank"). */
@@ -99,6 +104,10 @@ typedef struct {
     char about[MENU_ABOUT][MENU_LINE];
     /* Why the factory reset cannot be done now; "" when it can. */
     char reset_why[MENU_WHY];
+    /* What is in the slot, for "Format Card": "FAT32, 145 books". */
+    char card[MENU_CARD];
+    /* Why it cannot be formatted now; "" when it can. */
+    char format_why[MENU_WHY];
 } menu_facts_t;
 
 /* Where they are written: kept over menu_open. */

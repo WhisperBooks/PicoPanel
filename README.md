@@ -153,7 +153,9 @@ rests dark, or a minute after the last change); "System..." has "About"
 (version, name, address, books, time up), "What's New" (below), "Licenses..."
 (below), "Device..." and "Send Log", drawn as to come; "Device" has "Details"
 (the timings' own screen, lines and graph - a touch there goes back to the home
-screen), "Factory Reset" (it says what goes, and asks: "Cancel" or "Reset" - no
+screen), "Format Card" (since delivery 122: what is in the slot, and "Cancel" or
+"Format"; ten seconds with "Cancel", then EVERYTHING on it is erased and it is FAT32,
+an exFAT card or a blank one too - not while a reader has a book from it), "Factory Reset" (it says what goes, and asks: "Cancel" or "Reset" - no
 code, the panel is in your hand; then ten seconds with "Cancel", as above) and,
 to come, "Account" and "Update". (Since delivery 112, notes/spike.md 65: until
 then "Details" was in "Settings" and "Device"'s rows in "System".) Developer
@@ -231,7 +233,8 @@ too, and `/log` says so (since delivery 51, notes/code-review.md).
 JOB, AND BOOKS GET ON BY COPYING THEM TO THE CARD on a computer (the
 owner, 2026-12-17) - a download over WiFi is the fallback. The panel
 looks at the slot every 3 s: a card put in is listed, one it cannot
-read is named (exFAT, NTFS, ...), and `/format` then `/format/NNNN` (a
+read is named (exFAT, NTFS, ...), and "Format Card" ("Settings", "System...",
+"Device...") or `/format` then `/format/NNNN` (a
 code on the panel's screen) makes it FAT32 - erasing it (notes/spike.md
 17). Each card's books are in its own SQLite catalogue,
 `picopanel-books.db`, brought up to date after the card is put in

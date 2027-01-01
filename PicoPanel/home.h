@@ -96,6 +96,9 @@ typedef enum {
     /* "Reset" under "Factory Reset" was touched (menu.c, delivery 103): the
        factory reset is to be done (factory.h). */
     HOME_FACTORY,
+    /* "Format" under "Format Card" was touched (delivery 122): the card is to
+       be erased and made FAT32. */
+    HOME_FORMAT,
     /* "Screen Blank" a step sooner ... */
     HOME_SOONER,
     /* ... or later (delivery 112): the main loop keeps it (store.h) and says
