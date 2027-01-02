@@ -153,6 +153,8 @@ static char slot_text[48] = "no card";
 /* The card in the slot when a format of it is to be offered unasked, 0 when not
    (card_offer; delivery 123), and the last number given. */
 static unsigned offer, offers;
+/* As card_put_in says it. */
+static bool put_in;
 /* The mounted volume's serial number (its boot sector), to tell a card
    swapped between two looks. */
 static uint32_t volume_serial;
@@ -161,7 +163,7 @@ static uint32_t volume_serial;
    until it is taken out. */
 static int start_tries;
 /* Times tried before giving up on such a card. */
-#define START_TRIES_MAX 3
+#define START_TRIES_MAX 6
 /* A sector, read to see what is on a card (core 0's). */
 static uint8_t sector[512] __attribute__((aligned(4)));
 /* The card is being filled (card_fill_start, delivery 43). */
@@ -423,6 +425,11 @@ unsigned card_offer(void) {
     return slot == SLOT_UNUSABLE ? offer : 0u;
 }
 
+/* The last change was a card put in (card.h). */
+bool card_put_in(void) {
+    return put_in;
+}
+
 /* THE SLOT WATCHED (delivery 39): the Presto has no card-detect line,
    so the card is asked - the driver's own test (sd_test_com: quick when
    the slot is empty, its MISO pulled up), and when mounted its volume's
@@ -436,12 +443,14 @@ int card_watch(void) {
             le32(sector + (fs.fs_type == FS_FAT32 ? 0x43 : 0x27)) == volume_serial)
             return 0;                    /* the same card, still there */
         printf("card: taken out (or another put in)\n");
+        uint32_t before = volume_serial;
         unmount_card();
         slot = SLOT_EMPTY;
         snprintf(slot_text, sizeof slot_text, "no card");
         card.state.m_Status |= STA_NOINIT;   /* the next card set up from the start */
         if (card.sd_test_com && card.sd_test_com(&card))
             mount_card();                /* another card there already */
+        put_in = slot == SLOT_UNUSABLE || (slot == SLOT_MOUNTED && volume_serial != before);
         return 1;
     }
     bool there = card.sd_test_com && card.sd_test_com(&card);
@@ -450,6 +459,7 @@ int card_watch(void) {
             return 0;                    /* the same unusable card: left alone */
         printf("card: taken out\n");
         slot = SLOT_EMPTY;
+        put_in = false;
         snprintf(slot_text, sizeof slot_text, "no card");
         return 1;
     }
@@ -471,6 +481,7 @@ int card_watch(void) {
         return 0;
     }
     start_tries = 0;
+    put_in = true;
     return 1;
 }
 

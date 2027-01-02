@@ -2017,8 +2017,10 @@ static bool __attribute__((noinline)) pairing_request(err_t *result) {
    the card as Fat32 as this is something that Windows will not offer on
    larger cards"). */
 
-/* The slot looked at this often, in ms. */
+/* The slot looked at this often, in ms, while a card is in use ... */
 #define CARD_WATCH_MS 3000u
+/* ... and while none is (delivery 124): one put in is to be seen at once. */
+#define CARD_WAIT_MS 1000u
 /* A code of /format's or /factory-reset's is good for this long, in ms. */
 #define ASK_CODE_MS 60000u
 /* The link is running (link_start answered; a card in or not since delivery
@@ -3193,7 +3195,7 @@ int main(void) {
     start_link();                        /* a card in or not (delivery 117) */
     if (!card_mounted())
         printf("card: %s - it is looked for every %u s; /format makes one FAT32\n", card_state(),
-               CARD_WATCH_MS / 1000u);
+               CARD_WAIT_MS / 1000u);
 #endif
 #if SCREEN
     if (screen_on)
@@ -3330,8 +3332,8 @@ int main(void) {
             if (home_front() && ms - home_filled_ms >= 250u) {
                 home_filled_ms = ms;
                 home_fill();
-                home_offer(card_offer());   /* a card not read: "Format Card" by itself (delivery 123) */
             }
+            home_offer(card_offer());    /* a card not read: "Format Card" by itself (delivery 123) */
             switch (home_step(link_serving() || link_playing(), code_on_screen() || timing_going())) {
             case HOME_DETAILS:           /* the spike's own screen: lit, in a mode that shows it */
                 if (screen_mode == SCREEN_OFF)
@@ -3486,12 +3488,20 @@ int main(void) {
             }
         }
         /* the slot looked at - never while the card is in use */
-        if (now - card_watched_ms >= CARD_WATCH_MS && !card_stream_busy() && !reading.active &&
+        if (now - card_watched_ms >= (card_mounted() ? CARD_WATCH_MS : CARD_WAIT_MS) && !card_stream_busy() && !reading.active &&
             !(conn.pcb && conn.stream_mine)) {
             card_watched_ms = now;
             core0_at = CORE0_AT_CARD;
-            if (card_watch())
+            if (card_watch()) {
                 card_changed();
+#if HOME
+                /* A CARD PUT IN HAS THE SCREEN (delivery 124), its facts first */
+                home_fill();
+                home_filled_ms = to_ms_since_boot(get_absolute_time());
+                if (card_put_in() && card_offer() == 0)
+                    home_card_in();
+#endif
+            }
             /* the card still in, but a read of its catalogue failed: opened
                again (delivery 59) - not under a list on its way */
             if (catalog_failed() && card_mounted() && !link_listing())

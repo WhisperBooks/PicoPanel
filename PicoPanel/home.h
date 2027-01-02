@@ -149,16 +149,28 @@ void home_wake(bool touched);
    dark. 2 until this says otherwise. The main loop's, with the facts. */
 void home_blank(int minutes);
 
-/* A CARD THAT NOTHING HERE READS WAS PUT IN (delivery 123; the owner 2027-01-01
-   18:17: "windows won't format fat32"): card, its number (card_offer), 0 for
-   none; called with the facts. Each number has the page "Format Card" put on by
-   itself ONCE - over the home screen only, so it waits while a page is open, a
-   code is on it, a reader is sent something, the screen is dark or a finger is
-   on it, and while the card cannot be formatted. "Cancel" is the answer: not
-   asked again until the card is put in again. Left alone until the screen goes
-   dark it was not answered: it is there at the next light. The card taken out:
-   it goes. */
+/* A CARD PUT IN COMES BEFORE ANYTHING ELSE ON THE SCREEN (delivery 124; the owner
+   2027-01-02 10:36: it "should have immediately switched to the "bad card" format
+   page regardless of the currently displaying page"; 10:41: "inserting a card is
+   a high-priority event that should be handled accordingly"). Both light a dark
+   screen, and for a while though a reader is sent something. A CODE TO BE READ
+   OFF THE SCREEN is the one thing they wait for: somebody is typing it.
+
+   A CARD THAT NOTHING HERE READS (since delivery 123): card, its number
+   (card_offer), 0 for none; called each time round, its facts filled before the
+   first time. Each number has the page "Format Card" put on by itself ONCE, over
+   whatever page is on. "Cancel", or the card taken out, leads back to that page;
+   it is not asked again until the card is put in again. Left alone until the
+   screen goes dark it was not answered: it is there at the next light. "Format"
+   leads to the home screen. */
 void home_offer(unsigned card);
+
+/* ANY OTHER CARD WAS PUT IN (not what was in at the start): whatever page is on
+   goes, the home screen is there at once - and the card's books (library.c) as
+   soon as there is one, unless the panel was touched before; "Back" there leads
+   to the home screen. A card with no books stays at the home screen. The facts
+   are the new card's when this is called. */
+void home_card_in(void);
 
 /* NEW FIRMWARE HAS PROVED ITSELF (delivery 112; the owner 2026-12-21 10:20:
    "After an update make the message more detailed "updated" is a little

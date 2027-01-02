@@ -17,7 +17,7 @@
 
 /* The words, each line closed by a newline. */
 #define PICOPANEL_NEWS \
-    "- A card the panel cannot read, as a new large one often is, is asked about when it is put in: \"Format\" " \
-    "erases it and makes it ready for books, \"Cancel\" leaves it as it is.\n"
+    "- A card put in is shown at once, whatever is on the screen: its books, or - for a card the panel cannot " \
+    "read - the page that formats it.\n"
 
 #endif

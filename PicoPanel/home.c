@@ -82,6 +82,15 @@ static uint32_t offered_ms;
 /* A touch that begins within this of it does nothing: it was meant for the home
    screen, whose "Settings" is where "Format" now is. */
 #define OFFER_MS 1000u
+/* A card that is read was put in, its books not shown yet (home_card_in). */
+static bool card_new;
+/* When a card was put in last, in ms, and that one was: lit for CARD_LIT_MS,
+   though a reader is sent something. */
+static uint32_t card_ms;
+/* As said. */
+static bool card_lit;
+/* As long as a touch lights it then. */
+#define CARD_LIT_MS HOME_SERVED_MS
 /* Nothing touched and nothing sent for this long: dark, in ms; 0: never dark
    (home_blank). */
 static uint32_t idle_ms = 120000u;
@@ -465,9 +474,43 @@ bool home_details(void) {
 /* The page for a card put in is off, by something else than its answer: it is to
    be put on again. */
 static void offer_later(void) {
-    if (offered)
+    if (offered) {
         offer_due = true;
+        menu_close_format();
+    }
     offered = false;
+}
+
+/* The page for a card put in is over: what it came over is on again. */
+static void uncover(void) {
+    offered = false;
+    menu_close_format();
+    redraw = true;
+    armed = false;
+    was_down = false;
+    hit = T_NONE;
+}
+
+/* Every page goes, the home screen is next. */
+static void leave_pages(void) {
+    offer_later();
+    if (pairing)
+        pairui_close();                  /* what was typed wiped */
+    pairing = library = reading = menu = details = false;
+    redraw = true;
+    armed = false;
+    was_down = false;
+    hit = T_NONE;
+}
+
+/* A card was put in: the screen is for it now. */
+static void light_for_card(void) {
+    card_ms = to_ms_since_boot(get_absolute_time());
+    card_lit = true;
+    if (lit)
+        back_ms = card_ms;               /* nothing to light: the time to dark counts from here */
+    else
+        home_wake(false);
 }
 
 /* A card that nothing here reads (home.h). */
@@ -475,16 +518,27 @@ void home_offer(unsigned card) {
     if (card == offer_card)
         return;
     offer_card = card;
-    offer_due = card != 0;
     if (offered) {                       /* the one it was on for is gone */
         printf("screen: the card is gone - \"Format Card\" left\n");
-        offered = false;
-        menu = false;
-        redraw = true;
-        armed = false;
-        was_down = false;
-        hit = T_NONE;
+        uncover();
     }
+    offer_due = card != 0;
+    if (offer_due && can_touch && !now.blind) {
+        if (details)                     /* the spike's own screen goes */
+            redraw = true;
+        details = false;
+        light_for_card();
+    }
+}
+
+/* Any other card (home.h). */
+void home_card_in(void) {
+    if (!started)
+        return;
+    printf("screen: a card was put in - the home screen, then its books\n");
+    leave_pages();
+    light_for_card();
+    card_new = true;
 }
 
 /* The spike's own screen, lit (home.h). */
@@ -563,6 +617,8 @@ home_want_t home_step(bool served, bool hold) {
     if (raw) {
         touched_ms = ms;
         touched = true;
+        if (lit)
+            card_new = false;            /* who is at the panel goes where he likes */
     }
     /* a reader sent something: until HOME_LINGER_MS after the last of it */
     if (served) {
@@ -579,9 +635,11 @@ home_want_t home_step(bool served, bool hold) {
     bool since_touch = touched && (int32_t)(touched_ms - back_ms) > 0;
     /* a page is open: who touched it last is at the panel still, and a reader
        that comes does not take the screen from under the finger (delivery 112) */
-    bool at_a_page = menu || pairing || library || reading;
+    bool at_a_page = menu || pairing || library || reading || offered;
     bool touched_busy = busy && touched && (at_a_page || (int32_t)(touched_ms - busy_ms) >= 0);
-    bool want_lit = hold || idle_ms == 0 ? true
+    if (card_lit && ms - card_ms >= CARD_LIT_MS)
+        card_lit = false;                /* a card put in: for a while whatever a reader is sent */
+    bool want_lit = hold || idle_ms == 0 || card_lit ? true
                   : busy ? touched_busy && ms - touched_ms < HOME_SERVED_MS
                   : !can_touch || ms - (since_touch ? touched_ms : back_ms) < idle_ms;
     if (want_lit && !lit) {
@@ -631,8 +689,9 @@ home_want_t home_step(bool served, bool hold) {
             pairing = false;
             library = false;
             reading = false;
-            menu = false;
             offer_later();
+            menu = false;
+            card_new = false;
         }
     }
     if (!lit) {
@@ -665,18 +724,24 @@ home_want_t home_step(bool served, bool hold) {
         if (details)
             return want;
     }
+    bool quiet = !raw && !was_raw;       /* the page on has had the finger's leaving */
     was_raw = raw;
-    /* A CARD PUT IN THAT NOTHING HERE READS: its page, over the home screen alone */
-    if (offer_due && !menu && !pairing && !library && !reading && !now.code[0] && !now.blind && can_touch && !busy &&
-        !raw && menu_facts()->card[0] && !menu_facts()->format_why[0]) {
+    /* A CARD PUT IN THAT NOTHING HERE READS: its page, over whatever is on */
+    if (offer_due && quiet && !now.code[0] && !now.blind && can_touch && menu_facts()->card[0]) {
         printf("screen: \"Format Card\" by itself - a card that is not read was put in\n");
         offer_due = false;
         offered = true;
         offered_ms = back_ms = ms;       /* the time to dark counts from here */
-        menu = true;
         menu_open_format();
         was_down = false;
         hit = T_NONE;
+    }
+    /* ANY OTHER CARD PUT IN: its books, once there is one */
+    if (card_new && quiet && !now.code[0] && now.link.books > 0 && can_touch && !now.blind) {
+        printf("screen: library (a card was put in)\n");
+        card_new = false;
+        library = true;
+        library_open();
     }
     if (offered && raw && ms - offered_ms < OFFER_MS)
         armed = false;
@@ -684,11 +749,29 @@ home_want_t home_step(bool served, bool hold) {
     /* "SETTINGS" (menu.c; delivery 103) AND, OVER IT, PAIRING (pairui.c; 100) OR
        THE CARD'S BOOKS (library.c; 103) have the screen: their own steps - until
        they are left, or a code is to be read, which the home screen shows */
-    if ((menu || pairing || library || reading) && now.code[0]) {
+    if (offered && !now.code[0]) {
+        /* "Format Card" by itself, over the page that is on */
+        if (redraw)
+            menu_redraw();
+        redraw = false;
+        switch (menu_step(down, x, y)) {
+        case MENU_FORMAT:                /* answered: the home screen stands after */
+            leave_pages();
+            offer_due = false;
+            return HOME_FORMAT;          /* main.c does it */
+        case MENU_BACK:
+            printf("screen: \"Format Card\" left - the card stays as it is\n");
+            uncover();
+            return want;                 /* what it came over, drawn by the next step */
+        default:
+            return want;
+        }
+    }
+    if ((menu || pairing || library || reading || offered) && now.code[0]) {
         if (pairing)
             pairui_close();
-        pairing = library = reading = menu = false;
         offer_later();
+        pairing = library = reading = menu = false;
         redraw = true;
         armed = !raw;
         down = false;
@@ -727,8 +810,13 @@ home_want_t home_step(bool served, bool hold) {
             return want;
         printf("screen: library left\n");
         library = false;
-        menu_redraw();
-        return want;
+        if (menu) {                      /* back to "Settings", which it was opened from */
+            menu_redraw();
+            return want;
+        }
+        redraw = true;                   /* a card's, put in: the home screen, drawn below */
+        down = false;
+        was_down = false;
     } else if (menu) {
         if (redraw)
             menu_redraw();
@@ -742,12 +830,6 @@ home_want_t home_step(bool served, bool hold) {
         case MENU_FACTORY:               /* main.c does it, the details' screen then on (home_to_details) */
             return HOME_FACTORY;
         case MENU_FORMAT:                /* main.c does it (delivery 122) */
-            if (offered) {               /* answered: the home screen stands after, not "Device" */
-                offered = false;
-                menu = false;
-                redraw = true;
-                was_down = false;
-            }
             return HOME_FORMAT;
         case MENU_PAIRINGS:
             printf("screen: pairing (touched)\n");
@@ -783,8 +865,7 @@ home_want_t home_step(bool served, bool hold) {
             return want;
         }
         case MENU_BACK:
-            printf("screen: %s\n", offered ? "\"Format Card\" left - the card stays as it is" : "settings left");
-            offered = false;
+            printf("screen: settings left\n");
             menu = false;
             redraw = true;
             down = false;

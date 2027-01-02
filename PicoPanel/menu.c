@@ -175,6 +175,8 @@ typedef struct {
 /* What is to be shown, and what the picture shows: core 1 reads the second,
    changed only while screen_ready(). */
 static menu_t now, shown;
+/* `now` as it was when "Format Card" came over it by itself. */
+static menu_t covered;
 /* All of the picture is to be drawn. */
 static bool redraw;
 /* It was touched at the last look. */
@@ -492,9 +494,17 @@ void menu_open(void) {
 
 /* "Format Card" by itself (menu.h). */
 void menu_open_format(void) {
+    covered = now;
     menu_open();
     now.page = P_FORMAT;
     now.offered = true;
+}
+
+/* It goes (menu.h). */
+void menu_close_format(void) {
+    if (now.offered)
+        now = covered;
+    menu_redraw();
 }
 
 /* Drawn whole again (menu.h). */

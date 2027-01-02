@@ -5270,3 +5270,26 @@ WINDOWS, since May 2026 (read on the web, not tried): `format X: /FS:FAT32 /Q` m
   the code's own branch and the dark screen hold too); card.c's naming on eleven made-up cards; both firmwares
   built (GCC 13.2), no warnings of ours. NOT SEEN: a board; 122's format from the panel was not reported
   on either.
+
+## 75. A card put in comes before anything else (delivery 124)
+
+THE OWNER, 2027-01-02, 123 on the ResTouch. 10:36: the update's "What's New" was on, a card of another
+file system put in - "nothing happened. I pressed back and the correct format page + explanation came up so I
+formatted it. What SHOULD have happened was as soon as I inserted the "bad" card it should have immediately
+switched to the "bad card" format page regardless of the currently displaying page." 10:41, the good card back in
+on another page: "There was no indication I'd inserted a card. If a "good" card is inserted it should at least go to
+the homepage or maybe the Library page to show what's on the card (if there are zero books library is pointless I
+guess). So, inserting a card is a high-priority event that should be handled accordingly."
+SO 122'S FORMAT FROM THE PANEL IS SEEN ON A BOARD (the ResTouch), and 123's page.
+
+- A CARD NOT READ: "Format Card" is a layer over the page that is on (home.c's `offered`; menu.c keeps what
+  "Settings" was). "Cancel", or the card taken out, leads back to that page; "Format" to the home screen.
+- ANY OTHER CARD (home_card_in): every page goes, the home screen at once, the library as soon as the
+  catalogue has a book - unless the panel was touched before. "Back" there: the home screen. None: it stays there.
+- BOTH light a dark screen, for 20 s though a reader is sent something (as a touch does).
+- A CODE ON THE SCREEN is waited for, by both: decided here, told the owner. A finger on the panel too.
+- NOT for what is in at the start: a readable card then leaves the home screen on.
+- THE SLOT is looked at each second while no card is in use (each 3 s else); a card that answers but will not start
+  has 6 tries for it, not 3. One failed read of a card that is still there is no card put in (card_put_in).
+- SEEN HERE: home.c, menu.c, canvas.c on a PC, both sizes, 70 checks each, under the sanitizers, five faults put
+  in, each caught; card_watch on a made-up slot; both firmwares built (GCC 13.2), no warnings. NOT SEEN: a board.

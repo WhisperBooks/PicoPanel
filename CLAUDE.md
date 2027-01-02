@@ -3429,4 +3429,11 @@ notes/spike.md (74), CLAUDE.md.
 - SEEN HERE, NOT SEEN: spike.md 74's end.
 - NEXT: the card's check and "Eject Card" (124 now); then themes.
 
-Last number used: 123
+Delivery 124 (on top of 123, which GitHub has: 40a5553): A CARD PUT IN COMES BEFORE ANYTHING ELSE. Files:
+PicoPanel/card.c, card.h, home.c, home.h, menu.c, menu.h, main.c, whatsnew.h, version.h (124), README.md,
+notes/spike.md (75), CLAUDE.md.
+- 123 BUILT AND SEEN by the owner on the ResTouch, 2027-01-02, a card formatted at the panel (122 too).
+- WHY, AND WHAT IT DOES: spike.md 75, his words there.
+- NEXT: the card's check and "Eject Card" (125 now); then themes.
+
+Last number used: 124

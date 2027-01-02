@@ -46,6 +46,11 @@ bool card_in_slot(void);
    number as it was. */
 unsigned card_offer(void);
 
+/* The change card_watch said last was A CARD PUT IN (delivery 124), readable or
+   not - not one taken out, and not a card that failed one read and was there
+   again at the same look. */
+bool card_put_in(void);
+
 /* Looks at the slot (delivery 39 - the Presto has no card-detect line):
    a card taken out, swapped, or put in - mounted and its books listed,
    or named when it cannot be read. Core 0, every few seconds, never while

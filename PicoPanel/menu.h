@@ -125,8 +125,13 @@ void menu_open(void);
 
 /* Puts "Format Card" on BY ITSELF (delivery 123): a card nothing here reads was
    put in. The same page with words for who did not ask for it; "Cancel" gives
-   MENU_BACK, and there is no "Device" behind it. */
+   MENU_BACK, and there is no "Device" behind it. Since delivery 124 it may come
+   over a page of "Settings" itself: what that was is kept. */
 void menu_open_format(void);
+
+/* Takes it off again: the page it came over is as it was, drawn whole by the next
+   step - when "Settings" was on at all (the home screen knows). */
+void menu_close_format(void);
 
 /* Another had the screen, or it was dark: drawn whole by the next step, the
    page it was at. */
